@@ -381,3 +381,26 @@
 html[data-map-full] [data-bottom-nav] {
   display: none;
 }
+
+/*
+ * Foldables. Folded, they are phones (< 640 px) and get the phone layout. Unfolded, two-pane
+ * screens use `.fold-split` grids. When the device reports its hinge (Viewport Segments API),
+ * each pane sits on its own side of the fold instead of across it.
+ */
+@media (horizontal-viewport-segments: 2) {
+  .fold-split {
+    grid-template-columns: env(viewport-segment-width 0 0) env(viewport-segment-width 1 0) !important;
+    column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0)) !important;
+  }
+  .fold-hide-on-split {
+    display: none !important;
+  }
+}
+
+/* A book-style fold held sideways reports one segment above the other. */
+@media (vertical-viewport-segments: 2) {
+  .fold-split-v {
+    grid-template-rows: env(viewport-segment-height 0 0) env(viewport-segment-height 0 1) !important;
+    row-gap: calc(env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0)) !important;
+  }
+}

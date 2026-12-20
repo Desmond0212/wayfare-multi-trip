@@ -11,8 +11,20 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountRouteImport } from './routes/account'
+import { Route as ImportRouteImport } from './routes/import'
 import { Route as InvitesRouteImport } from './routes/invites'
 import { Route as SigninRouteImport } from './routes/signin'
+import { Route as JoinTokenRouteImport } from './routes/join.$token'
+import { Route as TripsTripIdRouteImport } from './routes/trips.$tripId'
+import { Route as TripsNewRouteImport } from './routes/trips.new'
+import { Route as TripsTripIdIndexRouteImport } from './routes/trips.$tripId.index'
+import { Route as TripsTripIdChecklistRouteImport } from './routes/trips.$tripId.checklist'
+import { Route as TripsTripIdMapRouteImport } from './routes/trips.$tripId.map'
+import { Route as TripsTripIdMoreRouteImport } from './routes/trips.$tripId.more'
+import { Route as TripsTripIdPlacesRouteImport } from './routes/trips.$tripId.places'
+import { Route as TripsTripIdPlanRouteImport } from './routes/trips.$tripId.plan'
+import { Route as TripsTripIdSettingsRouteImport } from './routes/trips.$tripId.settings'
+import { Route as TripsTripIdShareRouteImport } from './routes/trips.$tripId.share'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -22,6 +34,11 @@ const IndexRoute = IndexRouteImport.update({
 const AccountRoute = AccountRouteImport.update({
   id: '/account',
   path: '/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ImportRoute = ImportRouteImport.update({
+  id: '/import',
+  path: '/import',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InvitesRoute = InvitesRouteImport.update({
@@ -34,39 +51,181 @@ const SigninRoute = SigninRouteImport.update({
   path: '/signin',
   getParentRoute: () => rootRouteImport,
 } as any)
+const JoinTokenRoute = JoinTokenRouteImport.update({
+  id: '/join/$token',
+  path: '/join/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TripsTripIdRoute = TripsTripIdRouteImport.update({
+  id: '/trips/$tripId',
+  path: '/trips/$tripId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TripsNewRoute = TripsNewRouteImport.update({
+  id: '/trips/new',
+  path: '/trips/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TripsTripIdIndexRoute = TripsTripIdIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => TripsTripIdRoute,
+} as any)
+const TripsTripIdChecklistRoute = TripsTripIdChecklistRouteImport.update({
+  id: '/checklist',
+  path: '/checklist',
+  getParentRoute: () => TripsTripIdRoute,
+} as any)
+const TripsTripIdMapRoute = TripsTripIdMapRouteImport.update({
+  id: '/map',
+  path: '/map',
+  getParentRoute: () => TripsTripIdRoute,
+} as any)
+const TripsTripIdMoreRoute = TripsTripIdMoreRouteImport.update({
+  id: '/more',
+  path: '/more',
+  getParentRoute: () => TripsTripIdRoute,
+} as any)
+const TripsTripIdPlacesRoute = TripsTripIdPlacesRouteImport.update({
+  id: '/places',
+  path: '/places',
+  getParentRoute: () => TripsTripIdRoute,
+} as any)
+const TripsTripIdPlanRoute = TripsTripIdPlanRouteImport.update({
+  id: '/plan',
+  path: '/plan',
+  getParentRoute: () => TripsTripIdRoute,
+} as any)
+const TripsTripIdSettingsRoute = TripsTripIdSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => TripsTripIdRoute,
+} as any)
+const TripsTripIdShareRoute = TripsTripIdShareRouteImport.update({
+  id: '/share',
+  path: '/share',
+  getParentRoute: () => TripsTripIdRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/import': typeof ImportRoute
   '/invites': typeof InvitesRoute
   '/signin': typeof SigninRoute
+  '/join/$token': typeof JoinTokenRoute
+  '/trips/$tripId': typeof TripsTripIdRouteWithChildren
+  '/trips/new': typeof TripsNewRoute
+  '/trips/$tripId/checklist': typeof TripsTripIdChecklistRoute
+  '/trips/$tripId/map': typeof TripsTripIdMapRoute
+  '/trips/$tripId/more': typeof TripsTripIdMoreRoute
+  '/trips/$tripId/places': typeof TripsTripIdPlacesRoute
+  '/trips/$tripId/plan': typeof TripsTripIdPlanRoute
+  '/trips/$tripId/settings': typeof TripsTripIdSettingsRoute
+  '/trips/$tripId/share': typeof TripsTripIdShareRoute
+  '/trips/$tripId/': typeof TripsTripIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/import': typeof ImportRoute
   '/invites': typeof InvitesRoute
   '/signin': typeof SigninRoute
+  '/join/$token': typeof JoinTokenRoute
+  '/trips/new': typeof TripsNewRoute
+  '/trips/$tripId/checklist': typeof TripsTripIdChecklistRoute
+  '/trips/$tripId/map': typeof TripsTripIdMapRoute
+  '/trips/$tripId/more': typeof TripsTripIdMoreRoute
+  '/trips/$tripId/places': typeof TripsTripIdPlacesRoute
+  '/trips/$tripId/plan': typeof TripsTripIdPlanRoute
+  '/trips/$tripId/settings': typeof TripsTripIdSettingsRoute
+  '/trips/$tripId/share': typeof TripsTripIdShareRoute
+  '/trips/$tripId': typeof TripsTripIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/import': typeof ImportRoute
   '/invites': typeof InvitesRoute
   '/signin': typeof SigninRoute
+  '/join/$token': typeof JoinTokenRoute
+  '/trips/$tripId': typeof TripsTripIdRouteWithChildren
+  '/trips/new': typeof TripsNewRoute
+  '/trips/$tripId/checklist': typeof TripsTripIdChecklistRoute
+  '/trips/$tripId/map': typeof TripsTripIdMapRoute
+  '/trips/$tripId/more': typeof TripsTripIdMoreRoute
+  '/trips/$tripId/places': typeof TripsTripIdPlacesRoute
+  '/trips/$tripId/plan': typeof TripsTripIdPlanRoute
+  '/trips/$tripId/settings': typeof TripsTripIdSettingsRoute
+  '/trips/$tripId/share': typeof TripsTripIdShareRoute
+  '/trips/$tripId/': typeof TripsTripIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/account' | '/invites' | '/signin'
+  fullPaths:
+    | '/'
+    | '/account'
+    | '/import'
+    | '/invites'
+    | '/signin'
+    | '/join/$token'
+    | '/trips/$tripId'
+    | '/trips/new'
+    | '/trips/$tripId/checklist'
+    | '/trips/$tripId/map'
+    | '/trips/$tripId/more'
+    | '/trips/$tripId/places'
+    | '/trips/$tripId/plan'
+    | '/trips/$tripId/settings'
+    | '/trips/$tripId/share'
+    | '/trips/$tripId/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/account' | '/invites' | '/signin'
-  id: '__root__' | '/' | '/account' | '/invites' | '/signin'
+  to:
+    | '/'
+    | '/account'
+    | '/import'
+    | '/invites'
+    | '/signin'
+    | '/join/$token'
+    | '/trips/new'
+    | '/trips/$tripId/checklist'
+    | '/trips/$tripId/map'
+    | '/trips/$tripId/more'
+    | '/trips/$tripId/places'
+    | '/trips/$tripId/plan'
+    | '/trips/$tripId/settings'
+    | '/trips/$tripId/share'
+    | '/trips/$tripId'
+  id:
+    | '__root__'
+    | '/'
+    | '/account'
+    | '/import'
+    | '/invites'
+    | '/signin'
+    | '/join/$token'
+    | '/trips/$tripId'
+    | '/trips/new'
+    | '/trips/$tripId/checklist'
+    | '/trips/$tripId/map'
+    | '/trips/$tripId/more'
+    | '/trips/$tripId/places'
+    | '/trips/$tripId/plan'
+    | '/trips/$tripId/settings'
+    | '/trips/$tripId/share'
+    | '/trips/$tripId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AccountRoute: typeof AccountRoute
+  ImportRoute: typeof ImportRoute
   InvitesRoute: typeof InvitesRoute
   SigninRoute: typeof SigninRoute
+  JoinTokenRoute: typeof JoinTokenRoute
+  TripsTripIdRoute: typeof TripsTripIdRouteWithChildren
+  TripsNewRoute: typeof TripsNewRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -85,6 +244,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/import': {
+      id: '/import'
+      path: '/import'
+      fullPath: '/import'
+      preLoaderRoute: typeof ImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/invites': {
       id: '/invites'
       path: '/invites'
@@ -99,14 +265,121 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SigninRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/join/$token': {
+      id: '/join/$token'
+      path: '/join/$token'
+      fullPath: '/join/$token'
+      preLoaderRoute: typeof JoinTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/trips/$tripId': {
+      id: '/trips/$tripId'
+      path: '/trips/$tripId'
+      fullPath: '/trips/$tripId'
+      preLoaderRoute: typeof TripsTripIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/trips/new': {
+      id: '/trips/new'
+      path: '/trips/new'
+      fullPath: '/trips/new'
+      preLoaderRoute: typeof TripsNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/trips/$tripId/': {
+      id: '/trips/$tripId/'
+      path: '/'
+      fullPath: '/trips/$tripId/'
+      preLoaderRoute: typeof TripsTripIdIndexRouteImport
+      parentRoute: typeof TripsTripIdRoute
+    }
+    '/trips/$tripId/checklist': {
+      id: '/trips/$tripId/checklist'
+      path: '/checklist'
+      fullPath: '/trips/$tripId/checklist'
+      preLoaderRoute: typeof TripsTripIdChecklistRouteImport
+      parentRoute: typeof TripsTripIdRoute
+    }
+    '/trips/$tripId/map': {
+      id: '/trips/$tripId/map'
+      path: '/map'
+      fullPath: '/trips/$tripId/map'
+      preLoaderRoute: typeof TripsTripIdMapRouteImport
+      parentRoute: typeof TripsTripIdRoute
+    }
+    '/trips/$tripId/more': {
+      id: '/trips/$tripId/more'
+      path: '/more'
+      fullPath: '/trips/$tripId/more'
+      preLoaderRoute: typeof TripsTripIdMoreRouteImport
+      parentRoute: typeof TripsTripIdRoute
+    }
+    '/trips/$tripId/places': {
+      id: '/trips/$tripId/places'
+      path: '/places'
+      fullPath: '/trips/$tripId/places'
+      preLoaderRoute: typeof TripsTripIdPlacesRouteImport
+      parentRoute: typeof TripsTripIdRoute
+    }
+    '/trips/$tripId/plan': {
+      id: '/trips/$tripId/plan'
+      path: '/plan'
+      fullPath: '/trips/$tripId/plan'
+      preLoaderRoute: typeof TripsTripIdPlanRouteImport
+      parentRoute: typeof TripsTripIdRoute
+    }
+    '/trips/$tripId/settings': {
+      id: '/trips/$tripId/settings'
+      path: '/settings'
+      fullPath: '/trips/$tripId/settings'
+      preLoaderRoute: typeof TripsTripIdSettingsRouteImport
+      parentRoute: typeof TripsTripIdRoute
+    }
+    '/trips/$tripId/share': {
+      id: '/trips/$tripId/share'
+      path: '/share'
+      fullPath: '/trips/$tripId/share'
+      preLoaderRoute: typeof TripsTripIdShareRouteImport
+      parentRoute: typeof TripsTripIdRoute
+    }
   }
 }
+
+interface TripsTripIdRouteChildren {
+  TripsTripIdChecklistRoute: typeof TripsTripIdChecklistRoute
+  TripsTripIdMapRoute: typeof TripsTripIdMapRoute
+  TripsTripIdMoreRoute: typeof TripsTripIdMoreRoute
+  TripsTripIdPlacesRoute: typeof TripsTripIdPlacesRoute
+  TripsTripIdPlanRoute: typeof TripsTripIdPlanRoute
+  TripsTripIdSettingsRoute: typeof TripsTripIdSettingsRoute
+  TripsTripIdShareRoute: typeof TripsTripIdShareRoute
+  TripsTripIdIndexRoute: typeof TripsTripIdIndexRoute
+}
+
+const TripsTripIdRouteChildren: TripsTripIdRouteChildren = {
+  TripsTripIdChecklistRoute: TripsTripIdChecklistRoute,
+  TripsTripIdMapRoute: TripsTripIdMapRoute,
+  TripsTripIdMoreRoute: TripsTripIdMoreRoute,
+  TripsTripIdPlacesRoute: TripsTripIdPlacesRoute,
+  TripsTripIdPlanRoute: TripsTripIdPlanRoute,
+  TripsTripIdSettingsRoute: TripsTripIdSettingsRoute,
+  TripsTripIdShareRoute: TripsTripIdShareRoute,
+  TripsTripIdIndexRoute: TripsTripIdIndexRoute,
+}
+
+const TripsTripIdRouteWithChildren = TripsTripIdRoute._addFileChildren(
+  TripsTripIdRouteChildren,
+)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountRoute: AccountRoute,
+  ImportRoute: ImportRoute,
   InvitesRoute: InvitesRoute,
   SigninRoute: SigninRoute,
+  JoinTokenRoute: JoinTokenRoute,
+  TripsTripIdRoute: TripsTripIdRouteWithChildren,
+  TripsNewRoute: TripsNewRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

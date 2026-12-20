@@ -120,7 +120,9 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const showNav = pathname !== "/signin";
+  // Trips, Invites and Account share the app tabs; a trip has its own tabs (see trips.$tripId).
+  const showNav = pathname === "/" || pathname === "/invites" || pathname === "/account";
+  const wide = pathname.startsWith("/trips/") && pathname !== "/trips/new";
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -135,7 +137,13 @@ function RootComponent() {
         data-scroll-restoration-id={APP_SCROLL_ID}
         className="fixed inset-0 overflow-y-auto overscroll-y-contain"
       >
-        <div className={`mx-auto min-h-full max-w-xl bg-background ${showNav ? "pb-nav" : ""}`}>
+        <div
+          className={`mx-auto min-h-full bg-background ${
+            wide
+              ? "max-w-xl pb-nav sm:max-w-none lg:pb-6"
+              : `max-w-xl sm:max-w-2xl ${showNav ? "pb-nav" : ""}`
+          }`}
+        >
           <main id="main">
             <Outlet />
           </main>

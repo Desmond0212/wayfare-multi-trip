@@ -298,6 +298,7 @@ describe("trip list", () => {
         role: "editor",
         memberCount: 2,
         countries: ["JP"],
+        ownerName: "Mei Tester",
       },
     ]);
 

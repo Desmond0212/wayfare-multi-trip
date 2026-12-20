@@ -12,6 +12,7 @@ function trip(over: Partial<TripSummary>): TripSummary {
     role: "owner",
     memberCount: 1,
     countries: [],
+    ownerName: null,
     ...over,
   };
 }

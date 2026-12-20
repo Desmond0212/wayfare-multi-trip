@@ -1,0 +1,991 @@
+import { hashToken, newId, randomToken } from "@/server/crypto";
+import type { D1Database, D1Statement } from "@/server/db";
+import {
+  TABLES,
+  checkField,
+  isCountryCode,
+  isIsoDate,
+  isRowId,
+  type EntityType,
+  type Member,
+  type MyTripPrefs,
+  type Op,
+  type TripRole,
+  type TripStateResponse,
+} from "@/lib/model";
+
+export class TripError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(code);
+  }
+}
+
+const ROLE_RANK: Record<TripRole, number> = { viewer: 0, editor: 1, owner: 2 };
+export const MAX_OPS = 200;
+export const DEFAULT_WALK_LIMIT_KM = 1.2;
+
+// ---------- membership ----------
+
+export async function roleIn(
+  db: D1Database,
+  tripId: string,
+  userId: string,
+): Promise<TripRole | null> {
+  if (!isRowId(tripId)) return null;
+  const row = await db
+    .prepare(
+      `SELECT m.role FROM trip_member m JOIN trip t ON t.id = m.trip_id
+       WHERE m.trip_id = ? AND m.user_id = ? AND t.deleted_at IS NULL`,
+    )
+    .bind(tripId, userId)
+    .first<{ role: TripRole }>();
+  return row?.role ?? null;
+}
+
+/** The caller's role, or a 404 that doesn't reveal whether the trip exists. */
+export async function requireRole(
+  db: D1Database,
+  tripId: string,
+  userId: string,
+  needed: TripRole,
+): Promise<TripRole> {
+  const role = await roleIn(db, tripId, userId);
+  if (!role) throw new TripError(404, "trip-not-found");
+  if (ROLE_RANK[role] < ROLE_RANK[needed]) throw new TripError(403, "not-allowed");
+  return role;
+}
+
+// ---------- row mapping ----------
+
+const BOOL_COLUMNS = new Set(["deleted", "done", "visited", "coordinates_approximate"]);
+
+function camel(column: string): string {
+  return column.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
+}
+
+/** A database row as the client sees it (camelCase, booleans, parsed JSON). */
+export function rowToEntity(row: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [column, value] of Object.entries(row)) {
+    if (column === "trip_id") continue;
+    if (BOOL_COLUMNS.has(column)) out[camel(column)] = value === 1 || value === true;
+    else if (column === "branches") {
+      try {
+        out["branches"] = typeof value === "string" ? JSON.parse(value) : [];
+      } catch {
+        out["branches"] = [];
+      }
+    } else out[camel(column)] = value;
+  }
+  return out;
+}
+
+function sqlValue(value: unknown): unknown {
+  if (typeof value === "boolean") return value ? 1 : 0;
+  if (Array.isArray(value)) return JSON.stringify(value);
+  return value;
+}
+
+// ---------- state ----------
+
+const VERSION_OF = (tripId: string) => ["(SELECT version FROM trip WHERE id = ?)", tripId] as const;
+
+export async function tripState(
+  db: D1Database,
+  tripId: string,
+  userId: string,
+  since: number,
+): Promise<TripStateResponse> {
+  const role = await requireRole(db, tripId, userId, "viewer");
+  const trip = await db
+    .prepare(
+      `SELECT id, title, start_date, end_date, travellers, currency, version, updated_at, updated_by
+       FROM trip WHERE id = ?`,
+    )
+    .bind(tripId)
+    .first<Record<string, unknown>>();
+  if (!trip) throw new TripError(404, "trip-not-found");
+  const version = trip["version"] as number;
+  if (since > 0 && since === version) return { version, unchanged: true };
+
+  const liveOnly = since <= 0 ? " AND deleted = 0" : "";
+  const rows: NonNullable<TripStateResponse["rows"]> = {};
+  const entityTypes = Object.keys(TABLES) as EntityType[];
+  const statements = entityTypes.map((type) => {
+    const table = TABLES[type].table;
+    const personal =
+      type === "checklist" ? " AND (owner_user_id IS NULL OR owner_user_id = ?)" : "";
+    const statement = db.prepare(
+      `SELECT * FROM ${table} WHERE trip_id = ? AND version > ?${liveOnly}${personal}`,
+    );
+    return type === "checklist"
+      ? statement.bind(tripId, since, userId)
+      : statement.bind(tripId, since);
+  });
+  const results = (await db.batch(statements)) as { results?: Record<string, unknown>[] }[];
+  entityTypes.forEach((type, index) => {
+    const list = (results[index]?.results ?? []).map(rowToEntity);
+    if (list.length) (rows as Record<string, unknown[]>)[type] = list;
+  });
+
+  return {
+    version,
+    trip: rowToEntity(trip) as unknown as NonNullable<TripStateResponse["trip"]>,
+    myRole: role,
+    members: await listMembers(db, tripId),
+    prefs: await myPrefs(db, tripId, userId),
+    rows,
+  };
+}
+
+export async function listMembers(db: D1Database, tripId: string): Promise<Member[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT m.user_id, u.name, u.avatar_url, m.role, m.joined_at, m.last_active_at
+       FROM trip_member m JOIN user u ON u.id = m.user_id
+       WHERE m.trip_id = ? ORDER BY m.joined_at`,
+    )
+    .bind(tripId)
+    .all<{
+      user_id: string;
+      name: string;
+      avatar_url: string | null;
+      role: TripRole;
+      joined_at: number;
+      last_active_at: number | null;
+    }>();
+  return results.map((r) => ({
+    userId: r.user_id,
+    name: r.name,
+    avatarUrl: r.avatar_url,
+    role: r.role,
+    joinedAt: r.joined_at,
+    lastActiveAt: r.last_active_at,
+  }));
+}
+
+export async function myPrefs(
+  db: D1Database,
+  tripId: string,
+  userId: string,
+): Promise<MyTripPrefs> {
+  const row = await db
+    .prepare("SELECT starred, walk_limit_km FROM member_pref WHERE trip_id = ? AND user_id = ?")
+    .bind(tripId, userId)
+    .first<{ starred: string; walk_limit_km: number }>();
+  let starred: string[] = [];
+  try {
+    const parsed: unknown = JSON.parse(row?.starred ?? "[]");
+    if (Array.isArray(parsed)) starred = parsed.filter(isRowId);
+  } catch {
+    // keep empty
+  }
+  return { starred, walkLimitKm: row?.walk_limit_km ?? DEFAULT_WALK_LIMIT_KM };
+}
+
+export async function saveMyPrefs(
+  db: D1Database,
+  tripId: string,
+  userId: string,
+  body: Record<string, unknown>,
+): Promise<MyTripPrefs> {
+  await requireRole(db, tripId, userId, "viewer");
+  const current = await myPrefs(db, tripId, userId);
+  const next = { ...current };
+  if (body["starred"] !== undefined) {
+    if (!Array.isArray(body["starred"]) || body["starred"].length > 2000) {
+      throw new TripError(400, "bad-starred");
+    }
+    next.starred = [...new Set(body["starred"].filter(isRowId))];
+  }
+  if (body["walkLimitKm"] !== undefined) {
+    const km = body["walkLimitKm"];
+    if (typeof km !== "number" || !Number.isFinite(km)) throw new TripError(400, "bad-walk-limit");
+    next.walkLimitKm = Math.min(5, Math.max(0.3, Math.round(km * 10) / 10));
+  }
+  await db
+    .prepare(
+      `INSERT INTO member_pref (trip_id, user_id, starred, walk_limit_km) VALUES (?, ?, ?, ?)
+       ON CONFLICT (trip_id, user_id) DO UPDATE SET starred = excluded.starred,
+         walk_limit_km = excluded.walk_limit_km`,
+    )
+    .bind(tripId, userId, JSON.stringify(next.starred), next.walkLimitKm)
+    .run();
+  return next;
+}
+
+// ---------- applying changes ----------
+
+interface Existing {
+  id: string;
+  trip_id: string;
+  owner_user_id?: string | null;
+  user_id?: string;
+}
+
+function cleanFields(type: EntityType, fields: Record<string, unknown>): Record<string, unknown> {
+  const rule = TABLES[type];
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(fields)) {
+    const fieldRule = rule.fields[key];
+    if (!fieldRule) throw new TripError(400, `unknown-field:${type}.${key}`);
+    const checked = checkField(fieldRule, value);
+    if (!checked.ok) throw new TripError(400, `bad-field:${type}.${key}`);
+    out[key] = checked.value;
+  }
+  return out;
+}
+
+function tripFields(fields: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(fields)) {
+    if (key === "title") {
+      if (typeof value !== "string" || !value.trim() || value.trim().length > 120) {
+        throw new TripError(400, "bad-field:trip.title");
+      }
+      out["title"] = value.trim();
+    } else if (key === "startDate" || key === "endDate") {
+      if (value !== null && !isIsoDate(value)) throw new TripError(400, `bad-field:trip.${key}`);
+      out[key === "startDate" ? "start_date" : "end_date"] = value;
+    } else if (key === "travellers") {
+      if (
+        value !== null &&
+        !(Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 99)
+      ) {
+        throw new TripError(400, "bad-field:trip.travellers");
+      }
+      out["travellers"] = value;
+    } else if (key === "currency") {
+      if (value !== null && !(typeof value === "string" && /^[A-Z]{3}$/.test(value))) {
+        throw new TripError(400, "bad-field:trip.currency");
+      }
+      out["currency"] = value;
+    } else {
+      throw new TripError(400, `unknown-field:trip.${key}`);
+    }
+  }
+  return out;
+}
+
+function isDailyLimit(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /exceed/i.test(message) && /limit/i.test(message);
+}
+
+export { isDailyLimit };
+
+/**
+ * Applies a list of changes in one transaction and moves the trip's version on by one.
+ * The last change to reach the server wins per field; different rows never overwrite each other.
+ */
+export async function applyOps(
+  db: D1Database,
+  photosDb: D1Database | undefined,
+  tripId: string,
+  userId: string,
+  ops: unknown,
+): Promise<{ version: number }> {
+  if (!Array.isArray(ops) || ops.length === 0) throw new TripError(400, "no-ops");
+  if (ops.length > MAX_OPS) throw new TripError(413, "too-many-ops");
+  const role = await requireRole(db, tripId, userId, "viewer");
+  const canEdit = ROLE_RANK[role] >= ROLE_RANK.editor;
+  const now = Date.now();
+
+  // Look up which rows already exist (and who owns personal ones) in one round trip.
+  const parsed = ops.map((raw) => parseOp(raw));
+  const idsByType = new Map<EntityType, string[]>();
+  for (const op of parsed) {
+    if (op.op === "trip") continue;
+    idsByType.set(op.type, [...(idsByType.get(op.type) ?? []), op.id]);
+  }
+  const existing = new Map<string, Existing>();
+  for (const [type, ids] of idsByType) {
+    const unique = [...new Set(ids)];
+    for (let i = 0; i < unique.length; i += 90) {
+      const chunk = unique.slice(i, i + 90);
+      const extra =
+        type === "checklist" ? ", owner_user_id" : type === "comment" ? ", user_id" : "";
+      const { results } = await db
+        .prepare(
+          `SELECT id, trip_id${extra} FROM ${TABLES[type].table} WHERE id IN (${chunk.map(() => "?").join(",")})`,
+        )
+        .bind(...chunk)
+        .all<Existing>();
+      for (const row of results) existing.set(`${type}:${row.id}`, row);
+    }
+  }
+
+  const statements: D1Statement[] = [
+    db
+      .prepare("UPDATE trip SET version = version + 1, updated_at = ? WHERE id = ?")
+      .bind(now, tripId),
+    db
+      .prepare("UPDATE trip_member SET last_active_at = ? WHERE trip_id = ? AND user_id = ?")
+      .bind(now, tripId, userId),
+  ];
+  const [versionSql, versionArg] = VERSION_OF(tripId);
+  const photoBlobsToDelete: string[] = [];
+
+  for (const op of parsed) {
+    if (op.op === "trip") {
+      if (!canEdit) throw new TripError(403, "not-allowed");
+      const fields = tripFields(op.fields);
+      const columns = Object.keys(fields);
+      if (!columns.length) continue;
+      statements.push(
+        db
+          .prepare(
+            `UPDATE trip SET ${columns.map((c) => `${c} = ?`).join(", ")}, updated_by = ? WHERE id = ?`,
+          )
+          .bind(...columns.map((c) => fields[c]), userId, tripId),
+      );
+      continue;
+    }
+
+    const rule = TABLES[op.type];
+    const found = existing.get(`${op.type}:${op.id}`);
+    if (found && found.trip_id !== tripId) throw new TripError(409, "id-taken");
+
+    // Who may touch what.
+    if (op.type === "comment") {
+      if (found && found.user_id !== userId && !(op.op === "del" && role === "owner")) {
+        throw new TripError(403, "not-your-comment");
+      }
+    } else if (op.type === "checklist") {
+      const personal = found
+        ? found.owner_user_id != null
+        : op.op === "put" && op.fields["personal"] === true;
+      if (found && personal && found.owner_user_id !== userId)
+        throw new TripError(403, "not-yours");
+      if (!personal && !canEdit) throw new TripError(403, "not-allowed");
+      if (op.op === "put" && found && "personal" in op.fields) {
+        throw new TripError(400, "cannot-change-personal");
+      }
+    } else if (!canEdit) {
+      throw new TripError(403, "not-allowed");
+    }
+    if (op.type === "photo" && op.op === "put" && !found)
+      throw new TripError(404, "photo-not-found");
+
+    if (op.op === "del") {
+      if (!found) continue;
+      statements.push(
+        db
+          .prepare(
+            `UPDATE ${rule.table} SET deleted = 1, version = ${versionSql}, updated_at = ?, updated_by = ?
+             WHERE id = ? AND trip_id = ?`,
+          )
+          .bind(versionArg, now, userId, op.id, tripId),
+      );
+      // Stops of a removed day or place go with it.
+      if (op.type === "day" || op.type === "place") {
+        const column = op.type === "day" ? "day_id" : "place_id";
+        statements.push(
+          db
+            .prepare(
+              `UPDATE stop SET deleted = 1, version = ${versionSql}, updated_at = ?, updated_by = ?
+               WHERE ${column} = ? AND trip_id = ? AND deleted = 0`,
+            )
+            .bind(versionArg, now, userId, op.id, tripId),
+        );
+      }
+      if (op.type === "photo") photoBlobsToDelete.push(op.id);
+      continue;
+    }
+
+    const fields = cleanFields(op.type, op.fields);
+    if (op.type === "checklist" && "personal" in fields) {
+      fields["personal"] = fields["personal"] === true ? userId : null;
+    }
+    if (op.type === "comment" && found && ("stopId" in fields || "placeId" in fields)) {
+      throw new TripError(400, "cannot-move-comment");
+    }
+
+    if (found) {
+      const keys = Object.keys(fields);
+      statements.push(
+        db
+          .prepare(
+            `UPDATE ${rule.table} SET ${keys
+              .map((k) => `${rule.fields[k]!.column} = ?`)
+              .join(
+                ", ",
+              )}${keys.length ? ", " : ""}deleted = 0, version = ${versionSql}, updated_at = ?, updated_by = ?
+             WHERE id = ? AND trip_id = ?`,
+          )
+          .bind(...keys.map((k) => sqlValue(fields[k])), versionArg, now, userId, op.id, tripId),
+      );
+    } else {
+      for (const key of rule.required) {
+        if (fields[key] === undefined || fields[key] === null) {
+          throw new TripError(400, `missing-field:${op.type}.${key}`);
+        }
+      }
+      const columns = Object.keys(fields).map((k) => rule.fields[k]!.column);
+      const values = Object.keys(fields).map((k) => sqlValue(fields[k]));
+      if (op.type === "comment") {
+        columns.push("user_id", "created_at");
+        values.push(userId, now);
+      }
+      if (op.type === "place") {
+        columns.push("added_by");
+        values.push(userId);
+        if (!("branches" in fields)) {
+          columns.push("branches");
+          values.push("[]");
+        }
+      }
+      statements.push(
+        db
+          .prepare(
+            `INSERT INTO ${rule.table} (id, trip_id, ${columns.join(", ")}${columns.length ? ", " : ""}version, updated_at, updated_by)
+             VALUES (?, ?, ${values.map(() => "?").join(", ")}${values.length ? ", " : ""}${versionSql}, ?, ?)`,
+          )
+          .bind(op.id, tripId, ...values, versionArg, now, userId),
+      );
+      existing.set(`${op.type}:${op.id}`, {
+        id: op.id,
+        trip_id: tripId,
+        owner_user_id: (fields["personal"] as string | null | undefined) ?? null,
+        user_id: userId,
+      });
+    }
+  }
+
+  await db.batch(statements);
+  if (photosDb && photoBlobsToDelete.length) {
+    await photosDb
+      .prepare(
+        `DELETE FROM photo_blob WHERE trip_id = ? AND id IN (${photoBlobsToDelete.map(() => "?").join(",")})`,
+      )
+      .bind(tripId, ...photoBlobsToDelete)
+      .run();
+  }
+  const row = await db
+    .prepare("SELECT version FROM trip WHERE id = ?")
+    .bind(tripId)
+    .first<{ version: number }>();
+  return { version: row?.version ?? 0 };
+}
+
+const ENTITY_TYPES = Object.keys(TABLES) as EntityType[];
+
+function parseOp(raw: unknown): Op {
+  if (!raw || typeof raw !== "object") throw new TripError(400, "bad-op");
+  const op = raw as Record<string, unknown>;
+  if (op["op"] === "trip") {
+    if (!op["fields"] || typeof op["fields"] !== "object") throw new TripError(400, "bad-op");
+    return { op: "trip", fields: op["fields"] as Record<string, unknown> };
+  }
+  if (!ENTITY_TYPES.includes(op["type"] as EntityType) || !isRowId(op["id"])) {
+    throw new TripError(400, "bad-op");
+  }
+  if (op["op"] === "del") return { op: "del", type: op["type"] as EntityType, id: op["id"] };
+  if (op["op"] === "put" && op["fields"] && typeof op["fields"] === "object") {
+    return {
+      op: "put",
+      type: op["type"] as EntityType,
+      id: op["id"],
+      fields: op["fields"] as Record<string, unknown>,
+    };
+  }
+  throw new TripError(400, "bad-op");
+}
+
+// ---------- creating trips ----------
+
+export interface TripBundle {
+  title: string;
+  startDate?: string | null;
+  endDate?: string | null;
+  travellers?: number | null;
+  currency?: string | null;
+  destinations: Record<string, unknown>[];
+  days?: Record<string, unknown>[];
+  places?: Record<string, unknown>[];
+  stops?: Record<string, unknown>[];
+  checklist?: Record<string, unknown>[];
+}
+
+const BUNDLE_LIMITS = { destinations: 20, days: 120, places: 1000, stops: 3000, checklist: 500 };
+
+function insertRow(
+  db: D1Database,
+  type: EntityType,
+  tripId: string,
+  raw: Record<string, unknown>,
+  userId: string,
+  now: number,
+): D1Statement {
+  const { id, ...rest } = raw;
+  if (!isRowId(id)) throw new TripError(400, `bad-id:${type}`);
+  const rule = TABLES[type];
+  const fields = cleanFields(type, rest);
+  for (const key of rule.required) {
+    if (fields[key] === undefined || fields[key] === null) {
+      throw new TripError(400, `missing-field:${type}.${key}`);
+    }
+  }
+  if (type === "checklist" && "personal" in fields) {
+    fields["personal"] = fields["personal"] === true ? userId : null;
+  }
+  const columns = Object.keys(fields).map((k) => rule.fields[k]!.column);
+  const values = Object.keys(fields).map((k) => sqlValue(fields[k]));
+  if (type === "place") {
+    columns.push("added_by");
+    values.push(userId);
+    if (!("branches" in fields)) {
+      columns.push("branches");
+      values.push("[]");
+    }
+  }
+  return db
+    .prepare(
+      `INSERT INTO ${rule.table} (id, trip_id, ${columns.join(", ")}${columns.length ? ", " : ""}version, updated_at, updated_by)
+       VALUES (?, ?, ${values.map(() => "?").join(", ")}${values.length ? ", " : ""}1, ?, ?)`,
+    )
+    .bind(id, tripId, ...values, now, userId);
+}
+
+/** Creates a trip owned by the caller from a bundle (new-trip wizard, imports and copies). */
+export async function createTrip(
+  db: D1Database,
+  userId: string,
+  body: unknown,
+): Promise<{ id: string }> {
+  if (!body || typeof body !== "object") throw new TripError(400, "bad-body");
+  const bundle = body as TripBundle;
+  const top = tripFields({
+    title: bundle.title,
+    startDate: bundle.startDate ?? null,
+    endDate: bundle.endDate ?? null,
+    travellers: bundle.travellers ?? null,
+    currency: bundle.currency ?? null,
+  });
+  if (
+    top["start_date"] &&
+    top["end_date"] &&
+    (top["end_date"] as string) < (top["start_date"] as string)
+  ) {
+    throw new TripError(400, "end-before-start");
+  }
+  if (!Array.isArray(bundle.destinations) || bundle.destinations.length === 0) {
+    throw new TripError(400, "no-destination");
+  }
+  for (const destination of bundle.destinations) {
+    if (!isCountryCode(destination["countryCode"])) throw new TripError(400, "bad-country");
+  }
+  for (const [key, limit] of Object.entries(BUNDLE_LIMITS)) {
+    const list = (bundle as unknown as Record<string, unknown>)[key];
+    if (list !== undefined && (!Array.isArray(list) || list.length > limit)) {
+      throw new TripError(400, `bad-${key}`);
+    }
+  }
+
+  const tripId = newId();
+  const now = Date.now();
+  const head: D1Statement[] = [
+    db
+      .prepare(
+        `INSERT INTO trip (id, title, start_date, end_date, travellers, currency, created_by, created_at, updated_at, updated_by, version)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      )
+      .bind(
+        tripId,
+        top["title"],
+        top["start_date"] ?? null,
+        top["end_date"] ?? null,
+        top["travellers"] ?? null,
+        top["currency"] ?? null,
+        userId,
+        now,
+        now,
+        userId,
+      ),
+    db
+      .prepare(
+        "INSERT INTO trip_member (trip_id, user_id, role, joined_at, last_active_at) VALUES (?, ?, 'owner', ?, ?)",
+      )
+      .bind(tripId, userId, now, now),
+  ];
+  const rows: D1Statement[] = [];
+  const add = (type: EntityType, list: Record<string, unknown>[] | undefined) => {
+    for (const raw of list ?? []) rows.push(insertRow(db, type, tripId, raw, userId, now));
+  };
+  add("destination", bundle.destinations);
+  add("day", bundle.days);
+  add("place", bundle.places);
+  add("stop", bundle.stops);
+  add("checklist", bundle.checklist);
+
+  await db.batch([...head, ...rows.slice(0, 60)]);
+  try {
+    for (let i = 60; i < rows.length; i += 80) await db.batch(rows.slice(i, i + 80));
+  } catch (error) {
+    // Don't leave half a trip behind.
+    await db.prepare("DELETE FROM trip WHERE id = ?").bind(tripId).run();
+    throw error;
+  }
+  return { id: tripId };
+}
+
+/** A member's own copy of a trip: plan, places and shared checklist, with fresh ids. */
+export async function copyTrip(
+  db: D1Database,
+  tripId: string,
+  userId: string,
+): Promise<{ id: string }> {
+  await requireRole(db, tripId, userId, "viewer");
+  const state = await tripState(db, tripId, userId, 0);
+  const fresh = new Map<string, string>();
+  const remap = (old: unknown) => {
+    if (typeof old !== "string") return old ?? null;
+    if (!fresh.has(old)) fresh.set(old, newId());
+    return fresh.get(old)!;
+  };
+  const pick = (type: EntityType, row: Record<string, unknown>) => {
+    const out: Record<string, unknown> = { id: remap(row["id"]) };
+    for (const key of Object.keys(TABLES[type].fields)) {
+      if (row[key] !== undefined) out[key] = row[key];
+    }
+    return out;
+  };
+  const rows = state.rows ?? {};
+  const trip = state.trip!;
+  const bundle: TripBundle = {
+    title: `Copy of ${trip.title}`.slice(0, 120),
+    startDate: trip.startDate,
+    endDate: trip.endDate,
+    travellers: trip.travellers,
+    currency: trip.currency,
+    destinations: (rows.destination ?? []).map((d) => pick("destination", d as never)),
+    places: (rows.place ?? []).map((p) => ({
+      ...pick("place", p as never),
+      destinationId: remap(p.destinationId),
+      visited: false,
+    })),
+    days: (rows.day ?? []).map((d) => ({
+      ...pick("day", d as never),
+      destinationId: d.destinationId ? remap(d.destinationId) : null,
+      startPlaceId: d.startPlaceId ? remap(d.startPlaceId) : null,
+    })),
+    stops: (rows.stop ?? []).map((s) => ({
+      ...pick("stop", s as never),
+      dayId: remap(s.dayId),
+      placeId: s.placeId ? remap(s.placeId) : null,
+      done: false,
+    })),
+    checklist: (rows.checklist ?? [])
+      .filter((c) => c.ownerUserId === null)
+      .map((c) => ({ ...pick("checklist", c as never), done: false })),
+  };
+  return createTrip(db, userId, bundle);
+}
+
+// ---------- members ----------
+
+export async function setMemberRole(
+  db: D1Database,
+  tripId: string,
+  ownerId: string,
+  memberId: string,
+  role: unknown,
+) {
+  await requireRole(db, tripId, ownerId, "owner");
+  if (memberId === ownerId) throw new TripError(400, "cannot-change-own-role");
+  if (role !== "editor" && role !== "viewer") throw new TripError(400, "bad-role");
+  const result = (await db
+    .prepare(
+      "UPDATE trip_member SET role = ? WHERE trip_id = ? AND user_id = ? AND role != 'owner'",
+    )
+    .bind(role, tripId, memberId)
+    .run()) as { meta?: { changes?: number } };
+  if (result.meta?.changes === 0) throw new TripError(404, "member-not-found");
+  await bump(db, tripId);
+}
+
+export async function removeMember(
+  db: D1Database,
+  tripId: string,
+  ownerId: string,
+  memberId: string,
+) {
+  await requireRole(db, tripId, ownerId, "owner");
+  if (memberId === ownerId) throw new TripError(400, "owner-cannot-leave");
+  await db
+    .prepare("DELETE FROM trip_member WHERE trip_id = ? AND user_id = ? AND role != 'owner'")
+    .bind(tripId, memberId)
+    .run();
+  await bump(db, tripId);
+}
+
+export async function leaveTrip(db: D1Database, tripId: string, userId: string) {
+  const role = await requireRole(db, tripId, userId, "viewer");
+  if (role === "owner") throw new TripError(400, "owner-cannot-leave");
+  await db
+    .prepare("DELETE FROM trip_member WHERE trip_id = ? AND user_id = ?")
+    .bind(tripId, userId)
+    .run();
+  await bump(db, tripId);
+}
+
+export async function transferOwnership(
+  db: D1Database,
+  tripId: string,
+  ownerId: string,
+  newOwnerId: unknown,
+) {
+  await requireRole(db, tripId, ownerId, "owner");
+  if (typeof newOwnerId !== "string" || newOwnerId === ownerId)
+    throw new TripError(400, "bad-member");
+  const target = await roleIn(db, tripId, newOwnerId);
+  if (!target) throw new TripError(404, "member-not-found");
+  await db.batch([
+    db
+      .prepare("UPDATE trip_member SET role = 'owner' WHERE trip_id = ? AND user_id = ?")
+      .bind(tripId, newOwnerId),
+    db
+      .prepare("UPDATE trip_member SET role = 'editor' WHERE trip_id = ? AND user_id = ?")
+      .bind(tripId, ownerId),
+    db.prepare("UPDATE trip SET version = version + 1 WHERE id = ?").bind(tripId),
+  ]);
+}
+
+export async function deleteTrip(db: D1Database, tripId: string, ownerId: string) {
+  await requireRole(db, tripId, ownerId, "owner");
+  await db.prepare("UPDATE trip SET deleted_at = ? WHERE id = ?").bind(Date.now(), tripId).run();
+}
+
+async function bump(db: D1Database, tripId: string) {
+  await db.prepare("UPDATE trip SET version = version + 1 WHERE id = ?").bind(tripId).run();
+}
+
+// ---------- invite links ----------
+
+export async function listLinks(db: D1Database, tripId: string, ownerId: string) {
+  await requireRole(db, tripId, ownerId, "owner");
+  const { results } = await db
+    .prepare(
+      "SELECT role, created_at FROM invite_link WHERE trip_id = ? AND revoked_at IS NULL ORDER BY role",
+    )
+    .bind(tripId)
+    .all<{ role: "editor" | "viewer"; created_at: number }>();
+  return results.map((r) => ({ role: r.role, createdAt: r.created_at }));
+}
+
+/** A new link for the role; any earlier link for that role stops working. */
+export async function createLink(
+  db: D1Database,
+  tripId: string,
+  ownerId: string,
+  role: unknown,
+): Promise<{ token: string; role: "editor" | "viewer" }> {
+  await requireRole(db, tripId, ownerId, "owner");
+  if (role !== "editor" && role !== "viewer") throw new TripError(400, "bad-role");
+  const token = randomToken(32);
+  const now = Date.now();
+  await db.batch([
+    db
+      .prepare(
+        "UPDATE invite_link SET revoked_at = ? WHERE trip_id = ? AND role = ? AND revoked_at IS NULL",
+      )
+      .bind(now, tripId, role),
+    db
+      .prepare(
+        "INSERT INTO invite_link (id, trip_id, role, token_hash, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+      )
+      .bind(newId(), tripId, role, await hashToken(token), ownerId, now),
+  ]);
+  return { token, role };
+}
+
+export async function revokeLink(db: D1Database, tripId: string, ownerId: string, role: unknown) {
+  await requireRole(db, tripId, ownerId, "owner");
+  if (role !== "editor" && role !== "viewer") throw new TripError(400, "bad-role");
+  await db
+    .prepare(
+      "UPDATE invite_link SET revoked_at = ? WHERE trip_id = ? AND role = ? AND revoked_at IS NULL",
+    )
+    .bind(Date.now(), tripId, role)
+    .run();
+}
+
+async function findInvite(db: D1Database, token: string) {
+  if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
+  return db
+    .prepare(
+      `SELECT l.trip_id, l.role, l.created_by, t.title, t.start_date, t.end_date
+       FROM invite_link l JOIN trip t ON t.id = l.trip_id
+       WHERE l.token_hash = ? AND l.revoked_at IS NULL AND t.deleted_at IS NULL`,
+    )
+    .bind(await hashToken(token))
+    .first<{
+      trip_id: string;
+      role: "editor" | "viewer";
+      created_by: string;
+      title: string;
+      start_date: string | null;
+      end_date: string | null;
+    }>();
+}
+
+export async function previewInvite(db: D1Database, token: string, userId: string) {
+  const invite = await findInvite(db, token);
+  if (!invite) throw new TripError(404, "invite-not-found");
+  const inviter = await db
+    .prepare("SELECT name, avatar_url FROM user WHERE id = ?")
+    .bind(invite.created_by)
+    .first<{ name: string; avatar_url: string | null }>();
+  const counts = await db
+    .prepare(
+      `SELECT (SELECT COUNT(*) FROM trip_member WHERE trip_id = ?) AS members,
+              (SELECT COUNT(*) FROM place WHERE trip_id = ? AND deleted = 0) AS places,
+              (SELECT COUNT(*) FROM day WHERE trip_id = ? AND deleted = 0) AS days`,
+    )
+    .bind(invite.trip_id, invite.trip_id, invite.trip_id)
+    .first<{ members: number; places: number; days: number }>();
+  const { results: countries } = await db
+    .prepare(
+      "SELECT DISTINCT country_code FROM trip_destination WHERE trip_id = ? AND deleted = 0 ORDER BY position",
+    )
+    .bind(invite.trip_id)
+    .all<{ country_code: string }>();
+  return {
+    tripId: invite.trip_id,
+    title: invite.title,
+    startDate: invite.start_date,
+    endDate: invite.end_date,
+    role: invite.role,
+    inviterName: inviter?.name ?? "Someone",
+    inviterAvatarUrl: inviter?.avatar_url ?? null,
+    memberCount: counts?.members ?? 1,
+    placeCount: counts?.places ?? 0,
+    dayCount: counts?.days ?? 0,
+    countries: countries.map((c) => c.country_code),
+    myRole: await roleIn(db, invite.trip_id, userId),
+  };
+}
+
+/** Joins with the link's role; an existing member is only ever moved up, never down. */
+export async function acceptInvite(db: D1Database, token: string, userId: string) {
+  const invite = await findInvite(db, token);
+  if (!invite) throw new TripError(404, "invite-not-found");
+  const current = await roleIn(db, invite.trip_id, userId);
+  const now = Date.now();
+  if (!current) {
+    await db
+      .prepare(
+        "INSERT INTO trip_member (trip_id, user_id, role, joined_at, last_active_at) VALUES (?, ?, ?, ?, ?)",
+      )
+      .bind(invite.trip_id, userId, invite.role, now, now)
+      .run();
+    await bump(db, invite.trip_id);
+  } else if (ROLE_RANK[invite.role] > ROLE_RANK[current]) {
+    await db
+      .prepare("UPDATE trip_member SET role = ? WHERE trip_id = ? AND user_id = ?")
+      .bind(invite.role, invite.trip_id, userId)
+      .run();
+    await bump(db, invite.trip_id);
+  }
+  return { tripId: invite.trip_id, role: (await roleIn(db, invite.trip_id, userId))! };
+}
+
+// ---------- photos ----------
+
+export const MAX_PHOTO_BYTES = 400 * 1024;
+const PHOTO_TYPES = new Set(["image/webp", "image/jpeg", "image/png"]);
+
+export async function uploadPhoto(
+  db: D1Database,
+  photosDb: D1Database,
+  tripId: string,
+  userId: string,
+  request: Request,
+): Promise<{ id: string; version: number }> {
+  await requireRole(db, tripId, userId, "editor");
+  const mime = (request.headers.get("content-type") ?? "").split(";")[0]!.trim();
+  if (!PHOTO_TYPES.has(mime)) throw new TripError(415, "not-an-image");
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (declared > MAX_PHOTO_BYTES) throw new TripError(413, "photo-too-large");
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  if (bytes.byteLength === 0) throw new TripError(400, "empty-photo");
+  if (bytes.byteLength > MAX_PHOTO_BYTES) throw new TripError(413, "photo-too-large");
+
+  const url = new URL(request.url);
+  const placeId = url.searchParams.get("placeId");
+  if (placeId !== null && !isRowId(placeId)) throw new TripError(400, "bad-place");
+  const width = Number(url.searchParams.get("width")) || null;
+  const height = Number(url.searchParams.get("height")) || null;
+  const id = newId();
+  const now = Date.now();
+
+  await photosDb
+    .prepare("INSERT INTO photo_blob (id, trip_id, mime, bytes, created_at) VALUES (?, ?, ?, ?, ?)")
+    .bind(id, tripId, mime, bytes, now)
+    .run();
+  try {
+    await db.batch([
+      db
+        .prepare("UPDATE trip SET version = version + 1, updated_at = ? WHERE id = ?")
+        .bind(now, tripId),
+      db
+        .prepare(
+          `INSERT INTO photo (id, trip_id, place_id, width, height, size, mime, uploaded_by, version, updated_at, updated_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT version FROM trip WHERE id = ?), ?, ?)`,
+        )
+        .bind(
+          id,
+          tripId,
+          placeId,
+          width,
+          height,
+          bytes.byteLength,
+          mime,
+          userId,
+          tripId,
+          now,
+          userId,
+        ),
+    ]);
+  } catch (error) {
+    await photosDb.prepare("DELETE FROM photo_blob WHERE id = ?").bind(id).run();
+    throw error;
+  }
+  const row = await db
+    .prepare("SELECT version FROM trip WHERE id = ?")
+    .bind(tripId)
+    .first<{ version: number }>();
+  return { id, version: row?.version ?? 0 };
+}
+
+export async function readPhoto(
+  db: D1Database,
+  photosDb: D1Database,
+  photoId: string,
+  userId: string,
+): Promise<{ mime: string; bytes: ArrayBuffer }> {
+  if (!isRowId(photoId)) throw new TripError(404, "photo-not-found");
+  const photo = await db
+    .prepare("SELECT trip_id FROM photo WHERE id = ? AND deleted = 0")
+    .bind(photoId)
+    .first<{ trip_id: string }>();
+  if (!photo) throw new TripError(404, "photo-not-found");
+  await requireRole(db, photo.trip_id, userId, "viewer");
+  const blob = await photosDb
+    .prepare("SELECT mime, bytes FROM photo_blob WHERE id = ?")
+    .bind(photoId)
+    .first<{ mime: string; bytes: ArrayBuffer | number[] }>();
+  if (!blob) throw new TripError(404, "photo-not-found");
+  const bytes = Array.isArray(blob.bytes) ? new Uint8Array(blob.bytes).buffer : blob.bytes;
+  return { mime: blob.mime, bytes };
+}
+
+export async function photoUsage(photosDb: D1Database): Promise<{ count: number; bytes: number }> {
+  const row = await photosDb
+    .prepare("SELECT COUNT(*) AS count, COALESCE(SUM(LENGTH(bytes)), 0) AS bytes FROM photo_blob")
+    .first<{ count: number; bytes: number }>();
+  return { count: row?.count ?? 0, bytes: row?.bytes ?? 0 };
+}

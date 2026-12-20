@@ -1,4 +1,5 @@
 import type { TripRole, TripSummary } from "@/lib/api-client";
+export { flagEmoji } from "@/lib/countries";
 
 export type TripTab = "upcoming" | "shared" | "past";
 export const TRIP_TABS: readonly TripTab[] = ["upcoming", "shared", "past"];
@@ -36,14 +37,6 @@ export const ROLE_LABELS: Record<TripRole, string> = {
   editor: "Can edit",
   viewer: "Can view",
 };
-
-/** Flag emoji from an ISO 3166-1 alpha-2 code; empty for anything else. */
-export function flagEmoji(countryCode: string): string {
-  if (!/^[A-Za-z]{2}$/.test(countryCode)) return "";
-  return String.fromCodePoint(
-    ...[...countryCode.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65),
-  );
-}
 
 /** Whole days from today until the start date, or null when there is no future start. */
 export function daysUntil(startDate: string | null, today: string): number | null {
