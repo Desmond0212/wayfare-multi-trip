@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ComingSoon } from "@/components/ComingSoon";
+import { SettingsScreen } from "@/components/more/SettingsScreen";
 
 export const Route = createFileRoute("/trips/$tripId/settings")({
-  component: () => <ComingSoon title="Trip settings" />,
+  head: () => ({ meta: [{ title: "Trip settings · Wayfare" }] }),
+  component: SettingsScreen,
 });

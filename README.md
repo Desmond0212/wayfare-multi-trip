@@ -12,12 +12,44 @@ Cloudflare Pages + D1, built to cost $0.
 | Step  | What                                                                          | State    |
 | ----- | ----------------------------------------------------------------------------- | -------- |
 | 1     | Google sign-in, sessions, database migrations, Your trips / Invites / Account | ✅ built |
-| 2     | New trip wizard, trip home, country essentials, home currency                 | next     |
-| 3     | Plan, Places and Map per trip                                                 |          |
-| 4     | Sharing: invite links, roles, sync, comments, view-only                       |          |
-| 5     | Place auto-fill from a link or name (OpenStreetMap), your own photos          |          |
-| 6     | Offline, Saigon backup import, packing lists                                  |          |
+| 2     | New trip wizard, trip home, country essentials, home currency                 | ✅ built |
+| 3     | Plan, Places and Map per trip                                                 | ✅ built |
+| 4     | Sharing: invite links, roles, sync, comments, view-only                       | ✅ built |
+| 5     | Place auto-fill from a link or name (OpenStreetMap), your own photos          | ✅ built |
+| 6     | Offline, Saigon backup import, packing lists                                  | ✅ built |
 | later | Google Places auto-fill, switched on by adding a key                          |          |
+
+## What it does
+
+- **Your trips.** Trips you own and trips shared with you, each with its countries, dates and
+  people. Copy any trip as a starting point, leave a shared one, or delete your own.
+- **New trip wizard.** Pick one or more countries (and cities) in visiting order, dates,
+  travellers and currency; or start from a copy of an earlier trip.
+- **Trip home.** Countdown, next stop, and essentials per country: exchange rate with a
+  converter, plugs and voltage, emergency numbers, time difference, driving side, calling code.
+- **Plan.** Days with stops (places, notes), times and meal slots, a start point per day,
+  walking or taxi legs with distance and time (Grab in countries that have it), reorder and move
+  stops between days.
+- **Places.** Paste a Google Maps link, any web link or a name; Wayfare fills in the name,
+  coordinates, address, hours, website and a Wikimedia photo from OpenStreetMap and Wikidata.
+  Filters by city and category, "Mine" stars, visited ticks, your own photos, comments.
+- **Map.** All places with clusters, filters and your location; the list sits beside the map on
+  wide and unfolded screens.
+- **Sharing.** Invite links for "can edit" or "can view", roles (owner, editor, viewer) checked
+  on the server, change roles, remove people, hand over ownership. Changes sync between phones
+  every few seconds; you can see who is active.
+- **Checklist.** A shared list for the group plus a private list only you see.
+- **Offline.** The app installs to the home screen and keeps working from the copy saved on the
+  phone; changes are sent when you're back online.
+- **Saigon import.** Bring a backup file from the Saigon Travel Companion into a new trip.
+
+### Screen sizes
+
+- Phones (under 640 px): one column with a bottom tab bar.
+- 640 px and up, including unfolded foldables: two panes (list and details, days and the day
+  plan, list and map). On devices that report their hinge (the Viewport Segments API), the
+  panes follow the hinge.
+- 1024 px and up: the trip tabs move to a side rail.
 
 ## Run it on your computer
 
@@ -85,4 +117,13 @@ Cloudflare dashboard → **Workers & Pages → Create → Pages → Connect to G
 - `src/server/auth.ts`: Google sign-in (OAuth code flow with PKCE) and cookie sessions
   (HttpOnly, SameSite=Lax; only a SHA-256 of the token is stored).
 - `src/server/migrations.ts`: database tables, applied automatically in order.
-- `src/routes/`: screens. `src/lib/api-client.ts`: data hooks.
+- `src/server/trips.ts`: trips, members, invite links, photos and the sync operations; every
+  write checks the caller's role.
+- `src/server/geo.ts`: place lookup (OpenStreetMap Nominatim, Wikidata, Wikimedia Commons) and
+  Google Maps link parsing.
+- `src/lib/trip-store.ts`: the phone's copy of a trip. Edits apply at once, are queued and sent
+  in batches; other people's changes arrive by polling `GET /state?since=<version>`.
+- `src/lib/trip-actions.ts`: every edit a screen can make to a trip.
+- `src/lib/countries.ts`: country essentials (checked 2026-12; sources shown in the app).
+- `src/routes/`: screens. `src/components/`: their parts. `src/lib/api-client.ts`: account,
+  trip-list and sharing calls.

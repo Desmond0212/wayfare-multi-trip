@@ -190,7 +190,9 @@ can be changed.
 creates a trip with its places, branches, days, stops and checklist. Every fact the Saigon data
 marked as verified keeps its `verifiedOn` date as `fetched_on`.
 
-## Build order (each step ships to `main` via PR, site stays working)
+## Build order
+
+Steps 1–6 are built (branches `scaffold` and `full-app`); step 7 waits for a Google key.
 
 1. **Scaffold:** set up the repo, Pages build, D1 binding and migrations, Google sign-in, empty
    My trips.

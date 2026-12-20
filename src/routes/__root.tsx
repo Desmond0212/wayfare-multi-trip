@@ -9,12 +9,13 @@ import {
   useRouterState,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { AppNav } from "@/components/AppNav";
 import { Toaster } from "@/components/ui/sonner";
 import { APP_SCROLL_ID } from "@/lib/app-scroll";
+import { registerOfflineSupport } from "@/lib/pwa-register";
 
 const DESCRIPTION = "Plan trips to any country, on your own or together with friends.";
 
@@ -119,10 +120,13 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  useEffect(() => void registerOfflineSupport(), []);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   // Trips, Invites and Account share the app tabs; a trip has its own tabs (see trips.$tripId).
   const showNav = pathname === "/" || pathname === "/invites" || pathname === "/account";
-  const wide = pathname.startsWith("/trips/") && pathname !== "/trips/new";
+  // Trip screens and the new-trip wizard lay out their own columns from sm up.
+  const wizard = pathname === "/trips/new";
+  const wide = pathname.startsWith("/trips/") && !wizard;
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -141,7 +145,9 @@ function RootComponent() {
           className={`mx-auto min-h-full bg-background ${
             wide
               ? "max-w-xl pb-nav sm:max-w-none lg:pb-6"
-              : `max-w-xl sm:max-w-2xl ${showNav ? "pb-nav" : ""}`
+              : wizard
+                ? "max-w-xl sm:max-w-none"
+                : `max-w-xl sm:max-w-2xl ${showNav ? "pb-nav" : ""}`
           }`}
         >
           <main id="main">

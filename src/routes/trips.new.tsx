@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ComingSoon } from "@/components/ComingSoon";
+import { RequireSignIn } from "@/components/RequireSignIn";
+import { NewTripWizard } from "@/components/wizard/NewTripWizard";
 
 export const Route = createFileRoute("/trips/new")({
-  component: () => <ComingSoon title="New trip" />,
+  head: () => ({ meta: [{ title: "New trip · Wayfare" }] }),
+  component: () => <RequireSignIn>{(me) => <NewTripWizard me={me} />}</RequireSignIn>,
 });

@@ -8,6 +8,14 @@
 // Never set ssr.external or resolve.external: the Worker has no runtime module resolution, so
 // the build fails. Never add compression: hosting already compresses at the edge.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import { VitePWA } from "vite-plugin-pwa";
+
+/**
+ * Cloudflare Pages builds with the `cloudflare-pages` preset (it sets CF_PAGES), which publishes
+ * `dist/`; local builds use `.output/public`. The service worker must be written where the
+ * published files are, or the live site never serves it.
+ */
+const publicDir = process.env["CF_PAGES"] ? "dist" : ".output/public";
 
 /**
  * The build writes the Cloudflare settings file, and Pages then locks bindings in its dashboard,
@@ -36,5 +44,38 @@ export default defineConfig({
   tanstackStart: {
     // Use src/server.ts (API routes + SSR error wrapper) as the server entry.
     server: { entry: "server" },
+  },
+  vite: {
+    plugins: [
+      // Offline app shell. Registration happens only in src/lib/pwa-register.ts.
+      VitePWA({
+        registerType: "autoUpdate",
+        injectRegister: null,
+        devOptions: { enabled: false },
+        manifest: false,
+        filename: "sw.js",
+        outDir: publicDir,
+        workbox: {
+          navigateFallback: null,
+          globPatterns: ["**/*.{js,css,svg,png,jpg,webmanifest}"],
+          // The Pages build keeps its server code in dist/_worker.js; it is never served.
+          globIgnores: ["_worker.js/**"],
+          runtimeCaching: [
+            {
+              // Screens (never the API: sign-in redirects and data must always be live).
+              urlPattern: ({ request, url }) =>
+                request.mode === "navigate" && !url.pathname.startsWith("/api/"),
+              handler: "NetworkFirst",
+            },
+            {
+              urlPattern: ({ url, sameOrigin }) =>
+                sameOrigin && url.pathname.startsWith("/assets/"),
+              handler: "CacheFirst",
+              options: { cacheName: "hashed-assets" },
+            },
+          ],
+        },
+      }),
+    ],
   },
 });

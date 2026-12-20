@@ -1,10 +1,13 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { LogOut } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { ChevronRight, FileUp, LogOut } from "lucide-react";
 import { useState } from "react";
+import { inputClass } from "@/components/more/ui";
 import { toast } from "sonner";
 import { RequireSignIn } from "@/components/RequireSignIn";
 import { UserAvatar } from "@/components/UserAvatar";
-import { useSignOut, type Me } from "@/lib/api-client";
+import { saveHomeCurrency, useSignOut, type Me } from "@/lib/api-client";
+import { currencyName, currencyOptions } from "@/lib/countries";
 
 export const Route = createFileRoute("/account")({
   head: () => ({ meta: [{ title: "Account · Wayfare" }] }),
@@ -35,12 +38,23 @@ function Account({ me }: { me: Me }) {
         </div>
       </section>
 
-      <section className="mt-4 rounded-2xl border border-border bg-card p-4">
-        <p className="text-sm font-semibold">Home currency</p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {me.prefs.homeCurrency} · Choosing your currency arrives with trips in the next update.
-        </p>
-      </section>
+      <HomeCurrency current={me.prefs.homeCurrency} />
+
+      <Link
+        to="/import"
+        className="mt-4 flex min-h-14 items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3"
+      >
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-accent-foreground">
+          <FileUp className="size-4" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">Import from the Saigon app</span>
+          <span className="block text-xs text-muted-foreground">
+            Turn a Saigon travel companion backup into a Wayfare trip
+          </span>
+        </span>
+        <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+      </Link>
 
       <button
         type="button"
@@ -60,5 +74,44 @@ function Account({ me }: { me: Me }) {
         <LogOut className="size-4" aria-hidden /> Sign out
       </button>
     </div>
+  );
+}
+
+function HomeCurrency({ current }: { current: string }) {
+  const queryClient = useQueryClient();
+  const [saving, setSaving] = useState(false);
+  return (
+    <section className="mt-4 rounded-2xl border border-border bg-card p-4">
+      <label htmlFor="home-currency" className="block text-sm font-semibold">
+        Home currency
+      </label>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Prices on your trips are converted into this currency.
+      </p>
+      <select
+        id="home-currency"
+        value={current}
+        disabled={saving}
+        onChange={async (e) => {
+          setSaving(true);
+          try {
+            await saveHomeCurrency(e.target.value);
+            await queryClient.invalidateQueries({ queryKey: ["me"] });
+            toast.success("Home currency saved");
+          } catch {
+            toast.error("Couldn't save. Check your connection and try again.");
+          } finally {
+            setSaving(false);
+          }
+        }}
+        className={`${inputClass} mt-3`}
+      >
+        {currencyOptions().map((code) => (
+          <option key={code} value={code}>
+            {code} · {currencyName(code)}
+          </option>
+        ))}
+      </select>
+    </section>
   );
 }

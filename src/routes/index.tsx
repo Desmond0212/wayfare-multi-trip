@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useHydrated } from "@tanstack/react-router";
-import { Plus, Users } from "lucide-react";
-import { toast } from "sonner";
+import { ChevronRight, CloudOff, FileUp, Plus, Users } from "lucide-react";
+import { useEffect, useState } from "react";
 import { RequireSignIn } from "@/components/RequireSignIn";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -42,6 +42,31 @@ const EMPTY: Record<TripTab, { title: string; body: string }> = {
   past: { title: "No past trips", body: "Trips move here after their last day." },
 };
 
+const TRIPS_CACHE = "wayfare:trips";
+
+/** The last trip list this device saw, kept for opening the app offline. Per user. */
+function readCachedTrips(userId: string): TripSummary[] | null {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(TRIPS_CACHE) ?? "null") as {
+      userId?: unknown;
+      trips?: unknown;
+    } | null;
+    return parsed?.userId === userId && Array.isArray(parsed.trips)
+      ? (parsed.trips as TripSummary[])
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedTrips(userId: string, trips: TripSummary[]) {
+  try {
+    window.localStorage.setItem(TRIPS_CACHE, JSON.stringify({ userId, trips }));
+  } catch {
+    // Storage full or blocked: the list just won't be there offline.
+  }
+}
+
 function greeting(hour: number): string {
   if (hour < 12) return "Good morning";
   if (hour < 18) return "Good afternoon";
@@ -52,8 +77,14 @@ function Trips({ me }: { me: Me }) {
   const hydrated = useHydrated();
   const { tab = "upcoming" } = Route.useSearch();
   const trips = useTrips(true);
+  const [cached, setCached] = useState<TripSummary[] | null>(null);
+  useEffect(() => {
+    if (trips.data) writeCachedTrips(me.user.id, trips.data);
+    else if (trips.isError) setCached(readCachedTrips(me.user.id));
+  }, [trips.data, trips.isError, me.user.id]);
+  const list = trips.data ?? (trips.isError ? cached : null);
   const today = todayIso();
-  const groups = groupTrips(trips.data ?? [], today);
+  const groups = groupTrips(list ?? [], today);
   const shown = groups[tab];
 
   return (
@@ -89,7 +120,7 @@ function Trips({ me }: { me: Me }) {
             )}
           >
             {TAB_LABELS[key]}
-            {trips.data && <span className="ml-1.5 opacity-70">{groups[key].length}</span>}
+            {list && <span className="ml-1.5 opacity-70">{groups[key].length}</span>}
           </Link>
         ))}
       </nav>
@@ -101,7 +132,23 @@ function Trips({ me }: { me: Me }) {
             <Skeleton className="h-52 w-full rounded-2xl" />
           </>
         )}
-        {trips.isError && (
+        {trips.isError && list && (
+          <div className="flex items-start gap-3 rounded-2xl bg-secondary p-4 text-sm">
+            <CloudOff className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <p className="flex-1">
+              You seem to be offline. This is the list saved on this device; trips you&apos;ve
+              opened here before still work.
+            </p>
+            <button
+              type="button"
+              className="min-h-11 shrink-0 font-semibold text-primary"
+              onClick={() => void trips.refetch()}
+            >
+              Retry
+            </button>
+          </div>
+        )}
+        {trips.isError && !list && (
           <div className="rounded-2xl border border-border bg-card p-5 text-center">
             <p className="font-semibold">Couldn&apos;t load your trips</p>
             <button
@@ -112,7 +159,7 @@ function Trips({ me }: { me: Me }) {
             </button>
           </div>
         )}
-        {trips.data && shown.length === 0 && (
+        {list && shown.length === 0 && (
           <div className="rounded-2xl border border-dashed border-border px-6 py-10 text-center">
             <p className="font-display text-xl font-semibold">{EMPTY[tab].title}</p>
             <p className="mx-auto mt-2 max-w-xs text-sm text-muted-foreground">{EMPTY[tab].body}</p>
@@ -121,19 +168,29 @@ function Trips({ me }: { me: Me }) {
         {shown.map((trip) => (
           <TripCard key={trip.id} trip={trip} today={today} />
         ))}
+        {list && (
+          <Link
+            to="/import"
+            className="flex min-h-14 items-center gap-3 rounded-2xl border border-dashed border-border px-4 py-3"
+          >
+            <FileUp className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">Import from the Saigon app</span>
+              <span className="block text-xs text-muted-foreground">
+                Bring a Saigon travel companion backup into Wayfare
+              </span>
+            </span>
+            <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+          </Link>
+        )}
       </section>
 
-      <button
-        type="button"
-        onClick={() =>
-          toast("Creating trips arrives in the next update", {
-            description: "This first version sets up sign-in and your trip list.",
-          })
-        }
+      <Link
+        to="/trips/new"
         className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-[max(1.25rem,calc(50%-17rem))] z-40 flex h-12 items-center gap-2 rounded-full bg-clay px-5 font-semibold text-clay-foreground shadow-lg"
       >
         <Plus className="size-5" aria-hidden /> New trip
-      </button>
+      </Link>
     </div>
   );
 }
@@ -154,7 +211,11 @@ function coverFor(id: string): string {
 function TripCard({ trip, today }: { trip: TripSummary; today: string }) {
   const countdown = daysUntil(trip.startDate, today);
   return (
-    <article className="rounded-2xl border border-border bg-card p-3 shadow-card">
+    <Link
+      to="/trips/$tripId"
+      params={{ tripId: trip.id }}
+      className="block rounded-2xl border border-border bg-card p-3 shadow-card transition-shadow hover:shadow-lg"
+    >
       <div className={cn("relative h-24 rounded-xl bg-gradient-to-br", coverFor(trip.id))}>
         <span className="absolute bottom-2 left-3 text-2xl" aria-hidden>
           {trip.countries.map(flagEmoji).join(" ")}
@@ -184,7 +245,8 @@ function TripCard({ trip, today }: { trip: TripSummary; today: string }) {
       <p className="mt-2 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
         <Users className="size-3.5" aria-hidden />
         {trip.memberCount === 1 ? "Just you" : `${trip.memberCount} travellers`}
+        {trip.role !== "owner" && trip.ownerName && <> · Shared by {trip.ownerName}</>}
       </p>
-    </article>
+    </Link>
   );
 }
