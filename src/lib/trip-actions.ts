@@ -152,21 +152,16 @@ export function tripActions(tripId: string) {
       const position = positionAt(dayStops, id, index);
       store.apply([{ op: "put", type: "stop", id, fields: { position } }]);
     },
-    /** Move a stop up or down within its day, or to the end of another day. */
-    moveStop(id: string, to: { direction: "up" | "down" } | { dayId: string }) {
+    /** Move a stop up or down within its day, or to another day (its end, or a given position). */
+    moveStop(id: string, to: { direction: "up" | "down" } | { dayId: string; position?: number }) {
       const all = snap().stops;
       const stop = all.find((s) => s.id === id);
       if (!stop) return;
       if ("dayId" in to) {
-        const target = all.filter((s) => s.dayId === to.dayId);
-        store.apply([
-          {
-            op: "put",
-            type: "stop",
-            id,
-            fields: { dayId: to.dayId, position: positionBetween(lastPosition(target), undefined) },
-          },
-        ]);
+        // Without a position (e.g. dropped on a day), the stop goes to the end of that day.
+        const target = all.filter((s) => s.dayId === to.dayId && s.id !== id);
+        const position = to.position ?? positionBetween(lastPosition(target), undefined);
+        store.apply([{ op: "put", type: "stop", id, fields: { dayId: to.dayId, position } }]);
         return;
       }
       const dayStops = all.filter((s) => s.dayId === stop.dayId);

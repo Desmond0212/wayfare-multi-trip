@@ -1,27 +1,11 @@
 import { Footprints, LocateFixed, MapPin, Pencil, Plus, CarTaxiFront } from "lucide-react";
-import {
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type Announcements,
-  type DragEndEvent,
-  type Modifier,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
+import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { useTrip } from "@/components/trip/TripContext";
 import { LegRow } from "@/components/plan/LegRow";
 import { StopCard, type DragHandle } from "@/components/plan/StopCard";
-import { setStartsFromDevice, startsFromDevice } from "@/components/plan/plan-utils";
+import { setStartsFromDevice, startsFromDevice, stopTitle } from "@/components/plan/plan-utils";
 import { useDayTotals } from "@/components/plan/use-day-totals";
 import { buildDayChain, type ChainLeg, type RoutePoint } from "@/lib/day-route";
 import { requestDeviceLocation, useDeviceLocation } from "@/lib/device-location";
@@ -29,9 +13,6 @@ import type { Day, Place, Stop } from "@/lib/model";
 import { GRAB_COUNTRIES, formatKm, nearestLocation } from "@/lib/places";
 
 const DEVICE = "__device__";
-
-/** Stops only move up and down. */
-const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 
 export function DayView({
   day,
@@ -41,6 +22,7 @@ export function DayView({
   onAddStop,
   onEditStop,
   onComments,
+  draggingId,
 }: {
   day: Day;
   heading: string;
@@ -49,6 +31,8 @@ export function DayView({
   onAddStop: () => void;
   onEditStop: (stop: Stop) => void;
   onComments: (stop: Stop, title: string) => void;
+  /** The stop being dragged anywhere on the Plan screen, if any. */
+  draggingId: string | null;
 }) {
   const { trip, actions } = useTrip();
   const canEdit = trip.canEdit;
@@ -59,12 +43,6 @@ export function DayView({
     setFromDevice(startsFromDevice(day.id));
   }
   const device = useDeviceLocation();
-  const [dragging, setDragging] = useState<string | null>(null);
-  const sensors = useSensors(
-    // A small movement starts a drag, so a tap on the handle does nothing.
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
 
   const placesById = useMemo(
     () => new Map(trip.places.map((p) => [p.id, p] as [string, Place])),
@@ -120,38 +98,6 @@ export function DayView({
 
   let placeNumber = 0;
   const comments = trip.comments;
-
-  function titleOf(stop: Stop): string {
-    const place = stop.placeId ? placesById.get(stop.placeId) : undefined;
-    return stop.kind === "place" && stop.placeId
-      ? (place?.name ?? "Removed place")
-      : (stop.text ?? "Note");
-  }
-  const titleById = (id: string | number) => {
-    const stop = stops.find((s) => s.id === id);
-    return stop ? titleOf(stop) : "Stop";
-  };
-  const placeIn = (id: string | number | undefined) =>
-    id === undefined ? 0 : stops.findIndex((s) => s.id === id) + 1;
-  const announcements: Announcements = {
-    onDragStart: ({ active }) => `Picked up ${titleById(active.id)}.`,
-    onDragOver: ({ active, over }) =>
-      over
-        ? `${titleById(active.id)} is now at place ${placeIn(over.id)} of ${stops.length}.`
-        : undefined,
-    onDragEnd: ({ active, over }) =>
-      over
-        ? `${titleById(active.id)} dropped at place ${placeIn(over.id)} of ${stops.length}.`
-        : `${titleById(active.id)} dropped.`,
-    onDragCancel: ({ active }) => `Moving ${titleById(active.id)} was cancelled.`,
-  };
-
-  function onDragEnd({ active, over }: DragEndEvent) {
-    setDragging(null);
-    if (!over || active.id === over.id) return;
-    const to = stops.findIndex((s) => s.id === over.id);
-    if (to >= 0) actions.moveStopTo(String(active.id), to);
-  }
 
   return (
     <section aria-labelledby={`day-${day.id}`} className="min-w-0">
@@ -237,66 +183,56 @@ export function DayView({
         )}
       </header>
 
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        modifiers={[verticalOnly]}
-        accessibility={{ announcements }}
-        onDragStart={(e) => setDragging(String(e.active.id))}
-        onDragCancel={() => setDragging(null)}
-        onDragEnd={onDragEnd}
-      >
-        <SortableContext items={stops.map((s) => s.id)} strategy={verticalListSortingStrategy}>
-          <ol className="mt-4 space-y-0">
-            {stops.length === 0 && (
-              <li className="rounded-2xl border border-dashed border-border px-5 py-8 text-center text-sm text-muted-foreground">
-                Nothing planned for this day yet.
-              </li>
-            )}
-            {stops.map((stop, index) => {
-              const place = stop.placeId ? placesById.get(stop.placeId) : undefined;
-              const isPlace = stop.kind === "place" && !!stop.placeId;
-              if (isPlace) placeNumber += 1;
-              // Read now: the card renders later, after the count has moved on.
-              const number = isPlace ? placeNumber : null;
-              const leg = legByStop.get(stop.id);
-              return (
-                <Fragment key={stop.id}>
-                  {leg && (
-                    // Legs follow the saved order, so they fade out while a stop is dragged.
-                    // They keep their space, so the cards don't jump.
-                    <li aria-label="Getting there" className={dragging ? "invisible" : undefined}>
-                      <LegRow leg={leg} walkLimitKm={trip.prefs.walkLimitKm} useGrab={useGrab} />
-                    </li>
+      <SortableContext items={stops.map((s) => s.id)} strategy={verticalListSortingStrategy}>
+        <ol className="mt-4 space-y-0">
+          {stops.length === 0 && (
+            <li className="rounded-2xl border border-dashed border-border px-5 py-8 text-center text-sm text-muted-foreground">
+              Nothing planned for this day yet.
+            </li>
+          )}
+          {stops.map((stop, index) => {
+            const place = stop.placeId ? placesById.get(stop.placeId) : undefined;
+            const isPlace = stop.kind === "place" && !!stop.placeId;
+            if (isPlace) placeNumber += 1;
+            // Read now: the card renders later, after the count has moved on.
+            const number = isPlace ? placeNumber : null;
+            const leg = legByStop.get(stop.id);
+            return (
+              <Fragment key={stop.id}>
+                {leg && (
+                  // Legs follow the saved order, so they fade out while a stop is dragged.
+                  // They keep their space, so the cards don't jump.
+                  <li aria-label="Getting there" className={draggingId ? "invisible" : undefined}>
+                    <LegRow leg={leg} walkLimitKm={trip.prefs.walkLimitKm} useGrab={useGrab} />
+                  </li>
+                )}
+                <SortableStop
+                  id={stop.id}
+                  disabled={!canEdit || stops.length < 2}
+                  className={leg ? "" : index > 0 ? "pt-3" : ""}
+                >
+                  {(handle) => (
+                    <StopCard
+                      stop={stop}
+                      number={number}
+                      place={place}
+                      location={locationByStop.get(stop.id) ?? null}
+                      days={trip.days}
+                      dayLabels={dayLabels}
+                      isFirst={index === 0}
+                      isLast={index === stops.length - 1}
+                      commentCount={comments.filter((c) => c.stopId === stop.id).length}
+                      onEdit={() => onEditStop(stop)}
+                      onComments={() => onComments(stop, stopTitle(stop, place))}
+                      dragHandle={handle}
+                    />
                   )}
-                  <SortableStop
-                    id={stop.id}
-                    disabled={!canEdit || stops.length < 2}
-                    className={leg ? "" : index > 0 ? "pt-3" : ""}
-                  >
-                    {(handle) => (
-                      <StopCard
-                        stop={stop}
-                        number={number}
-                        place={place}
-                        location={locationByStop.get(stop.id) ?? null}
-                        days={trip.days}
-                        dayLabels={dayLabels}
-                        isFirst={index === 0}
-                        isLast={index === stops.length - 1}
-                        commentCount={comments.filter((c) => c.stopId === stop.id).length}
-                        onEdit={() => onEditStop(stop)}
-                        onComments={() => onComments(stop, titleOf(stop))}
-                        dragHandle={handle}
-                      />
-                    )}
-                  </SortableStop>
-                </Fragment>
-              );
-            })}
-          </ol>
-        </SortableContext>
-      </DndContext>
+                </SortableStop>
+              </Fragment>
+            );
+          })}
+        </ol>
+      </SortableContext>
 
       {canEdit && (
         <button
@@ -329,13 +265,17 @@ function SortableStop({
     transform,
     transition,
     isDragging,
+    over,
   } = useSortable({ id, disabled });
+  // Over a day in the day list, the stop is leaving this day: keep the list as it is.
+  const overDay = over ? String(over.id).startsWith("day:") : false;
   return (
     <li
       ref={setNodeRef}
       // Translate only: stops differ in height, and scaling would stretch the card.
-      style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`${className} ${isDragging ? "relative z-10 [&_article>div]:shadow-lg [&_article>div]:ring-2 [&_article>div]:ring-primary/40" : ""}`}
+      style={{ transform: overDay ? undefined : CSS.Translate.toString(transform), transition }}
+      // The card left behind fades; a small copy follows the pointer (see the Plan screen).
+      className={`${className} ${isDragging ? "opacity-40" : ""}`}
     >
       {children(
         disabled ? null : { ref: setActivatorNodeRef, props: { ...attributes, ...listeners } },

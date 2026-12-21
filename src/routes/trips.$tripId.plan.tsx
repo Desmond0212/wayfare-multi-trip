@@ -1,12 +1,30 @@
+import {
+  closestCenter,
+  DndContext,
+  DragOverlay,
+  KeyboardSensor,
+  pointerWithin,
+  PointerSensor,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type Announcements,
+  type CollisionDetection,
+  type DragEndEvent,
+  type Modifier,
+} from "@dnd-kit/core";
+import { getEventCoordinates } from "@dnd-kit/utilities";
+import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { CalendarPlus, Footprints, Users } from "lucide-react";
-import { useMemo, useState } from "react";
+import { CalendarPlus, Footprints, GripVertical, StickyNote, Users } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { toast } from "sonner";
 import { AddStopSheet } from "@/components/plan/AddStopSheet";
 import { CommentsSheet } from "@/components/plan/CommentsSheet";
 import { DayEditor } from "@/components/plan/DayEditor";
 import { DayView } from "@/components/plan/DayView";
 import { StopEditor } from "@/components/plan/StopEditor";
-import { dayTitles } from "@/components/plan/plan-utils";
+import { dayTitles, stopTitle } from "@/components/plan/plan-utils";
 import { useTrip } from "@/components/trip/TripContext";
 import type { Day, Stop } from "@/lib/model";
 import { activeEditors, presenceLine } from "@/lib/presence";
@@ -18,6 +36,40 @@ export const Route = createFileRoute("/trips/$tripId/plan")({
   head: () => ({ meta: [{ title: "Plan · Wayfare" }] }),
   component: Plan,
 });
+
+/** Day targets in the day list have ids like "day:<id>"; everything else is a stop. */
+const DAY_TARGET = "day:";
+const isDayTarget = (id: unknown) => String(id).startsWith(DAY_TARGET);
+
+/**
+ * The day under the pointer wins (drop on a day to move the stop there); otherwise the stop
+ * nearest the dragged card, for reordering within the day.
+ */
+const collision: CollisionDetection = (args) => {
+  const days = pointerWithin({
+    ...args,
+    droppableContainers: args.droppableContainers.filter((c) => isDayTarget(c.id)),
+  });
+  if (days.length) return days;
+  return closestCenter({
+    ...args,
+    droppableContainers: args.droppableContainers.filter((c) => !isDayTarget(c.id)),
+  });
+};
+
+/**
+ * Keeps the small floating card under the pointer. Without this it would sit where the big
+ * card's corner was, which can be far from the finger (or off screen).
+ */
+const underPointer: Modifier = ({ activatorEvent, draggingNodeRect, transform }) => {
+  const start = activatorEvent ? getEventCoordinates(activatorEvent) : null;
+  if (!start || !draggingNodeRect) return transform;
+  return {
+    ...transform,
+    x: transform.x + start.x - draggingNodeRect.left - 20,
+    y: transform.y + start.y - draggingNodeRect.top - draggingNodeRect.height / 2,
+  };
+};
 
 const WALK_LIMITS = [0.3, 0.5, 0.8, 1, 1.2, 1.5, 2, 2.5, 3, 4, 5];
 
@@ -60,6 +112,54 @@ function Plan() {
   }
 
   const stopCount = (dayId: string) => trip.stops.filter((s) => s.dayId === dayId).length;
+
+  // ---- dragging stops: reorder within the day, or drop on another day ----
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const sensors = useSensors(
+    // A small movement starts a drag, so a tap on the grip does nothing.
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  const placesById = useMemo(() => new Map(trip.places.map((p) => [p.id, p])), [trip.places]);
+  const titleOfId = (id: string | number) => {
+    const stop = trip.stops.find((s) => s.id === id);
+    return stop ? stopTitle(stop, stop.placeId ? placesById.get(stop.placeId) : undefined) : "Stop";
+  };
+  const selectedStops = trip.stops.filter((s) => s.dayId === selected?.id);
+  const describeOver = (id: string | number | undefined) => {
+    if (id === undefined) return null;
+    if (isDayTarget(id)) return `over ${dayLabels.get(String(id).slice(DAY_TARGET.length))}`;
+    const at = selectedStops.findIndex((s) => s.id === id) + 1;
+    return `at place ${at} of ${selectedStops.length}`;
+  };
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => `Picked up ${titleOfId(active.id)}.`,
+    onDragOver: ({ active, over }) =>
+      over ? `${titleOfId(active.id)} is ${describeOver(over.id)}.` : undefined,
+    onDragEnd: ({ active, over }) =>
+      over
+        ? `${titleOfId(active.id)} dropped ${describeOver(over.id)}.`
+        : `${titleOfId(active.id)} dropped.`,
+    onDragCancel: ({ active }) => `Moving ${titleOfId(active.id)} was cancelled.`,
+  };
+
+  function onDragEnd({ active, over }: DragEndEvent) {
+    setDraggingId(null);
+    const stop = trip.stops.find((s) => s.id === active.id);
+    if (!stop || !over || active.id === over.id) return;
+    if (isDayTarget(over.id)) {
+      const dayId = String(over.id).slice(DAY_TARGET.length);
+      if (dayId === stop.dayId) return;
+      const from = { dayId: stop.dayId, position: stop.position };
+      actions.moveStop(stop.id, { dayId });
+      toast(`Moved ${titleOfId(stop.id)} to ${dayLabels.get(dayId)}`, {
+        action: { label: "Undo", onClick: () => actions.moveStop(stop.id, from) },
+      });
+      return;
+    }
+    const to = selectedStops.findIndex((s) => s.id === over.id);
+    if (to >= 0) actions.moveStopTo(stop.id, to);
+  }
 
   return (
     <div className="px-4 pb-6 pt-[calc(1rem+env(safe-area-inset-top))] sm:px-6">
@@ -110,72 +210,95 @@ function Plan() {
           )}
         </div>
       ) : (
-        <div className="fold-split mt-4 grid gap-6 sm:grid-cols-[minmax(13rem,18rem)_minmax(0,1fr)] lg:grid-cols-[20rem_minmax(0,1fr)]">
-          {/* Days: a chip row on phones, a list in the left pane when unfolded. */}
-          <nav aria-label="Days" className="min-w-0">
-            <ul className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-col sm:overflow-visible sm:px-0">
-              {days.map((day) => {
-                const t = titles.get(day.id)!;
-                const active = day.id === selected?.id;
-                return (
-                  <li key={day.id} className="shrink-0 sm:shrink">
-                    <button
-                      onClick={() => selectDay(day.id)}
-                      aria-current={active ? "true" : undefined}
-                      className={cn(
-                        "min-h-11 rounded-full px-4 text-sm font-semibold transition-colors sm:flex sm:w-full sm:items-center sm:justify-between sm:rounded-2xl sm:px-4 sm:py-3 sm:text-left",
-                        active
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-secondary text-secondary-foreground",
-                      )}
+        <DndContext
+          sensors={sensors}
+          collisionDetection={collision}
+          accessibility={{ announcements }}
+          onDragStart={(e) => setDraggingId(String(e.active.id))}
+          onDragCancel={() => setDraggingId(null)}
+          onDragEnd={onDragEnd}
+        >
+          <div className="fold-split mt-4 grid gap-6 sm:grid-cols-[minmax(13rem,18rem)_minmax(0,1fr)] lg:grid-cols-[20rem_minmax(0,1fr)]">
+            {/* Days: a chip row on phones, a list in the left pane when unfolded. */}
+            <nav aria-label="Days" className="min-w-0">
+              <ul className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-col sm:overflow-visible sm:px-0">
+                {days.map((day) => {
+                  const t = titles.get(day.id)!;
+                  const active = day.id === selected?.id;
+                  return (
+                    <DayTarget
+                      key={day.id}
+                      dayId={day.id}
+                      disabled={!trip.canEdit || active}
+                      dragging={draggingId !== null}
                     >
-                      <span className="whitespace-nowrap sm:hidden">{t.chip}</span>
-                      <span className="hidden min-w-0 sm:block">
-                        <span className="block truncate">{t.heading}</span>
-                        {t.label && (
-                          <span className="block truncate text-xs font-normal opacity-80">
-                            {t.label}
-                          </span>
+                      <button
+                        onClick={() => selectDay(day.id)}
+                        aria-current={active ? "true" : undefined}
+                        className={cn(
+                          "min-h-11 rounded-full px-4 text-sm font-semibold transition-colors sm:flex sm:w-full sm:items-center sm:justify-between sm:rounded-2xl sm:px-4 sm:py-3 sm:text-left",
+                          active
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-secondary text-secondary-foreground",
                         )}
-                      </span>
-                      <span className="hidden text-xs font-normal opacity-80 sm:inline">
-                        {stopCount(day.id)} stop{stopCount(day.id) === 1 ? "" : "s"}
-                      </span>
+                      >
+                        <span className="whitespace-nowrap sm:hidden">{t.chip}</span>
+                        <span className="hidden min-w-0 sm:block">
+                          <span className="block truncate">{t.heading}</span>
+                          {t.label && (
+                            <span className="block truncate text-xs font-normal opacity-80">
+                              {t.label}
+                            </span>
+                          )}
+                        </span>
+                        <span className="hidden text-xs font-normal opacity-80 sm:inline">
+                          {stopCount(day.id)} stop{stopCount(day.id) === 1 ? "" : "s"}
+                        </span>
+                      </button>
+                    </DayTarget>
+                  );
+                })}
+                {trip.canEdit && (
+                  <li className="shrink-0 sm:shrink">
+                    <button
+                      onClick={addDay}
+                      className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border border-dashed border-border px-4 text-sm font-semibold sm:w-full sm:justify-center sm:rounded-2xl"
+                    >
+                      <CalendarPlus className="size-4" aria-hidden /> Add day
                     </button>
                   </li>
-                );
-              })}
-              {trip.canEdit && (
-                <li className="shrink-0 sm:shrink">
-                  <button
-                    onClick={addDay}
-                    className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border border-dashed border-border px-4 text-sm font-semibold sm:w-full sm:justify-center sm:rounded-2xl"
-                  >
-                    <CalendarPlus className="size-4" aria-hidden /> Add day
-                  </button>
-                </li>
+                )}
+              </ul>
+              {!trip.canEdit && (
+                <p className="mt-3 hidden rounded-2xl bg-clay-soft px-4 py-3 text-xs font-medium text-clay sm:block">
+                  View only. You can comment on stops and use directions.
+                </p>
               )}
-            </ul>
-            {!trip.canEdit && (
-              <p className="mt-3 hidden rounded-2xl bg-clay-soft px-4 py-3 text-xs font-medium text-clay sm:block">
-                View only. You can comment on stops and use directions.
-              </p>
-            )}
-          </nav>
+            </nav>
 
-          {selected && (
-            <DayView
-              key={selected.id}
-              day={selected}
-              heading={titles.get(selected.id)!.heading}
-              dayLabels={dayLabels}
-              onEditDay={() => setEditingDay(selected)}
-              onAddStop={() => setAddingTo(selected.id)}
-              onEditStop={setEditingStop}
-              onComments={(stop, title) => setCommenting({ stop, title })}
-            />
-          )}
-        </div>
+            {selected && (
+              <DayView
+                key={selected.id}
+                day={selected}
+                heading={titles.get(selected.id)!.heading}
+                dayLabels={dayLabels}
+                onEditDay={() => setEditingDay(selected)}
+                onAddStop={() => setAddingTo(selected.id)}
+                onEditStop={setEditingStop}
+                onComments={(stop, title) => setCommenting({ stop, title })}
+                draggingId={draggingId}
+              />
+            )}
+          </div>
+          <DragOverlay dropAnimation={null} modifiers={[underPointer]}>
+            {draggingId ? (
+              <DragChip
+                title={titleOfId(draggingId)}
+                note={!trip.stops.find((s) => s.id === draggingId)?.placeId}
+              />
+            ) : null}
+          </DragOverlay>
+        </DndContext>
       )}
 
       {trip.places.length === 0 && trip.canEdit && days.length > 0 && (
@@ -206,6 +329,49 @@ function Plan() {
         title={commenting?.title ?? ""}
         onClose={() => setCommenting(null)}
       />
+    </div>
+  );
+}
+
+/** A day in the day list that accepts a dropped stop while one is being dragged. */
+function DayTarget({
+  dayId,
+  disabled,
+  dragging,
+  children,
+}: {
+  dayId: string;
+  disabled: boolean;
+  dragging: boolean;
+  children: ReactNode;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: `${DAY_TARGET}${dayId}`, disabled });
+  return (
+    <li
+      ref={setNodeRef}
+      className={cn(
+        "shrink-0 rounded-full sm:shrink sm:rounded-2xl",
+        // While a stop is dragged, other days show a dashed outline; the one under the
+        // pointer gets a solid one.
+        dragging && !disabled && "outline-2 outline-offset-2 outline-dashed outline-primary/40",
+        isOver && "outline-solid outline-primary",
+      )}
+    >
+      {children}
+    </li>
+  );
+}
+
+/** The small card that follows the pointer while a stop is dragged. */
+function DragChip({ title, note }: { title: string; note: boolean }) {
+  return (
+    <div className="flex max-w-64 cursor-grabbing items-center gap-2 rounded-2xl border border-primary/30 bg-card px-3 py-2.5 text-sm font-semibold shadow-xl">
+      {note ? (
+        <StickyNote className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+      ) : (
+        <GripVertical className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+      )}
+      <span className="truncate">{title}</span>
     </div>
   );
 }

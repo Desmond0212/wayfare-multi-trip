@@ -1,6 +1,6 @@
 import type { Leg } from "@/lib/routing";
 import { formatKm } from "@/lib/places";
-import type { Day, Destination, Slot } from "@/lib/model";
+import type { Day, Destination, Place, Slot, Stop } from "@/lib/model";
 
 export const SLOT_LABELS: Record<Slot, string> = {
   breakfast: "Breakfast",
@@ -74,4 +74,11 @@ export function legText(
     main: `${formatKm(leg.routeKm!)}${drive}`,
     hint: rideWord === "Grab" ? "book a Grab" : "take a taxi",
   };
+}
+
+/** What a stop is called: its place's name, or the note's text. */
+export function stopTitle(stop: Stop, place: Place | undefined): string {
+  return stop.kind === "place" && stop.placeId
+    ? (place?.name ?? "Removed place")
+    : (stop.text ?? "Note");
 }

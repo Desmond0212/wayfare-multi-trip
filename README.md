@@ -29,7 +29,7 @@ Cloudflare Pages + D1, built to cost $0.
   converter, plugs and voltage, emergency numbers, time difference, driving side, calling code.
 - **Plan.** Days with stops (places, notes), times and meal slots, a start point per day,
   walking or taxi legs with distance and time (Grab in countries that have it), drag stops to
-  reorder them (mouse, touch or keyboard) and move them between days.
+  reorder them (mouse, touch or keyboard), or drop one on another day to move it there.
 - **Places.** Paste a Google Maps link, any web link or a name; Wayfare fills in the name,
   coordinates, address, hours, website and a Wikimedia photo from OpenStreetMap and Wikidata.
   Filters by city and category, "Mine" stars, visited ticks, your own photos, comments.
