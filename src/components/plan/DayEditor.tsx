@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTrip } from "@/components/trip/TripContext";
+import { DateField } from "@/components/DatePicker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -65,12 +66,11 @@ export function DayEditor({
           <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="day-date">Date</Label>
-              <Input
+              <DateField
                 id="day-date"
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="h-11"
+                value={date || null}
+                title="Date of this day"
+                onChange={(next) => setDate(next ?? "")}
               />
             </div>
             <div className="space-y-1.5">

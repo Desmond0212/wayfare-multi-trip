@@ -28,6 +28,8 @@ import {
 } from "@/lib/countries";
 import { formatDateRange } from "@/lib/trips";
 import { cn } from "@/lib/utils";
+import { DateRangeField } from "@/components/DatePicker";
+import { Stepper } from "@/components/Stepper";
 
 const STEPS = ["Where", "When", "Who"] as const;
 
@@ -292,40 +294,16 @@ export function NewTripWizard({ me }: { me: Me }) {
             <section className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-card">
               <h2 className="text-lg font-semibold">When?</h2>
               {!undated && (
-                <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <label htmlFor="wiz-start" className="block text-sm font-semibold">
-                      First day
-                    </label>
-                    <input
-                      id="wiz-start"
-                      type="date"
-                      value={startDate}
-                      onChange={(e) => {
-                        setStartDate(e.target.value);
-                        if (!endDate || endDate < e.target.value) setEndDate(e.target.value);
-                        setDayOverrides({});
-                      }}
-                      className={inputClass}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label htmlFor="wiz-end" className="block text-sm font-semibold">
-                      Last day
-                    </label>
-                    <input
-                      id="wiz-end"
-                      type="date"
-                      value={endDate}
-                      min={startDate || undefined}
-                      onChange={(e) => {
-                        setEndDate(e.target.value);
-                        setDayOverrides({});
-                      }}
-                      className={inputClass}
-                    />
-                  </div>
-                </div>
+                <DateRangeField
+                  idPrefix="wiz"
+                  start={startDate || null}
+                  end={endDate || null}
+                  onChange={({ start, end }) => {
+                    setStartDate(start ?? "");
+                    setEndDate(end ?? start ?? "");
+                    setDayOverrides({});
+                  }}
+                />
               )}
               <label className="flex min-h-11 items-center gap-3 text-sm">
                 <input
@@ -344,18 +322,16 @@ export function NewTripWizard({ me }: { me: Me }) {
                   <label htmlFor="wiz-days" className="block text-sm font-semibold">
                     How many days?
                   </label>
-                  <input
+                  <Stepper
                     id="wiz-days"
-                    type="number"
-                    inputMode="numeric"
+                    value={undatedDays}
                     min={1}
                     max={120}
-                    value={undatedDays}
-                    onChange={(e) => {
-                      setUndatedDays(Math.max(1, Math.min(120, Number(e.target.value) || 1)));
+                    unit={["day", "days"]}
+                    onChange={(n) => {
+                      setUndatedDays(n);
                       setDayOverrides({});
                     }}
-                    className={cn(inputClass, "max-w-32")}
                   />
                   <p className="text-xs text-muted-foreground">
                     You can add dates later in the trip settings.
@@ -408,7 +384,24 @@ export function NewTripWizard({ me }: { me: Me }) {
 
           {step === 2 && (
             <section className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-card">
-              <h2 className="text-lg font-semibold">Who and how</h2>
+              <h2 className="text-lg font-semibold">Who&apos;s going?</h2>
+              <div className="space-y-1.5">
+                <label htmlFor="wiz-travellers" className="block text-sm font-semibold">
+                  How many travellers?
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  Including you. You can change this later in trip settings.
+                </p>
+                <Stepper
+                  id="wiz-travellers"
+                  value={travellers}
+                  min={1}
+                  max={50}
+                  unit={["person", "people"]}
+                  onChange={setTravellers}
+                  className="pt-1"
+                />
+              </div>
               <div className="space-y-1.5">
                 <label htmlFor="wiz-title" className="block text-sm font-semibold">
                   Trip name
@@ -421,41 +414,22 @@ export function NewTripWizard({ me }: { me: Me }) {
                   className={inputClass}
                 />
               </div>
-              <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label htmlFor="wiz-travellers" className="block text-sm font-semibold">
-                    Travellers
-                  </label>
-                  <input
-                    id="wiz-travellers"
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={50}
-                    value={travellers}
-                    onChange={(e) =>
-                      setTravellers(Math.max(1, Math.min(50, Number(e.target.value) || 1)))
-                    }
-                    className={inputClass}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label htmlFor="wiz-currency" className="block text-sm font-semibold">
-                    Trip currency
-                  </label>
-                  <select
-                    id="wiz-currency"
-                    value={shownCurrency}
-                    onChange={(e) => setCurrency(e.target.value)}
-                    className={inputClass}
-                  >
-                    {currencyOptions().map((code) => (
-                      <option key={code} value={code}>
-                        {code} · {currencyName(code)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <div className="space-y-1.5">
+                <label htmlFor="wiz-currency" className="block text-sm font-semibold">
+                  Trip currency
+                </label>
+                <select
+                  id="wiz-currency"
+                  value={shownCurrency}
+                  onChange={(e) => setCurrency(e.target.value)}
+                  className={inputClass}
+                >
+                  {currencyOptions().map((code) => (
+                    <option key={code} value={code}>
+                      {code} · {currencyName(code)}
+                    </option>
+                  ))}
+                </select>
               </div>
               <p className="text-xs text-muted-foreground">
                 We&apos;ll start a shared packing list for you. Edit it any time under More →
@@ -537,7 +511,9 @@ export function NewTripWizard({ me }: { me: Me }) {
             </div>
             <div>
               <dt className="opacity-70">Travellers</dt>
-              <dd>{travellers}</dd>
+              <dd>
+                {travellers} {travellers === 1 ? "person" : "people"}
+              </dd>
             </div>
             <div>
               <dt className="opacity-70">Currency</dt>

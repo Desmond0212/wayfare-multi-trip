@@ -3,6 +3,7 @@
  * Screens never build ops by hand, so the shape stays in one place.
  */
 import {
+  positionAt,
   positionBetween,
   type Category,
   type ChecklistItem,
@@ -140,6 +141,16 @@ export function tripActions(tripId: string) {
     },
     removeStop(id: string) {
       store.apply([{ op: "del", type: "stop", id }]);
+    },
+    /** Put a stop at `index` among its day's stops (drag and drop). */
+    moveStopTo(id: string, index: number) {
+      const all = snap().stops;
+      const stop = all.find((s) => s.id === id);
+      if (!stop) return;
+      const dayStops = all.filter((s) => s.dayId === stop.dayId);
+      if (dayStops.findIndex((s) => s.id === id) === index) return;
+      const position = positionAt(dayStops, id, index);
+      store.apply([{ op: "put", type: "stop", id, fields: { position } }]);
     },
     /** Move a stop up or down within its day, or to the end of another day. */
     moveStop(id: string, to: { direction: "up" | "down" } | { dayId: string }) {

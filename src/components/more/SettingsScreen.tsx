@@ -12,25 +12,18 @@ import {
 import { useTrip } from "@/components/trip/TripContext";
 import { CitySearch, CountryPicker } from "@/components/wizard/pickers";
 import { countryName, currencyName, currencyOptions, flagEmoji } from "@/lib/countries";
-import { isIsoDate, positionBetween, type Day, type Destination } from "@/lib/model";
+import { positionBetween, type Day, type Destination } from "@/lib/model";
 import { cn } from "@/lib/utils";
+import { DateField, DateRangeField } from "@/components/DatePicker";
+import { Stepper } from "@/components/Stepper";
+import { addDays, type DateRange } from "@/lib/calendar";
+import { shiftedDayDates } from "@/lib/trip-dates";
 
 const destinationLabel = (d: Pick<Destination, "city" | "countryCode">) =>
   d.city ?? countryName(d.countryCode);
 
-function addDays(date: string, n: number): string {
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-
 function nextDate(date: string | null): string | null {
   return date ? addDays(date, 1) : null;
-}
-
-/** Whole days from `from` to `to` (both YYYY-MM-DD). */
-function daysBetween(from: string, to: string): number {
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
 
 export function SettingsScreen() {
@@ -60,34 +53,13 @@ function Details() {
   const t = trip.trip;
   const readOnly = !trip.canEdit;
   const [title, setTitle] = useState(t?.title ?? "");
-  const [start, setStart] = useState(t?.startDate ?? "");
-  const [end, setEnd] = useState(t?.endDate ?? "");
   useEffect(() => setTitle(t?.title ?? ""), [t?.title]);
-  useEffect(() => setStart(t?.startDate ?? ""), [t?.startDate]);
-  useEffect(() => setEnd(t?.endDate ?? ""), [t?.endDate]);
-  const datesBad = Boolean(start && end && end < start);
 
-  /** A new first day moves the whole trip: the last day and every dated day shift with it. */
-  function moveStart(nextStart: string) {
-    const oldStart = t?.startDate;
-    if (oldStart && isIsoDate(oldStart) && isIsoDate(nextStart)) {
-      const shift = daysBetween(oldStart, nextStart);
-      if (shift === 0) return;
-      for (const day of trip.days) {
-        if (day.date && isIsoDate(day.date))
-          actions.updateDay(day.id, { date: addDays(day.date, shift) });
-      }
-      saveDates(nextStart, end && isIsoDate(end) ? addDays(end, shift) : nextStart);
-      return;
+  function saveDates({ start, end }: DateRange) {
+    for (const { id, date } of shiftedDayDates(trip.days, t?.startDate ?? null, start)) {
+      actions.updateDay(id, { date });
     }
-    saveDates(nextStart, end && end >= nextStart ? end : nextStart);
-  }
-
-  function saveDates(nextStart: string, nextEnd: string) {
-    setStart(nextStart);
-    setEnd(nextEnd);
-    if (nextStart && nextEnd && nextEnd < nextStart) return;
-    actions.updateTrip({ startDate: nextStart || null, endDate: nextEnd || null });
+    actions.updateTrip({ startDate: start, endDate: end ?? start });
   }
 
   return (
@@ -107,52 +79,26 @@ function Details() {
             className={inputClass}
           />
         </Field>
-        <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
-          <Field label="First day" htmlFor="set-start">
-            <input
-              id="set-start"
-              type="date"
-              value={start}
-              onChange={(e) => moveStart(e.target.value)}
-              className={inputClass}
-            />
-          </Field>
-          <Field label="Last day" htmlFor="set-end">
-            <input
-              id="set-end"
-              type="date"
-              value={end}
-              min={start || undefined}
-              onChange={(e) => saveDates(start, e.target.value)}
-              className={inputClass}
-            />
-          </Field>
-        </div>
-        {datesBad && (
-          <p role="alert" className="text-sm text-destructive">
-            The last day can&apos;t be before the first day.
-          </p>
-        )}
+        <DateRangeField
+          idPrefix="set"
+          start={t?.startDate ?? null}
+          end={t?.endDate ?? null}
+          disabled={readOnly}
+          onChange={saveDates}
+        />
         <p className="text-xs text-muted-foreground">
-          Moving the first day moves the whole trip, days included. Changing only the last day
-          leaves the days as they are.
+          Moving the first day moves every day&apos;s date with it, so Day 1 stays the first day.
         </p>
         <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
           <Field label="Travellers" htmlFor="set-travellers">
-            <input
+            <Stepper
               id="set-travellers"
-              type="number"
-              inputMode="numeric"
+              value={t?.travellers ?? 1}
               min={1}
               max={50}
-              value={t?.travellers ?? ""}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                actions.updateTrip({
-                  travellers: e.target.value && n >= 1 ? Math.min(50, Math.round(n)) : null,
-                });
-              }}
-              className={inputClass}
+              unit={["person", "people"]}
+              disabled={readOnly}
+              onChange={(n) => actions.updateTrip({ travellers: n })}
             />
           </Field>
           <Field label="Trip currency" htmlFor="set-currency">
@@ -346,13 +292,12 @@ function Days() {
                   <label htmlFor={`day-date-${day.id}`} className="sr-only">
                     Date of Day {index + 1}
                   </label>
-                  <input
+                  <DateField
                     id={`day-date-${day.id}`}
-                    type="date"
+                    value={day.date}
                     disabled={readOnly}
-                    value={day.date ?? ""}
-                    onChange={(e) => actions.updateDay(day.id, { date: e.target.value || null })}
-                    className={inputClass}
+                    title={`Date of Day ${index + 1}`}
+                    onChange={(date) => actions.updateDay(day.id, { date })}
                   />
                 </div>
                 <div>

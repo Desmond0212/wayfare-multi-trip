@@ -472,6 +472,20 @@ export function checkField(
 }
 
 /** Fractional position between two neighbours, for inserting without renumbering. */
+/**
+ * The position that puts `movingId` at `index` in `rows` (already in order), counting the
+ * other rows only. Used for drag-and-drop.
+ */
+export function positionAt(
+  rows: { id: string; position: number }[],
+  movingId: string,
+  index: number,
+): number {
+  const rest = rows.filter((r) => r.id !== movingId);
+  const at = Math.max(0, Math.min(index, rest.length));
+  return positionBetween(rest[at - 1]?.position, rest[at]?.position);
+}
+
 export function positionBetween(before: number | undefined, after: number | undefined): number {
   if (before === undefined && after === undefined) return 1;
   if (before === undefined) return (after as number) - 1;

@@ -4,6 +4,7 @@ import {
   CalendarArrowUp,
   Check,
   Clock,
+  GripVertical,
   MessageCircle,
   MoreHorizontal,
   Pencil,
@@ -26,6 +27,13 @@ import type { Day, Place, Stop } from "@/lib/model";
 import { CATEGORY_META } from "@/lib/places";
 import { cn } from "@/lib/utils";
 import { SLOT_LABELS } from "@/components/plan/plan-utils";
+import type { HTMLAttributes } from "react";
+
+/** What the plan list hands a stop so it can be dragged by its grip. */
+export interface DragHandle {
+  ref: (element: HTMLElement | null) => void;
+  props: HTMLAttributes<HTMLElement>;
+}
 
 export function StopCard({
   stop,
@@ -39,6 +47,7 @@ export function StopCard({
   commentCount,
   onEdit,
   onComments,
+  dragHandle = null,
 }: {
   stop: Stop;
   /** Position among the day's place stops; null for notes. */
@@ -52,6 +61,7 @@ export function StopCard({
   commentCount: number;
   onEdit: () => void;
   onComments: () => void;
+  dragHandle?: DragHandle | null;
 }) {
   const { trip, actions } = useTrip();
   const canEdit = trip.canEdit;
@@ -113,6 +123,18 @@ export function StopCard({
             </div>
           </div>
 
+          {dragHandle && (
+            <button
+              type="button"
+              ref={dragHandle.ref}
+              {...dragHandle.props}
+              aria-label={`Drag to reorder ${title}`}
+              aria-roledescription="draggable stop"
+              className="-mt-1 grid size-11 shrink-0 cursor-grab touch-none place-items-center rounded-full text-muted-foreground active:cursor-grabbing"
+            >
+              <GripVertical className="size-5" aria-hidden />
+            </button>
+          )}
           {canEdit && (
             <DropdownMenu>
               <DropdownMenuTrigger

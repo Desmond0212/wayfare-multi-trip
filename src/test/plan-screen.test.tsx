@@ -72,6 +72,12 @@ describe("Plan screen", () => {
     expect(screen.getByRole("button", { name: /add a stop/i })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /add day/i }).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Edit day" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Drag to reorder Ichiran Shibuya" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Drag to reorder Buy a Suica card" }),
+    ).toBeInTheDocument();
   });
 
   it("hides edit controls from viewers but lets them comment", async () => {
@@ -83,5 +89,34 @@ describe("Plan screen", () => {
       screen.queryByRole("button", { name: /more for|stop actions/i }),
     ).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /comment/i }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: /drag to reorder/i })).not.toBeInTheDocument();
+  });
+
+  it("numbers a day's places in order, skipping notes", async () => {
+    const t = snapshot({
+      days: [day("d1", 0, { date: "2027-03-12" })],
+      places: [
+        place("p1", "Senso-ji", 35.71, 139.79),
+        place("p2", "Ueno Park", 35.715, 139.773),
+        place("p3", "Ameyoko", 35.71, 139.774),
+      ],
+      stops: [
+        stop("s1", "d1", 0, { placeId: "p1" }),
+        stop("s2", "d1", 1, { kind: "note", text: "Lunch break" }),
+        stop("s3", "d1", 2, { placeId: "p2" }),
+        stop("s4", "d1", 3, { placeId: "p3" }),
+      ],
+    });
+    const { element } = renderInTrip(() => <Plan />, t, {
+      path: "/trips/$tripId/plan",
+      initial: "/trips/trip-1/plan",
+    });
+    render(element);
+    await screen.findByRole("heading", { name: "Plan" });
+    const numberIn = (name: string) =>
+      screen.getByRole("article", { name }).querySelector("button span, span span")?.textContent;
+    expect(numberIn("Senso-ji")).toBe("1");
+    expect(numberIn("Ueno Park")).toBe("2");
+    expect(numberIn("Ameyoko")).toBe("3");
   });
 });
