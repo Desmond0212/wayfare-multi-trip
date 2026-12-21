@@ -1,0 +1,1104 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        margin: 0;
+        background: var(--background, #fff);
+        color: var(--foreground, #171717);
+        font-family: var(--font-sans, system-ui, sans-serif);
+      }
+      .intro {
+        font-size: 13px;
+        color: var(--muted-foreground, #666);
+        margin: 0 0 14px;
+      }
+      .flow {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        margin-bottom: 18px;
+        font-size: 12px;
+      }
+      .flow span {
+        background: var(--secondary, #f2f2f2);
+        color: var(--secondary-foreground, #222);
+        border-radius: 999px;
+        padding: 4px 10px;
+      }
+      .flow i {
+        color: var(--muted-foreground, #888);
+        font-style: normal;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(292px, 1fr));
+        gap: 22px 18px;
+      }
+      .cap {
+        font-size: 12px;
+        margin: 8px 2px 0;
+        color: var(--muted-foreground, #666);
+        line-height: 1.45;
+      }
+      .cap b {
+        color: var(--foreground, #171717);
+        display: block;
+        font-size: 13px;
+        margin-bottom: 2px;
+      }
+
+      /* ---------- phone mock (fixed palette, scoped) ---------- */
+      .ph {
+        --bg: #f6f1e6;
+        --ink: #1d3a32;
+        --pri: #1f4a3d;
+        --prifg: #fbf7ee;
+        --card: #fdfaf3;
+        --mut: #ede6d6;
+        --mutfg: #5d6d65;
+        --acc: #d6e9d8;
+        --clay: #b3592f;
+        --claysoft: #f4e2d2;
+        --bd: #e4d9c3;
+        width: 100%;
+        max-width: 300px;
+        height: 620px;
+        margin: 0 auto;
+        border-radius: 34px;
+        border: 8px solid #1b1f1d;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "DM Sans", system-ui, sans-serif;
+        font-size: 13px;
+        position: relative;
+        overflow: hidden;
+        box-sizing: border-box;
+        box-shadow: 0 18px 40px -22px rgba(0, 0, 0, 0.5);
+      }
+      .ph * {
+        box-sizing: border-box;
+      }
+      .sb {
+        height: 26px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0 18px;
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .scr {
+        position: absolute;
+        top: 26px;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        overflow: hidden;
+        padding: 4px 14px 70px;
+      }
+      .disp {
+        font-family: "Fraunces", Georgia, serif;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+      h3.disp {
+        font-size: 22px;
+        margin: 6px 0 2px;
+      }
+      .sub {
+        color: var(--mutfg);
+        font-size: 12px;
+      }
+      .btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        border-radius: 14px;
+        height: 42px;
+        font-weight: 600;
+        font-size: 13px;
+        border: 1px solid var(--bd);
+        background: var(--card);
+        color: var(--ink);
+      }
+      .btn.pri {
+        background: var(--pri);
+        color: var(--prifg);
+        border-color: var(--pri);
+      }
+      .btn.clay {
+        background: var(--clay);
+        color: #fff;
+        border-color: var(--clay);
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--bd);
+        border-radius: 16px;
+        padding: 12px;
+        box-shadow: 0 10px 24px -20px rgba(31, 74, 61, 0.6);
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        border-radius: 999px;
+        padding: 4px 10px;
+        font-size: 11px;
+        font-weight: 600;
+        background: var(--mut);
+        color: var(--ink);
+        white-space: nowrap;
+      }
+      .chip.on {
+        background: var(--pri);
+        color: var(--prifg);
+      }
+      .chip.acc {
+        background: var(--acc);
+      }
+      .chip.clay {
+        background: var(--claysoft);
+        color: var(--clay);
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .between {
+        justify-content: space-between;
+      }
+      .av {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        display: inline-grid;
+        place-items: center;
+        font-size: 10px;
+        font-weight: 700;
+        color: #fff;
+        border: 2px solid var(--card);
+      }
+      .avs .av + .av {
+        margin-left: -8px;
+      }
+      .a1 {
+        background: #1f4a3d;
+      }
+      .a2 {
+        background: #b3592f;
+      }
+      .a3 {
+        background: #5b6fa8;
+      }
+      .a4 {
+        background: #9a7b2f;
+      }
+      .input {
+        height: 40px;
+        border-radius: 12px;
+        border: 1px solid var(--bd);
+        background: var(--card);
+        display: flex;
+        align-items: center;
+        padding: 0 12px;
+        color: var(--mutfg);
+        gap: 8px;
+      }
+      .nav {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 58px;
+        background: rgba(253, 250, 243, 0.96);
+        border-top: 1px solid var(--bd);
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        font-size: 9.5px;
+        color: var(--mutfg);
+        font-weight: 600;
+      }
+      .nav div {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+      }
+      .nav .on {
+        color: var(--pri);
+      }
+      .nav .on .ic {
+        background: var(--acc);
+      }
+      .ic {
+        width: 36px;
+        height: 22px;
+        border-radius: 999px;
+        display: grid;
+        place-items: center;
+        font-size: 13px;
+      }
+      .sec {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mutfg);
+        margin: 14px 0 6px;
+      }
+      .muted {
+        color: var(--mutfg);
+      }
+      .tiny {
+        font-size: 10.5px;
+      }
+      .divider {
+        height: 1px;
+        background: var(--bd);
+        margin: 10px 0;
+      }
+      .flag {
+        font-size: 18px;
+        line-height: 1;
+      }
+      .fab {
+        position: absolute;
+        right: 16px;
+        bottom: 70px;
+        height: 44px;
+        padding: 0 16px;
+        border-radius: 999px;
+        background: var(--clay);
+        color: #fff;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        box-shadow: 0 10px 20px -8px rgba(179, 89, 47, 0.7);
+      }
+      .hero {
+        margin: 0 -14px;
+        padding: 16px 16px 14px;
+        color: #fbf7ee;
+        background: linear-gradient(160deg, #2e5d4f 0%, #1d3a32 55%, #14271f 100%);
+        border-radius: 0 0 24px 24px;
+        position: relative;
+        overflow: hidden;
+      }
+      .hero:after {
+        content: "";
+        position: absolute;
+        right: -30px;
+        top: -30px;
+        width: 150px;
+        height: 150px;
+        border-radius: 50%;
+        background: radial-gradient(circle, #b3592f88, transparent 70%);
+      }
+      .leg {
+        margin: 2px 0 2px 13px;
+        padding: 6px 0 6px 16px;
+        border-left: 2px dashed var(--bd);
+        font-size: 11px;
+        color: var(--mutfg);
+      }
+      .stop {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+      }
+      .dot {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: var(--pri);
+        color: var(--prifg);
+        display: grid;
+        place-items: center;
+        font-size: 11px;
+        font-weight: 700;
+        flex: none;
+      }
+      .map {
+        height: 170px;
+        margin: 0 -14px;
+        position: relative;
+        background:
+          linear-gradient(90deg, transparent 47%, #fff 47%, #fff 50%, transparent 50%),
+          linear-gradient(0deg, transparent 60%, #fff 60%, #fff 63%, transparent 63%),
+          linear-gradient(35deg, transparent 30%, #f9f4e8 30%, #f9f4e8 33%, transparent 33%),
+          radial-gradient(ellipse at 80% 85%, #bfdce6 0 22%, transparent 23%),
+          radial-gradient(ellipse at 15% 20%, #d3e6c8 0 16%, transparent 17%), #ece4d2;
+      }
+      .pin {
+        position: absolute;
+        width: 24px;
+        height: 24px;
+        border-radius: 50% 50% 50% 0;
+        transform: rotate(-45deg);
+        background: var(--pri);
+        border: 2px solid #fff;
+        box-shadow: 0 3px 6px rgba(0, 0, 0, 0.25);
+      }
+      .pin.c {
+        background: var(--clay);
+      }
+      .pin i {
+        display: block;
+        transform: rotate(45deg);
+        text-align: center;
+        font-style: normal;
+        font-size: 11px;
+        line-height: 20px;
+      }
+      .me {
+        position: absolute;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: #3b7ddd;
+        border: 3px solid #fff;
+        box-shadow: 0 0 0 10px rgba(59, 125, 221, 0.18);
+      }
+      .scrim {
+        position: absolute;
+        inset: 0;
+        background: rgba(20, 30, 25, 0.45);
+      }
+      .sheet {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: var(--card);
+        border-radius: 22px 22px 0 0;
+        padding: 10px 14px 16px;
+      }
+      .grab {
+        width: 40px;
+        height: 4px;
+        border-radius: 4px;
+        background: var(--bd);
+        margin: 0 auto 10px;
+      }
+      .sel {
+        font-size: 11px;
+        font-weight: 600;
+        border: 1px solid var(--bd);
+        border-radius: 10px;
+        padding: 4px 8px;
+        background: var(--bg);
+      }
+      .tgl {
+        width: 34px;
+        height: 20px;
+        border-radius: 999px;
+        background: var(--pri);
+        position: relative;
+        flex: none;
+      }
+      .tgl:after {
+        content: "";
+        position: absolute;
+        right: 2px;
+        top: 2px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #fff;
+      }
+      .steps {
+        display: flex;
+        gap: 6px;
+        margin: 6px 0 12px;
+      }
+      .steps div {
+        flex: 1;
+        height: 4px;
+        border-radius: 4px;
+        background: var(--bd);
+      }
+      .steps .on {
+        background: var(--clay);
+      }
+      .banner {
+        background: var(--claysoft);
+        color: var(--clay);
+        border-radius: 12px;
+        padding: 8px 10px;
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .badge {
+        font-size: 9.5px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: var(--acc);
+        color: var(--pri);
+      }
+      .badge.v {
+        background: var(--mut);
+        color: var(--mutfg);
+      }
+      .badge.e {
+        background: var(--claysoft);
+        color: var(--clay);
+      }
+      .tripimg {
+        height: 78px;
+        border-radius: 12px;
+        margin-bottom: 10px;
+        position: relative;
+        overflow: hidden;
+      }
+      .ti1 {
+        background: linear-gradient(135deg, #d98b4f, #8f3f22 60%, #3b2a22);
+      }
+      .ti2 {
+        background: linear-gradient(135deg, #e9a9b8, #b5506f 55%, #3d2a44);
+      }
+      .ti3 {
+        background: linear-gradient(135deg, #9cc6d8, #3f6f93 55%, #22344a);
+      }
+      .tripimg .flag {
+        position: absolute;
+        left: 10px;
+        bottom: 8px;
+        font-size: 22px;
+      }
+      .tripimg .cd {
+        position: absolute;
+        right: 8px;
+        top: 8px;
+        background: rgba(255, 255, 255, 0.9);
+        color: var(--ink);
+        font-size: 10px;
+        font-weight: 700;
+        padding: 3px 8px;
+        border-radius: 999px;
+      }
+    </style>
+  </head>
+  <body>
+    <p class="intro">
+      Prototype v1 — 9 key screens (static mock, sample data). Working name <b>“Wayfare”</b> is a
+      placeholder. Visual language carried over from the Saigon app: cream paper, deep green,
+      terracotta accent.
+    </p>
+    <div class="flow">
+      <span>Sign in</span><i>→</i><span>My trips</span><i>→</i
+      ><span>New trip (country → cities → dates)</span><i>→</i><span>Trip home</span><i>⇄</i
+      ><span>Plan · Places/Map · More</span><i>→</i><span>Share</span><i>→</i
+      ><span>Friend accepts invite</span>
+    </div>
+
+    <div class="grid">
+      <!-- 1 SIGN IN -->
+      <div>
+        <div class="ph">
+          <div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="scr" style="padding-bottom: 14px; display: flex; flex-direction: column">
+            <div
+              style="
+                margin: 0 -14px;
+                height: 250px;
+                background: linear-gradient(170deg, #2e5d4f, #1d3a32 60%, #14271f);
+                border-radius: 0 0 28px 28px;
+                color: #fbf7ee;
+                padding: 28px 20px;
+                position: relative;
+                overflow: hidden;
+              "
+            >
+              <div
+                style="
+                  position: absolute;
+                  right: -40px;
+                  bottom: -40px;
+                  width: 200px;
+                  height: 200px;
+                  border-radius: 50%;
+                  background: radial-gradient(circle, #b3592faa, transparent 70%);
+                "
+              ></div>
+              <div style="font-size: 30px">🧭</div>
+              <div class="disp" style="font-size: 30px; margin-top: 40px">Wayfare</div>
+              <div style="opacity: 0.85; font-size: 13px; margin-top: 4px">
+                Plan trips anywhere.<br />Travel them together.
+              </div>
+            </div>
+            <div style="margin-top: 22px; display: flex; flex-direction: column; gap: 10px">
+              <div class="btn"><b style="color: #4285f4">G</b> Continue with Google</div>
+              <div class="btn">Continue with Apple</div>
+              <div class="row" style="margin: 4px 0">
+                <div style="flex: 1; height: 1px; background: var(--bd)"></div>
+                <span class="tiny muted">or with email</span>
+                <div style="flex: 1; height: 1px; background: var(--bd)"></div>
+              </div>
+              <div class="input">✉︎ you@example.com</div>
+              <div class="btn pri">Email me a sign-in link</div>
+            </div>
+            <div class="tiny muted" style="margin-top: auto; text-align: center">
+              No password to remember. Your trips are private until you share them.
+            </div>
+          </div>
+        </div>
+        <p class="cap">
+          <b>1 · Sign in</b>Google / Apple / email magic link. No passwords to store or reset.
+        </p>
+      </div>
+
+      <!-- 2 MY TRIPS -->
+      <div>
+        <div class="ph">
+          <div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="scr">
+            <div class="row between" style="margin-top: 4px">
+              <div>
+                <div class="sub">Good morning</div>
+                <h3 class="disp" style="margin: 0">Your trips</h3>
+              </div>
+              <span class="av a1" style="width: 34px; height: 34px; font-size: 12px">DW</span>
+            </div>
+            <div class="row" style="margin: 12px 0 10px; gap: 6px">
+              <span class="chip on">Upcoming 2</span><span class="chip">Shared with me 1</span
+              ><span class="chip">Past 3</span>
+            </div>
+            <div class="card" style="margin-bottom: 10px">
+              <div class="tripimg ti1">
+                <span class="flag">🇻🇳</span><span class="cd">In 5 days</span>
+              </div>
+              <div class="row between">
+                <b class="disp" style="font-size: 16px">Saigon long weekend</b
+                ><span class="badge">Owner</span>
+              </div>
+              <div class="sub">Ho Chi Minh City · 25–27 Dec 2026</div>
+              <div class="row between" style="margin-top: 8px">
+                <span class="tiny muted">3 days · 24 places</span
+                ><span class="avs"><span class="av a1">DW</span><span class="av a2">JL</span></span>
+              </div>
+            </div>
+            <div class="card">
+              <div class="tripimg ti2">
+                <span class="flag">🇯🇵</span><span class="cd">Mar 2027</span>
+              </div>
+              <div class="row between">
+                <b class="disp" style="font-size: 16px">Tokyo &amp; Osaka</b
+                ><span class="badge e">Can edit</span>
+              </div>
+              <div class="sub">Tokyo · Kyoto · Osaka · 8 days</div>
+              <div class="row between" style="margin-top: 8px">
+                <span class="tiny muted">Shared by Mei · 41 places</span
+                ><span class="avs"
+                  ><span class="av a3">MT</span><span class="av a1">DW</span
+                  ><span class="av a4">+2</span></span
+                >
+              </div>
+            </div>
+          </div>
+          <div class="fab">＋ New trip</div>
+          <div class="nav" style="grid-template-columns: repeat(3, 1fr)">
+            <div class="on"><span class="ic">🧳</span>Trips</div>
+            <div><span class="ic">🔔</span>Invites</div>
+            <div><span class="ic">👤</span>Account</div>
+          </div>
+        </div>
+        <p class="cap">
+          <b>2 · My trips</b>Every trip you own or were invited to, with your role on each. Pick one
+          to open it.
+        </p>
+      </div>
+
+      <!-- 3 NEW TRIP: WHERE -->
+      <div>
+        <div class="ph">
+          <div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="scr">
+            <div class="row between">
+              <span class="muted">✕</span><span class="tiny muted">Step 1 of 3</span>
+            </div>
+            <div class="steps">
+              <div class="on"></div>
+              <div></div>
+              <div></div>
+            </div>
+            <h3 class="disp">Where are you going?</h3>
+            <div class="sub" style="margin-bottom: 10px">
+              Add one country or several. Then pick cities.
+            </div>
+            <div class="input">🔍 Search a country or city</div>
+            <div class="sec">Your trip</div>
+            <div class="card" style="padding: 10px">
+              <div class="row between">
+                <span class="row"><span class="flag">🇯🇵</span><b>Japan</b></span
+                ><span class="muted tiny">¥ JPY · Type A plug</span>
+              </div>
+              <div class="row" style="flex-wrap: wrap; gap: 6px; margin-top: 8px">
+                <span class="chip acc">Tokyo ✕</span><span class="chip acc">Kyoto ✕</span
+                ><span class="chip acc">Osaka ✕</span
+                ><span class="chip" style="background: transparent; border: 1px dashed var(--bd)"
+                  >＋ city</span
+                >
+              </div>
+            </div>
+            <div
+              class="card"
+              style="
+                padding: 10px;
+                margin-top: 8px;
+                border-style: dashed;
+                box-shadow: none;
+                text-align: center;
+                color: var(--mutfg);
+              "
+            >
+              ＋ Add another country
+            </div>
+            <div class="sec">Popular</div>
+            <div class="row" style="flex-wrap: wrap; gap: 6px">
+              <span class="chip">🇰🇷 South Korea</span><span class="chip">🇹🇭 Thailand</span
+              ><span class="chip">🇹🇼 Taiwan</span><span class="chip">🇻🇳 Vietnam</span
+              ><span class="chip">🇮🇩 Indonesia</span><span class="chip">🇫🇷 France</span>
+            </div>
+            <div style="position: absolute; left: 14px; right: 14px; bottom: 16px">
+              <div class="btn pri">Next: dates →</div>
+            </div>
+          </div>
+        </div>
+        <p class="cap">
+          <b>3 · New trip</b>Step 1 Where (countries → cities), step 2 When (dates → days made for
+          you), step 3 Who (travellers, home currency). Start blank, or copy one of your past trips.
+        </p>
+      </div>
+
+      <!-- 4 TRIP HOME -->
+      <div>
+        <div class="ph">
+          <div class="sb" style="background: #2e5d4f; color: #fbf7ee">
+            <span>9:41</span><span>●●● ▮</span>
+          </div>
+          <div class="scr" style="padding-top: 0">
+            <div class="hero">
+              <div class="row between" style="position: relative; z-index: 1">
+                <span class="tiny" style="opacity: 0.8">‹ Trips</span
+                ><span class="row" style="gap: 6px"
+                  ><span class="avs"
+                    ><span class="av a3" style="border-color: #1d3a32">MT</span
+                    ><span class="av a1" style="border-color: #1d3a32">DW</span
+                    ><span class="av a4" style="border-color: #1d3a32">+2</span></span
+                  ><span class="chip" style="background: #fbf7ee22; color: #fbf7ee"
+                    >Share</span
+                  ></span
+                >
+              </div>
+              <div style="position: relative; z-index: 1; margin-top: 26px">
+                <span class="flag">🇯🇵</span>
+                <div class="disp" style="font-size: 24px">Tokyo &amp; Osaka</div>
+                <div style="opacity: 0.85; font-size: 12px">
+                  12–19 Mar 2027 · 8 days · 4 travellers
+                </div>
+                <span class="chip" style="background: #b3592f; color: #fff; margin-top: 8px"
+                  >82 days to go</span
+                >
+              </div>
+            </div>
+            <div class="sec">Next up · Day 1, Tokyo</div>
+            <div class="card row" style="gap: 10px">
+              <div class="dot">1</div>
+              <div style="flex: 1">
+                <b>Land at HND Terminal 3</b>
+                <div class="tiny muted">14:30 · then hotel check-in</div>
+              </div>
+              <span class="muted">›</span>
+            </div>
+            <div class="sec">Japan essentials</div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px">
+              <div class="card" style="padding: 10px">
+                <div class="tiny muted">Money</div>
+                <b>1 MYR ≈ ¥33</b>
+                <div class="tiny muted">daily rate · edit</div>
+              </div>
+              <div class="card" style="padding: 10px">
+                <div class="tiny muted">Plug</div>
+                <b>Type A / B</b>
+                <div class="tiny muted">100 V</div>
+              </div>
+              <div class="card" style="padding: 10px">
+                <div class="tiny muted">Emergency</div>
+                <b>110 · 119</b>
+                <div class="tiny muted">police · ambulance</div>
+              </div>
+              <div class="card" style="padding: 10px">
+                <div class="tiny muted">Time</div>
+                <b>+1 h</b>
+                <div class="tiny muted">vs. Kuala Lumpur</div>
+              </div>
+            </div>
+          </div>
+          <div class="nav">
+            <div class="on"><span class="ic">⌂</span>Home</div>
+            <div><span class="ic">🗺</span>Map</div>
+            <div><span class="ic">📍</span>Places</div>
+            <div><span class="ic">☰</span>Plan</div>
+            <div><span class="ic">⋯</span>More</div>
+          </div>
+        </div>
+        <p class="cap">
+          <b>4 · Trip home</b>Same 5 tabs as the Saigon app, now scoped to one trip. Country
+          essentials come from the destination; currency converts from <i>your</i> home currency.
+        </p>
+      </div>
+
+      <!-- 5 PLAN -->
+      <div>
+        <div class="ph">
+          <div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="scr">
+            <div class="row between">
+              <h3 class="disp" style="margin: 4px 0">Plan</h3>
+              <span class="row tiny muted" style="gap: 4px"
+                ><span class="av a3" style="width: 20px; height: 20px; font-size: 8px">MT</span> Mei
+                is editing</span
+              >
+            </div>
+            <div class="row" style="gap: 6px; overflow: hidden; margin-bottom: 10px">
+              <span class="chip on">D1 Tokyo</span><span class="chip">D2 Tokyo</span
+              ><span class="chip">D3 Tokyo</span><span class="chip">D4 Kyoto</span
+              ><span class="chip">D5 Kyoto</span>
+            </div>
+            <div class="card" style="padding: 10px 12px">
+              <div class="row between">
+                <b>Thu 12 Mar · Tokyo</b><span class="tiny muted">start: Hotel ▾</span>
+              </div>
+              <div class="tiny muted">3.1 km walking · 1 taxi</div>
+            </div>
+            <div style="margin-top: 10px">
+              <div class="stop">
+                <div class="dot">1</div>
+                <div style="flex: 1">
+                  <div class="row between">
+                    <b>Shinjuku Gyoen</b><span class="tiny muted">10:00</span>
+                  </div>
+                  <span class="badge">Coffee</span> <span class="tiny muted">added by Mei</span>
+                </div>
+              </div>
+              <div class="leg">🚶 650 m · 9 min walk</div>
+              <div class="stop">
+                <div class="dot">2</div>
+                <div style="flex: 1">
+                  <div class="row between">
+                    <b>Omoide Yokocho</b><span class="tiny muted">12:30</span>
+                  </div>
+                  <span class="badge e">Lunch</span>
+                </div>
+              </div>
+              <div class="leg">🚕 4.2 km · ~14 min drive — take a taxi</div>
+              <div class="stop">
+                <div class="dot" style="background: var(--clay)">3</div>
+                <div style="flex: 1">
+                  <div class="row between">
+                    <b>teamLab Planets</b><span class="tiny muted">15:00</span>
+                  </div>
+                  <div class="tiny muted">💬 2 comments · Tickets booked ✓</div>
+                </div>
+              </div>
+              <div class="leg">≈ 1.4 km straight line — route unavailable</div>
+              <div class="stop">
+                <div class="dot" style="background: var(--mut); color: var(--mutfg)">✎</div>
+                <div style="flex: 1">
+                  <b class="muted">Note: dinner TBD</b>
+                  <div class="tiny muted">Ideas welcome!</div>
+                </div>
+              </div>
+            </div>
+            <div class="btn" style="margin-top: 12px; border-style: dashed">
+              ＋ Add stop · place, note, hotel or airport
+            </div>
+          </div>
+          <div class="nav">
+            <div><span class="ic">⌂</span>Home</div>
+            <div><span class="ic">🗺</span>Map</div>
+            <div><span class="ic">📍</span>Places</div>
+            <div class="on"><span class="ic">☰</span>Plan</div>
+            <div><span class="ic">⋯</span>More</div>
+          </div>
+        </div>
+        <p class="cap">
+          <b>5 · Plan</b>Days carry a city. Walk / taxi legs and live “who’s editing” on shared
+          trips. Comments on a stop for group decisions.
+        </p>
+      </div>
+
+      <!-- 6 PLACES + MAP -->
+      <div>
+        <div class="ph">
+          <div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="scr" style="padding-top: 0">
+            <div class="map">
+              <div
+                class="input"
+                style="
+                  position: absolute;
+                  left: 12px;
+                  right: 12px;
+                  top: 8px;
+                  height: 34px;
+                  font-size: 12px;
+                "
+              >
+                🔍 Search places in Tokyo
+              </div>
+              <div class="pin" style="left: 60px; top: 70px"><i>☕</i></div>
+              <div class="pin c" style="left: 150px; top: 95px"><i>🍜</i></div>
+              <div class="pin" style="left: 205px; top: 58px"><i>🏯</i></div>
+              <div class="me" style="left: 118px; top: 128px"></div>
+              <div
+                style="
+                  position: absolute;
+                  right: 10px;
+                  bottom: 10px;
+                  width: 30px;
+                  height: 30px;
+                  border-radius: 50%;
+                  background: #fff;
+                  display: grid;
+                  place-items: center;
+                  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+                "
+              >
+                ◎
+              </div>
+            </div>
+            <div class="row" style="gap: 6px; margin: 10px 0; overflow: hidden">
+              <span class="chip on">All 41</span><span class="chip">☕ Cafés</span
+              ><span class="chip">🍜 Food</span><span class="chip">🏯 Sights</span
+              ><span class="chip">★ Preferred</span>
+            </div>
+            <div class="card" style="padding: 10px; margin-bottom: 8px">
+              <div class="row between">
+                <b>Ichiran Shinjuku</b><span style="color: var(--clay)">★</span>
+              </div>
+              <div class="tiny muted">Food · 350 m · ⭐ 4.4 (Google, checked 2 Dec)</div>
+              <div class="row between" style="margin-top: 6px">
+                <span class="tiny muted">Hours: <i>Not yet verified</i></span
+                ><span class="chip acc">＋ Plan</span>
+              </div>
+            </div>
+            <div class="card" style="padding: 10px">
+              <div class="row between"><b>Glitch Coffee</b><span class="muted">☆</span></div>
+              <div class="tiny muted">Café · 1.2 km · from Mei’s TikTok link</div>
+              <div class="row between" style="margin-top: 6px">
+                <span class="tiny muted">✓ Visited</span><span class="chip acc">＋ Plan</span>
+              </div>
+            </div>
+          </div>
+          <div class="nav">
+            <div><span class="ic">⌂</span>Home</div>
+            <div class="on"><span class="ic">🗺</span>Map</div>
+            <div><span class="ic">📍</span>Places</div>
+            <div><span class="ic">☰</span>Plan</div>
+            <div><span class="ic">⋯</span>More</div>
+          </div>
+        </div>
+        <p class="cap">
+          <b>6 · Map &amp; Places</b>Add a place by search (free OpenStreetMap lookup) or by pasting
+          a link. Unchecked facts still read “Not yet verified”.
+        </p>
+      </div>
+
+      <!-- 7 SHARE SHEET -->
+      <div>
+        <div class="ph">
+          <div class="sb" style="background: #14201b; color: #ddd">
+            <span>9:41</span><span>●●● ▮</span>
+          </div>
+          <div class="scr" style="padding: 0">
+            <div class="hero" style="margin: 0; height: 200px"></div>
+            <div class="scrim"></div>
+            <div class="sheet">
+              <div class="grab"></div>
+              <b class="disp" style="font-size: 18px">Share “Tokyo &amp; Osaka”</b>
+              <div class="row" style="margin: 10px 0 4px; gap: 6px">
+                <div class="input" style="flex: 1; height: 36px; font-size: 12px">
+                  Email or name
+                </div>
+                <span class="sel">Can edit ▾</span>
+              </div>
+              <div class="btn pri" style="height: 36px; margin-bottom: 6px">Send invite</div>
+              <div class="sec" style="margin-top: 10px">People</div>
+              <div class="row between" style="margin-bottom: 8px">
+                <span class="row"
+                  ><span class="av a3">MT</span
+                  ><span
+                    ><b>Mei T.</b>
+                    <div class="tiny muted">Owner</div></span
+                  ></span
+                ><span class="tiny muted">Owner</span>
+              </div>
+              <div class="row between" style="margin-bottom: 8px">
+                <span class="row"
+                  ><span class="av a1">DW</span
+                  ><span
+                    ><b>You</b>
+                    <div class="tiny muted">can change plan, places, lists</div></span
+                  ></span
+                ><span class="sel">Can edit ▾</span>
+              </div>
+              <div class="row between" style="margin-bottom: 8px">
+                <span class="row"
+                  ><span class="av a4">JL</span
+                  ><span
+                    ><b>Jason L.</b>
+                    <div class="tiny muted">sees everything, changes nothing</div></span
+                  ></span
+                ><span class="sel">Can view ▾</span>
+              </div>
+              <div class="row between">
+                <span class="row"
+                  ><span class="av" style="background: #bbb">?</span
+                  ><span
+                    ><b>sam@…</b>
+                    <div class="tiny muted">Invite pending · resend</div></span
+                  ></span
+                ><span class="sel">Can view ▾</span>
+              </div>
+              <div class="divider"></div>
+              <div class="row between">
+                <span
+                  ><b>Link sharing</b>
+                  <div class="tiny muted">Anyone with the link · <u>Can view</u></div></span
+                ><span class="tgl"></span>
+              </div>
+              <div class="row" style="gap: 6px; margin-top: 8px">
+                <div class="btn" style="flex: 1; height: 34px">🔗 Copy link</div>
+                <div class="btn" style="flex: 1; height: 34px">↻ New link</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="cap">
+          <b>7 · Share</b>Invite by email with a role, or turn on a link (view or edit). Roles:
+          Owner · Can edit · Can view. Change or remove anyone at any time.
+        </p>
+      </div>
+
+      <!-- 8 INVITE -->
+      <div>
+        <div class="ph">
+          <div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="scr" style="display: flex; flex-direction: column; padding-bottom: 16px">
+            <div style="text-align: center; margin-top: 30px">
+              <span class="av a3" style="width: 56px; height: 56px; font-size: 18px">MT</span>
+            </div>
+            <div class="disp" style="text-align: center; font-size: 20px; margin-top: 12px">
+              Mei invited you to a trip
+            </div>
+            <div class="card" style="margin-top: 18px">
+              <div class="tripimg ti2">
+                <span class="flag">🇯🇵</span><span class="cd">Mar 2027</span>
+              </div>
+              <b class="disp" style="font-size: 16px">Tokyo &amp; Osaka</b>
+              <div class="sub">12–19 Mar 2027 · 8 days · 41 places</div>
+              <div class="divider"></div>
+              <div class="row between">
+                <span class="tiny muted">Your access</span><span class="badge e">Can edit</span>
+              </div>
+              <div class="tiny muted" style="margin-top: 6px">
+                You can change the plan, places and lists. Your own settings (home currency, walking
+                limit) stay yours.
+              </div>
+            </div>
+            <div style="margin-top: auto; display: flex; flex-direction: column; gap: 8px">
+              <div class="btn pri">Join trip</div>
+              <div class="btn">Not now</div>
+              <div class="tiny muted" style="text-align: center">
+                Not signed in? You’ll sign in first, then land back here.
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="cap">
+          <b>8 · Accept invite</b>Opening an invite link signs you in, then adds the trip to “Shared
+          with me”.
+        </p>
+      </div>
+
+      <!-- 9 VIEW ONLY -->
+      <div>
+        <div class="ph">
+          <div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="scr">
+            <div class="banner row between" style="margin-top: 4px">
+              <span>👁 View only · Seoul food trip</span><u>Ask for edit</u>
+            </div>
+            <div class="row" style="gap: 6px; margin: 12px 0 10px">
+              <span class="chip on">D1 Seoul</span><span class="chip">D2 Seoul</span
+              ><span class="chip">D3 Busan</span>
+            </div>
+            <div class="stop">
+              <div class="dot">1</div>
+              <div style="flex: 1">
+                <div class="row between">
+                  <b>Gwangjang Market</b><span class="tiny muted">09:00</span>
+                </div>
+                <span class="badge">Breakfast</span>
+              </div>
+            </div>
+            <div class="leg">🚶 900 m · 12 min walk</div>
+            <div class="stop">
+              <div class="dot">2</div>
+              <div style="flex: 1">
+                <div class="row between">
+                  <b>Changdeokgung</b><span class="tiny muted">11:00</span>
+                </div>
+                <div class="tiny muted">Tickets at the gate</div>
+              </div>
+            </div>
+            <div class="leg">🚕 3.8 km · ~14 min drive</div>
+            <div class="stop">
+              <div class="dot">3</div>
+              <div style="flex: 1">
+                <div class="row between">
+                  <b>Onion Anguk</b><span class="tiny muted">14:00</span>
+                </div>
+                <span class="badge">Coffee</span>
+              </div>
+            </div>
+            <div class="card" style="margin-top: 14px; padding: 10px">
+              <b>Still yours, even in view-only</b>
+              <div class="tiny muted" style="margin-top: 4px">
+                Directions, Grab/taxi hand-off, “my location” and a private ★ list work. Nothing you
+                do changes the shared trip.
+              </div>
+            </div>
+            <div class="btn" style="margin-top: 10px">⧉ Copy this trip to my own</div>
+          </div>
+          <div class="nav">
+            <div><span class="ic">⌂</span>Home</div>
+            <div><span class="ic">🗺</span>Map</div>
+            <div><span class="ic">📍</span>Places</div>
+            <div class="on"><span class="ic">☰</span>Plan</div>
+            <div><span class="ic">⋯</span>More</div>
+          </div>
+        </div>
+        <p class="cap">
+          <b>9 · View-only member</b>Edit controls are hidden, not greyed out. A viewer can copy the
+          trip into their own account to make their own version.
+        </p>
+      </div>
+    </div>
+  </body>
+</html>

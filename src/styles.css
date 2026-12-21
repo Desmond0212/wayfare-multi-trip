@@ -1,0 +1,406 @@
+/*
+ * Tailwind v4 entry: config lives here, with no tailwind.config.js or PostCSS plugin.
+ * - Keep every @import in this top block, above @theme and the rest of the file. Install an
+ *   npm package before @importing its CSS. Never @import a remote URL (web fonts, CDN CSS): the
+ *   build resolves @import from the filesystem. Load those with a <link> in the head() of
+ *   src/routes/__root.tsx and name the family in a --font-* token in @theme inline below.
+ */
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Design system definition.
+ *
+ * The design lives in this file: oklch color tokens on the shadcn variables
+ * (--background, --foreground, --primary, --secondary, --muted, --accent, ...) plus
+ * new tokens as needed, font tokens, and custom styles and animations.
+ *
+ * The @theme inline block maps CSS custom properties to Tailwind utility
+ * classes (e.g. --color-primary -> bg-primary, text-primary).
+ *
+ * The :root and .dark blocks define the actual color values using oklch.
+ * All colors MUST use oklch format.
+ *
+ * To add a new semantic color:
+ * 1. Add the variable to :root (light value) and .dark (dark value)
+ * 2. Register it in @theme inline as --color-<name>: var(--<name>)
+ */
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ring-offset-background: var(--background);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-clay: var(--clay);
+  --color-clay-foreground: var(--clay-foreground);
+  --color-clay-soft: var(--clay-soft);
+  --color-hero-foreground: var(--hero-foreground);
+  --shadow-card: var(--shadow-card);
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Fraunces", "Iowan Old Style", Georgia, serif;
+}
+
+:root {
+  --radius: 1rem;
+  /* Warm cream paper, deep green ink */
+  --background: oklch(0.967 0.018 85);
+  --foreground: oklch(0.23 0.03 165);
+  --card: oklch(0.992 0.008 85);
+  --card-foreground: oklch(0.23 0.03 165);
+  --popover: oklch(0.992 0.008 85);
+  --popover-foreground: oklch(0.23 0.03 165);
+  --primary: oklch(0.34 0.055 162);
+  --primary-foreground: oklch(0.975 0.016 85);
+  --secondary: oklch(0.925 0.025 85);
+  --secondary-foreground: oklch(0.26 0.04 162);
+  --muted: oklch(0.935 0.02 85);
+  --muted-foreground: oklch(0.44 0.03 160);
+  --accent: oklch(0.9 0.04 150);
+  --accent-foreground: oklch(0.26 0.05 162);
+  --destructive: oklch(0.52 0.19 28);
+  --destructive-foreground: oklch(0.98 0.01 85);
+  --border: oklch(0.87 0.025 85);
+  --input: oklch(0.82 0.03 85);
+  --ring: oklch(0.45 0.07 162);
+  /* Terracotta highlight for small accents */
+  --clay: oklch(0.56 0.13 42);
+  --clay-foreground: oklch(0.98 0.012 85);
+  --clay-soft: oklch(0.93 0.04 55);
+  /* Text and scrim over photography */
+  --hero-foreground: oklch(0.985 0.012 85);
+  --gradient-hero: linear-gradient(
+    to top,
+    oklch(0.17 0.03 165 / 0.94) 0%,
+    oklch(0.17 0.03 165 / 0.45) 48%,
+    oklch(0.17 0.03 165 / 0.2) 100%
+  );
+  --shadow-card:
+    0 1px 2px oklch(0.23 0.03 165 / 0.06), 0 14px 32px -20px oklch(0.34 0.055 162 / 0.45);
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+  --sidebar: oklch(0.967 0.018 85);
+  --sidebar-foreground: oklch(0.23 0.03 165);
+  --sidebar-primary: oklch(0.34 0.055 162);
+  --sidebar-primary-foreground: oklch(0.975 0.016 85);
+  --sidebar-accent: oklch(0.9 0.04 150);
+  --sidebar-accent-foreground: oklch(0.26 0.05 162);
+  --sidebar-border: oklch(0.87 0.025 85);
+  --sidebar-ring: oklch(0.45 0.07 162);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.129 0.042 264.695);
+  --foreground: oklch(0.984 0.003 247.858);
+  --card: oklch(0.208 0.042 265.755);
+  --card-foreground: oklch(0.984 0.003 247.858);
+  --popover: oklch(0.208 0.042 265.755);
+  --popover-foreground: oklch(0.984 0.003 247.858);
+  --primary: oklch(0.929 0.013 255.508);
+  --primary-foreground: oklch(0.208 0.042 265.755);
+  --secondary: oklch(0.279 0.041 260.031);
+  --secondary-foreground: oklch(0.984 0.003 247.858);
+  --muted: oklch(0.279 0.041 260.031);
+  --muted-foreground: oklch(0.704 0.04 256.788);
+  --accent: oklch(0.279 0.041 260.031);
+  --accent-foreground: oklch(0.984 0.003 247.858);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(0.984 0.003 247.858);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.551 0.027 264.364);
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
+  --sidebar: oklch(0.208 0.042 265.755);
+  --sidebar-foreground: oklch(0.984 0.003 247.858);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
+  --sidebar-accent: oklch(0.279 0.041 260.031);
+  --sidebar-accent-foreground: oklch(0.984 0.003 247.858);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.551 0.027 264.364);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* iOS Safari draws time and date fields at their own width and ignores width: 100%, so a
+     full-width one pokes out of its card. Without the native look they size like text fields;
+     tapping one still opens the iPhone time picker. */
+  input[type="time"],
+  input[type="date"] {
+    -webkit-appearance: none;
+    appearance: none;
+    min-width: 0;
+  }
+
+  input[type="time"]::-webkit-date-and-time-value,
+  input[type="date"]::-webkit-date-and-time-value {
+    text-align: left;
+  }
+
+  /* The page itself never scrolls (see src/lib/app-scroll.ts); stop it rubber-banding. */
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+}
+
+@utility bg-hero-scrim {
+  background-image: var(--gradient-hero);
+}
+
+/* Bottom spacing that clears the sticky navigation and the iPhone home bar */
+@utility pb-nav {
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
+
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Map pins (Leaflet renders these outside React) */
+.trip-pin {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 9999px 9999px 9999px 0;
+  transform: rotate(-45deg);
+  background: var(--primary);
+  border: 2px solid var(--primary-foreground);
+  box-shadow: 0 6px 14px -6px oklch(0.17 0.03 165 / 0.7);
+}
+.trip-pin::after {
+  content: "";
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 9999px;
+  background: var(--primary-foreground);
+}
+.trip-pin[data-selected="true"] {
+  background: var(--clay);
+}
+.trip-pin-wrap {
+  position: relative;
+  display: block;
+  width: 2.25rem;
+  height: 2.25rem;
+}
+.trip-pin-label {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translate(-50%, 0.25rem);
+  display: flex;
+  gap: 0.25rem;
+  max-width: 20ch;
+  white-space: nowrap;
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 0.7rem;
+  font-weight: 600;
+  box-shadow: 0 4px 10px -6px oklch(0.17 0.03 165 / 0.6);
+  pointer-events: none;
+}
+.trip-pin-name {
+  min-width: 0;
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A preferred place (src/components/PreferredStar.tsx) carries a star on its pin and label. */
+.trip-pin-star {
+  position: absolute;
+  top: -0.4rem;
+  right: -0.5rem;
+  display: grid;
+  place-items: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 9999px;
+  background: var(--card);
+  color: var(--clay);
+  font-size: 0.8rem;
+  line-height: 1;
+  box-shadow: 0 2px 6px -2px oklch(0.17 0.03 165 / 0.6);
+  pointer-events: none;
+}
+.trip-pin-pref {
+  flex-shrink: 0;
+  color: var(--clay);
+}
+/* The distance never gets cut off; the name shortens instead. */
+.trip-pin-km {
+  flex-shrink: 0;
+  color: var(--primary);
+}
+.trip-me {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  /* The usual "you are here" blue, so it never looks like a saved-place pin. */
+  background: #1a73e8;
+  border: 3px solid #fff;
+  box-shadow:
+    0 0 0 1px oklch(0 0 0 / 0.15),
+    0 2px 6px oklch(0 0 0 / 0.35);
+}
+.trip-me-accuracy {
+  fill: #1a73e8;
+  fill-opacity: 0.12;
+  stroke: #1a73e8;
+  stroke-opacity: 0.35;
+  stroke-width: 1;
+}
+.trip-cluster {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 9999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border: 3px solid var(--primary-foreground);
+  box-shadow: 0 6px 14px -6px oklch(0.17 0.03 165 / 0.7);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.trip-popup .leaflet-popup-content-wrapper {
+  border-radius: 1rem;
+  background: var(--card);
+  color: var(--foreground);
+}
+.trip-popup .leaflet-popup-content {
+  margin: 0.5rem;
+}
+.trip-popup-list {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 12rem;
+}
+.trip-popup-list button {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border-radius: 0.75rem;
+  text-align: left;
+  font: 500 0.875rem var(--font-sans);
+  color: var(--foreground);
+}
+.trip-popup-list button:hover,
+.trip-popup-list button:focus-visible {
+  background: var(--accent);
+}
+.leaflet-container {
+  font-family: var(--font-sans);
+  background: var(--muted);
+}
+
+/* While the map is full screen (src/components/MapFrame.tsx) the bottom menu would cover it. */
+html[data-map-full] [data-bottom-nav] {
+  display: none;
+}
+
+/*
+ * Foldables. Folded, they are phones (< 640 px) and get the phone layout. Unfolded, two-pane
+ * screens use `.fold-split` grids. When the device reports its hinge (Viewport Segments API),
+ * each pane sits on its own side of the fold instead of across it.
+ */
+@media (horizontal-viewport-segments: 2) {
+  .fold-split {
+    grid-template-columns: env(viewport-segment-width 0 0) env(viewport-segment-width 1 0) !important;
+    column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0)) !important;
+  }
+  .fold-hide-on-split {
+    display: none !important;
+  }
+}
+
+/* A book-style fold held sideways reports one segment above the other. */
+@media (vertical-viewport-segments: 2) {
+  .fold-split-v {
+    grid-template-rows: env(viewport-segment-height 0 0) env(viewport-segment-height 0 1) !important;
+    row-gap: calc(env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0)) !important;
+  }
+}

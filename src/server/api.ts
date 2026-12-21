@@ -1,0 +1,389 @@
+import {
+  DEV_USERS,
+  SignInError,
+  devSignIn,
+  endSession,
+  googleCallback,
+  googleStart,
+  sessionUser,
+  type DevUserKey,
+  type GoogleConfig,
+  type SessionUser,
+} from "@/server/auth";
+import type { D1Database } from "@/server/db";
+import type { AppEnv } from "@/server/env";
+import { GeoError, lookupPlace, resolveInput, searchPlaces } from "@/server/geo";
+import { ensureMigrated, PHOTO_MIGRATIONS } from "@/server/migrations";
+import {
+  TripError,
+  acceptInvite,
+  applyOps,
+  copyTrip,
+  createLink,
+  createTrip,
+  deleteTrip,
+  isDailyLimit,
+  leaveTrip,
+  listLinks,
+  photoUsage,
+  previewInvite,
+  readPhoto,
+  removeMember,
+  revokeLink,
+  saveMyPrefs,
+  setMemberRole,
+  transferOwnership,
+  tripState,
+  uploadPhoto,
+} from "@/server/trips";
+
+export interface ApiOptions {
+  /** True only on the local dev server: enables the test sign-in. */
+  dev: boolean;
+  fetchImpl?: typeof fetch;
+}
+
+class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(code);
+  }
+}
+
+function json(status: number, body: unknown, headers: HeadersInit = {}): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      ...headers,
+    },
+  });
+}
+
+function redirect(location: string, setCookies: string[] = []): Response {
+  const headers = new Headers({ location, "cache-control": "no-store" });
+  for (const value of setCookies) headers.append("set-cookie", value);
+  return new Response(null, { status: 302, headers });
+}
+
+async function photosDatabase(env: AppEnv): Promise<D1Database> {
+  if (!env.PHOTOS_DB) throw new ApiError(503, "photos-not-set-up");
+  await ensureMigrated(env.PHOTOS_DB, PHOTO_MIGRATIONS);
+  return env.PHOTOS_DB;
+}
+
+export function isApiPath(pathname: string): boolean {
+  return pathname === "/api" || pathname.startsWith("/api/");
+}
+
+function googleConfig(env: AppEnv): GoogleConfig | null {
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return null;
+  return { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET };
+}
+
+/** Writes must come from this site; browsers send Origin on every cross-site POST. */
+function assertSameOrigin(request: Request) {
+  if (request.method === "GET" || request.method === "HEAD") return;
+  const origin = request.headers.get("origin");
+  if (origin && origin !== new URL(request.url).origin) throw new ApiError(403, "cross-site");
+}
+
+async function requireUser(db: D1Database, request: Request): Promise<SessionUser> {
+  const user = await sessionUser(db, request);
+  if (!user) throw new ApiError(401, "signed-out");
+  return user;
+}
+
+export interface TripSummary {
+  id: string;
+  title: string;
+  startDate: string | null;
+  endDate: string | null;
+  role: "owner" | "editor" | "viewer";
+  memberCount: number;
+  countries: string[];
+  ownerName: string | null;
+}
+
+const MAX_BODY_BYTES = 1_500_000;
+
+async function readJson(request: Request): Promise<Record<string, unknown>> {
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (declared > MAX_BODY_BYTES) throw new ApiError(413, "too-large");
+  const text = await request.text();
+  if (text.length > MAX_BODY_BYTES) throw new ApiError(413, "too-large");
+  let body: unknown;
+  try {
+    body = text ? JSON.parse(text) : {};
+  } catch {
+    throw new ApiError(400, "bad-json");
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new ApiError(400, "bad-body");
+  return body as Record<string, unknown>;
+}
+
+async function listTrips(db: D1Database, userId: string): Promise<TripSummary[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT t.id, t.title, t.start_date, t.end_date, m.role,
+              (SELECT COUNT(*) FROM trip_member x WHERE x.trip_id = t.id) AS member_count,
+              (SELECT u.name FROM trip_member o JOIN user u ON u.id = o.user_id
+                 WHERE o.trip_id = t.id AND o.role = 'owner') AS owner_name,
+              (SELECT GROUP_CONCAT(country_code) FROM
+                 (SELECT DISTINCT country_code FROM trip_destination d
+                  WHERE d.trip_id = t.id AND d.deleted = 0 ORDER BY position)) AS countries
+       FROM trip_member m JOIN trip t ON t.id = m.trip_id
+       WHERE m.user_id = ? AND t.deleted_at IS NULL
+       ORDER BY COALESCE(t.start_date, '9999') ASC, t.created_at DESC`,
+    )
+    .bind(userId)
+    .all<{
+      id: string;
+      title: string;
+      start_date: string | null;
+      end_date: string | null;
+      role: TripSummary["role"];
+      member_count: number;
+      owner_name: string | null;
+      countries: string | null;
+    }>();
+  return results.map((row) => ({
+    id: row.id,
+    title: row.title,
+    startDate: row.start_date,
+    endDate: row.end_date,
+    role: row.role,
+    memberCount: row.member_count,
+    countries: row.countries ? row.countries.split(",") : [],
+    ownerName: row.owner_name,
+  }));
+}
+
+export async function handleApi(
+  request: Request,
+  env: AppEnv,
+  options: ApiOptions,
+): Promise<Response> {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, "");
+  const method = request.method;
+
+  try {
+    assertSameOrigin(request);
+
+    // Sign-in options are known without a database, so the sign-in page can always load.
+    if (path === "/api/auth/options" && method === "GET") {
+      return json(200, { google: googleConfig(env) !== null, dev: options.dev });
+    }
+
+    const db = env.DB;
+    if (!db) return json(503, { error: "database-not-set-up" });
+    await ensureMigrated(db);
+
+    if (path === "/api/auth/google" && method === "GET") {
+      const google = googleConfig(env);
+      if (!google) return redirect("/signin?error=google-not-set-up");
+      const { location, setCookie } = await googleStart(request, google);
+      return redirect(location, [setCookie]);
+    }
+
+    if (path === "/api/auth/google/callback" && method === "GET") {
+      const google = googleConfig(env);
+      if (!google) return redirect("/signin?error=google-not-set-up");
+      try {
+        const result = await googleCallback(db, request, google, options.fetchImpl);
+        return redirect(result.returnTo, result.setCookies);
+      } catch (error) {
+        if (error instanceof SignInError) return redirect(`/signin?error=${error.message}`);
+        throw error;
+      }
+    }
+
+    if (path === "/api/auth/dev" && method === "POST") {
+      if (!options.dev) throw new ApiError(404, "not-found");
+      const who = url.searchParams.get("as") ?? "alex";
+      if (!(who in DEV_USERS)) throw new ApiError(400, "unknown-test-user");
+      const setCookie = await devSignIn(db, request, who as DevUserKey);
+      return json(200, { ok: true }, { "set-cookie": setCookie });
+    }
+
+    if (path === "/api/auth/signout" && method === "POST") {
+      const setCookie = await endSession(db, request);
+      return json(200, { ok: true }, { "set-cookie": setCookie });
+    }
+
+    if (path === "/api/me" && method === "GET") {
+      const user = await requireUser(db, request);
+      const pref = await db
+        .prepare("SELECT home_currency FROM user_pref WHERE user_id = ?")
+        .bind(user.id)
+        .first<{ home_currency: string }>();
+      return json(200, { user, prefs: { homeCurrency: pref?.home_currency ?? "USD" } });
+    }
+
+    if (path === "/api/me/prefs" && method === "PUT") {
+      const user = await requireUser(db, request);
+      const body = await readJson(request);
+      const currency = body["homeCurrency"];
+      if (typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency)) {
+        throw new ApiError(400, "bad-currency");
+      }
+      await db
+        .prepare(
+          `INSERT INTO user_pref (user_id, home_currency) VALUES (?, ?)
+           ON CONFLICT (user_id) DO UPDATE SET home_currency = excluded.home_currency`,
+        )
+        .bind(user.id, currency)
+        .run();
+      return json(200, { prefs: { homeCurrency: currency } });
+    }
+
+    if (path === "/api/trips" && method === "GET") {
+      const user = await requireUser(db, request);
+      return json(200, { trips: await listTrips(db, user.id) });
+    }
+
+    if (path === "/api/trips" && method === "POST") {
+      const user = await requireUser(db, request);
+      return json(201, await createTrip(db, user.id, await readJson(request)));
+    }
+
+    // ---- place lookup (signed-in only, so the free services aren't open to everyone) ----
+    if (path === "/api/geo/search" && method === "GET") {
+      await requireUser(db, request);
+      const lat = Number(url.searchParams.get("lat"));
+      const lng = Number(url.searchParams.get("lng"));
+      const near =
+        url.searchParams.has("lat") && Number.isFinite(lat) && Number.isFinite(lng)
+          ? { lat, lng }
+          : null;
+      const results = await searchPlaces(
+        {
+          q: url.searchParams.get("q") ?? "",
+          countryCodes: (url.searchParams.get("countries") ?? "").split(",").filter(Boolean),
+          near,
+          kind: url.searchParams.get("kind") === "city" ? "city" : "place",
+        },
+        url.origin,
+        options.fetchImpl,
+      );
+      return json(200, { results });
+    }
+    if (path === "/api/geo/resolve" && method === "POST") {
+      await requireUser(db, request);
+      return json(200, await resolveInput(await readJson(request), url.origin, options.fetchImpl));
+    }
+    if (path === "/api/geo/lookup" && method === "GET") {
+      await requireUser(db, request);
+      return json(
+        200,
+        await lookupPlace(url.searchParams.get("ref") ?? "", url.origin, options.fetchImpl),
+      );
+    }
+
+    // ---- invites ----
+    const invite = /^\/api\/invites\/([A-Za-z0-9_-]+)(\/accept)?$/.exec(path);
+    if (invite) {
+      const user = await requireUser(db, request);
+      const token = invite[1]!;
+      if (!invite[2] && method === "GET") return json(200, await previewInvite(db, token, user.id));
+      if (invite[2] && method === "POST") return json(200, await acceptInvite(db, token, user.id));
+    }
+
+    // ---- photos ----
+    const photo = /^\/api\/photos\/([A-Za-z0-9_-]+)$/.exec(path);
+    if (photo && method === "GET") {
+      const user = await requireUser(db, request);
+      const photosDb = await photosDatabase(env);
+      const { mime, bytes } = await readPhoto(db, photosDb, photo[1]!, user.id);
+      return new Response(bytes, {
+        headers: {
+          "content-type": mime,
+          // Photo ids never change content; private so shared caches never keep them.
+          "cache-control": "private, max-age=31536000, immutable",
+          "x-content-type-options": "nosniff",
+        },
+      });
+    }
+    if (path === "/api/usage" && method === "GET") {
+      await requireUser(db, request);
+      const photosDb = env.PHOTOS_DB;
+      if (!photosDb) return json(200, { photos: null });
+      await ensureMigrated(photosDb, PHOTO_MIGRATIONS);
+      return json(200, { photos: await photoUsage(photosDb), limitBytes: 500 * 1024 * 1024 });
+    }
+
+    // ---- one trip ----
+    const trip = /^\/api\/trips\/([A-Za-z0-9_-]+)(?:\/([a-z-]+))?(?:\/([A-Za-z0-9_-]+))?$/.exec(
+      path,
+    );
+    if (trip) {
+      const user = await requireUser(db, request);
+      const [, tripId, action, extra] = trip as unknown as [string, string, string?, string?];
+
+      if (!action && method === "DELETE") {
+        await deleteTrip(db, tripId, user.id);
+        return json(200, { ok: true });
+      }
+      if (action === "state" && method === "GET") {
+        const since = Number(url.searchParams.get("since") ?? "0");
+        return json(200, await tripState(db, tripId, user.id, Number.isFinite(since) ? since : 0));
+      }
+      if (action === "ops" && method === "POST") {
+        const body = await readJson(request);
+        return json(200, await applyOps(db, env.PHOTOS_DB, tripId, user.id, body["ops"]));
+      }
+      if (action === "prefs" && method === "PUT") {
+        return json(200, {
+          prefs: await saveMyPrefs(db, tripId, user.id, await readJson(request)),
+        });
+      }
+      if (action === "copy" && method === "POST") {
+        return json(201, await copyTrip(db, tripId, user.id));
+      }
+      if (action === "leave" && method === "POST") {
+        await leaveTrip(db, tripId, user.id);
+        return json(200, { ok: true });
+      }
+      if (action === "transfer" && method === "POST") {
+        await transferOwnership(db, tripId, user.id, (await readJson(request))["userId"]);
+        return json(200, { ok: true });
+      }
+      if (action === "members" && extra && method === "PUT") {
+        await setMemberRole(db, tripId, user.id, extra, (await readJson(request))["role"]);
+        return json(200, { ok: true });
+      }
+      if (action === "members" && extra && method === "DELETE") {
+        await removeMember(db, tripId, user.id, extra);
+        return json(200, { ok: true });
+      }
+      if (action === "links" && !extra && method === "GET") {
+        return json(200, { links: await listLinks(db, tripId, user.id) });
+      }
+      if (action === "links" && !extra && method === "POST") {
+        return json(201, await createLink(db, tripId, user.id, (await readJson(request))["role"]));
+      }
+      if (action === "links" && extra && method === "DELETE") {
+        await revokeLink(db, tripId, user.id, extra);
+        return json(200, { ok: true });
+      }
+      if (action === "photos" && method === "POST") {
+        const photosDb = await photosDatabase(env);
+        return json(201, await uploadPhoto(db, photosDb, tripId, user.id, request));
+      }
+    }
+
+    throw new ApiError(404, "not-found");
+  } catch (error) {
+    if (error instanceof ApiError) return json(error.status, { error: error.code });
+    if (error instanceof TripError || error instanceof GeoError) {
+      return json(error.status, { error: error.code });
+    }
+    if (isDailyLimit(error)) return json(503, { error: "daily-limit" });
+    console.error(error);
+    return json(500, { error: "server-error" });
+  }
+}

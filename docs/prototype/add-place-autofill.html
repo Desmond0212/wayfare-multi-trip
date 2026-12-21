@@ -1,0 +1,489 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        margin: 0;
+        background: var(--background, #fff);
+        color: var(--foreground, #171717);
+        font-family: var(--font-sans, system-ui, sans-serif);
+      }
+      .intro {
+        font-size: 13px;
+        color: var(--muted-foreground, #666);
+        margin: 0 0 14px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(292px, 1fr));
+        gap: 22px 18px;
+      }
+      .cap {
+        font-size: 12px;
+        margin: 8px 2px 0;
+        color: var(--muted-foreground, #666);
+        line-height: 1.45;
+      }
+      .cap b {
+        color: var(--foreground, #171717);
+        display: block;
+        font-size: 13px;
+        margin-bottom: 2px;
+      }
+      .ph {
+        --bg: #f6f1e6;
+        --ink: #1d3a32;
+        --pri: #1f4a3d;
+        --prifg: #fbf7ee;
+        --card: #fdfaf3;
+        --mut: #ede6d6;
+        --mutfg: #5d6d65;
+        --acc: #d6e9d8;
+        --clay: #b3592f;
+        --claysoft: #f4e2d2;
+        --bd: #e4d9c3;
+        width: 100%;
+        max-width: 300px;
+        height: 620px;
+        margin: 0 auto;
+        border-radius: 34px;
+        border: 8px solid #1b1f1d;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "DM Sans", system-ui, sans-serif;
+        font-size: 13px;
+        position: relative;
+        overflow: hidden;
+        box-sizing: border-box;
+        box-shadow: 0 18px 40px -22px rgba(0, 0, 0, 0.5);
+      }
+      .ph * {
+        box-sizing: border-box;
+      }
+      .sb {
+        height: 26px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0 18px;
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .scr {
+        position: absolute;
+        top: 26px;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        overflow: hidden;
+        padding: 4px 14px 16px;
+      }
+      .disp {
+        font-family: "Fraunces", Georgia, serif;
+        font-weight: 600;
+      }
+      .sub {
+        color: var(--mutfg);
+        font-size: 12px;
+      }
+      .tiny {
+        font-size: 10.5px;
+      }
+      .muted {
+        color: var(--mutfg);
+      }
+      .btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        border-radius: 14px;
+        height: 42px;
+        font-weight: 600;
+        border: 1px solid var(--bd);
+        background: var(--card);
+        color: var(--ink);
+      }
+      .btn.pri {
+        background: var(--pri);
+        color: var(--prifg);
+        border-color: var(--pri);
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--bd);
+        border-radius: 16px;
+        padding: 12px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .between {
+        justify-content: space-between;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        border-radius: 999px;
+        padding: 4px 10px;
+        font-size: 11px;
+        font-weight: 600;
+        background: var(--mut);
+      }
+      .chip.on {
+        background: var(--pri);
+        color: var(--prifg);
+      }
+      .input {
+        min-height: 40px;
+        border-radius: 12px;
+        border: 1.5px solid var(--pri);
+        background: var(--card);
+        display: flex;
+        align-items: center;
+        padding: 8px 12px;
+        gap: 8px;
+        font-size: 12px;
+        word-break: break-all;
+      }
+      .sec {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mutfg);
+        margin: 14px 0 6px;
+      }
+      .opt {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 10px;
+        border-radius: 14px;
+        border: 1px solid var(--bd);
+        background: var(--card);
+        margin-bottom: 8px;
+      }
+      .opt.sel {
+        border: 2px solid var(--pri);
+        background: #eef6ef;
+      }
+      .thumb {
+        width: 46px;
+        height: 46px;
+        border-radius: 10px;
+        flex: none;
+      }
+      .p1 {
+        background: linear-gradient(135deg, #caa27a, #6b3f22);
+      }
+      .p2 {
+        background: linear-gradient(135deg, #9db8a2, #3b5d48);
+      }
+      .p3 {
+        background: linear-gradient(135deg, #c9b7d8, #5b4a7a);
+      }
+      .photo {
+        height: 150px;
+        margin: 0 -14px;
+        position: relative;
+        background: linear-gradient(135deg, #d9b08a 0%, #8a5531 45%, #3a261b 100%);
+      }
+      .photo .cr {
+        position: absolute;
+        left: 8px;
+        bottom: 8px;
+        font-size: 9.5px;
+        color: #fff;
+        background: rgba(0, 0, 0, 0.45);
+        padding: 2px 6px;
+        border-radius: 6px;
+      }
+      .photo .n {
+        position: absolute;
+        right: 8px;
+        bottom: 8px;
+        font-size: 10px;
+        color: #fff;
+        background: rgba(0, 0, 0, 0.45);
+        padding: 2px 8px;
+        border-radius: 999px;
+      }
+      .fact {
+        display: flex;
+        gap: 10px;
+        padding: 7px 0;
+        border-bottom: 1px solid var(--bd);
+        font-size: 12px;
+      }
+      .fact:last-child {
+        border: 0;
+      }
+      .fact .k {
+        width: 18px;
+        text-align: center;
+      }
+      .src {
+        font-size: 9.5px;
+        font-weight: 700;
+        padding: 1px 6px;
+        border-radius: 999px;
+        margin-left: auto;
+        white-space: nowrap;
+        align-self: center;
+      }
+      .g {
+        background: #e8f0fe;
+        color: #1a56c4;
+      }
+      .o {
+        background: #e6f2e2;
+        color: #2f6b2a;
+      }
+      .u {
+        background: var(--claysoft);
+        color: var(--clay);
+      }
+      .spin {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        border: 2px solid var(--bd);
+        border-top-color: var(--pri);
+      }
+      .done {
+        color: var(--pri);
+        font-weight: 700;
+      }
+      .gattr {
+        font-size: 10px;
+        color: var(--mutfg);
+        text-align: right;
+        margin-top: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <p class="intro">
+      Add-a-place auto-fill. 4 screens, sample data. Badges show where every fact came from:
+      <b>Google</b> (live, not stored), <b>OSM</b> (open data, stored), <b>You</b> (typed or
+      uploaded by a traveller).
+    </p>
+    <div class="grid">
+      <!-- A PASTE -->
+      <div>
+        <div class="ph">
+          <div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="scr">
+            <div class="row between">
+              <span class="muted">✕</span><b>Add a place</b><span style="width: 10px"></span>
+            </div>
+            <div class="sec">Paste a link or type a name</div>
+            <div class="input">https://maps.app.goo.gl/x7Kp2vQ9…</div>
+            <div class="tiny muted" style="margin-top: 6px">
+              Works with Google Maps links (full or short), place names, and links from TikTok,
+              Instagram or blogs (we read the place name from them).
+            </div>
+            <div class="sec">Adding to</div>
+            <div class="row" style="gap: 6px">
+              <span class="chip on">🇯🇵 Tokyo</span><span class="chip">Kyoto</span
+              ><span class="chip">Osaka</span>
+            </div>
+            <div class="card" style="margin-top: 16px">
+              <div class="row" style="margin-bottom: 8px">
+                <span class="done">✓</span><span>Opened the short link</span>
+              </div>
+              <div class="row" style="margin-bottom: 8px">
+                <span class="done">✓</span><span>Found “Ichiran Shinjuku” near 35.69, 139.70</span>
+              </div>
+              <div class="row"><span class="spin"></span><span>Matching on Google…</span></div>
+            </div>
+            <div style="position: absolute; left: 14px; right: 14px; bottom: 16px">
+              <div class="btn" style="opacity: 0.5">Looking up…</div>
+            </div>
+          </div>
+        </div>
+        <p class="cap">
+          <b>A · Paste</b>The server follows the short link, reads the name and pin from the Google
+          URL, then searches Google near that spot.
+        </p>
+      </div>
+
+      <!-- B PICK MATCH -->
+      <div>
+        <div class="ph">
+          <div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="scr">
+            <div class="row between">
+              <span class="muted">‹</span><b>Which one?</b><span style="width: 10px"></span>
+            </div>
+            <div class="sub" style="margin: 10px 0">
+              We found 3 places for “ichiran shinjuku”. Pick the right branch.
+            </div>
+            <div class="opt sel">
+              <div class="thumb p1"></div>
+              <div style="flex: 1">
+                <b>Ichiran Shinjuku Central East</b>
+                <div class="tiny muted">3-34-11 Shinjuku · ⭐ 4.4 (12.8k)</div>
+                <div class="tiny muted">matches your link’s pin · 0 m</div>
+              </div>
+              <span class="done">◉</span>
+            </div>
+            <div class="opt">
+              <div class="thumb p2"></div>
+              <div style="flex: 1">
+                <b>Ichiran Shinjuku Kabukicho</b>
+                <div class="tiny muted">1-22-7 Kabukicho · ⭐ 4.3 (9.1k)</div>
+                <div class="tiny muted">450 m away</div>
+              </div>
+              <span class="muted">○</span>
+            </div>
+            <div class="opt">
+              <div class="thumb p3"></div>
+              <div style="flex: 1">
+                <b>Ichiran Nishi-Shinjuku</b>
+                <div class="tiny muted">7-10-18 Nishi-Shinjuku · ⭐ 4.2</div>
+                <div class="tiny muted">1.1 km away</div>
+              </div>
+              <span class="muted">○</span>
+            </div>
+            <div class="tiny muted" style="margin-top: 4px">
+              Brand with several branches? Pick more than one; they’re saved as branches of one
+              place, like in the Saigon app.
+            </div>
+            <div class="gattr">Results from Google Maps</div>
+            <div
+              style="
+                position: absolute;
+                left: 14px;
+                right: 14px;
+                bottom: 16px;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+              "
+            >
+              <div class="btn pri">Use this place</div>
+              <div class="btn">None of these: enter it myself</div>
+            </div>
+          </div>
+        </div>
+        <p class="cap">
+          <b>B · Confirm the match</b>Never auto-saved. If the link had an exact pin, the closest
+          result is pre-selected; a name-only search always asks.
+        </p>
+      </div>
+
+      <!-- C PREVIEW -->
+      <div>
+        <div class="ph">
+          <div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="scr" style="padding-top: 0">
+            <div class="photo">
+              <span class="cr">Photo: Kenji S. · Google</span><span class="n">1 / 6</span>
+            </div>
+            <div class="row between" style="margin-top: 10px">
+              <b class="disp" style="font-size: 18px">Ichiran Shinjuku</b
+              ><span class="chip">🍜 Food ▾</span>
+            </div>
+            <div class="tiny muted">
+              Category guessed from Google’s type “ramen_restaurant”; change it if wrong
+            </div>
+            <div class="card" style="margin-top: 10px; padding: 4px 12px">
+              <div class="fact">
+                <span class="k">📍</span><span>3-34-11 Shinjuku, Tokyo</span
+                ><span class="src g">Google</span>
+              </div>
+              <div class="fact">
+                <span class="k">⭐</span><span>4.4 · 12,800 reviews</span
+                ><span class="src g">Google</span>
+              </div>
+              <div class="fact">
+                <span class="k">🕘</span><span>Open 24 hours</span><span class="src g">Google</span>
+              </div>
+              <div class="fact">
+                <span class="k">💴</span><span>¥1,000–2,000</span><span class="src g">Google</span>
+              </div>
+              <div class="fact">
+                <span class="k">🌐</span><span>ichiran.com</span><span class="src g">Google</span>
+              </div>
+            </div>
+            <div class="card" style="margin-top: 8px; padding: 8px 12px">
+              <div class="tiny muted">Your note (optional)</div>
+              <div>From Mei’s TikTok · go late night</div>
+            </div>
+            <div class="gattr">Info from Google Maps · loaded just now</div>
+            <div style="position: absolute; left: 14px; right: 14px; bottom: 16px">
+              <div class="btn pri">Save to Tokyo</div>
+            </div>
+          </div>
+        </div>
+        <p class="cap">
+          <b>C · Preview &amp; save</b>Everything is shown with its source before saving. The
+          traveller can fix the category and add a note.
+        </p>
+      </div>
+
+      <!-- D SAVED PLACE -->
+      <div>
+        <div class="ph">
+          <div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="scr" style="padding-top: 0">
+            <div class="photo">
+              <span class="cr">Photo: Kenji S. · Google</span><span class="n">＋ your photo</span>
+            </div>
+            <b class="disp" style="font-size: 18px; display: block; margin-top: 10px"
+              >Ichiran Shinjuku</b
+            >
+            <div class="tiny muted">Added by Mei · 3 Dec · source: TikTok link</div>
+            <div class="card" style="margin-top: 10px; padding: 4px 12px">
+              <div class="fact">
+                <span class="k">🕘</span
+                ><span><b style="color: #2f6b2a">Open now</b> · 24 hours</span
+                ><span class="src g">Google · live</span>
+              </div>
+              <div class="fact">
+                <span class="k">⭐</span><span>4.4 · 12,800 reviews</span
+                ><span class="src g">Google · live</span>
+              </div>
+              <div class="fact">
+                <span class="k">📍</span><span>3-34-11 Shinjuku</span
+                ><span class="src o">Saved pin</span>
+              </div>
+              <div class="fact">
+                <span class="k">💬</span><span>Go late night, the queue is shorter</span
+                ><span class="src u">Mei</span>
+              </div>
+            </div>
+            <div
+              class="card"
+              style="margin-top: 8px; padding: 8px 12px; background: var(--mut); border: 0"
+            >
+              <div class="tiny">
+                <b>Offline?</b> Name, pin, your notes and your own photos still show. Google rating,
+                hours and photos come back when you’re online.
+              </div>
+            </div>
+            <div class="row" style="gap: 8px; margin-top: 10px">
+              <div class="btn" style="flex: 1; height: 38px">Directions</div>
+              <div class="btn pri" style="flex: 1; height: 38px">＋ Plan</div>
+            </div>
+            <div class="gattr">Google Maps</div>
+          </div>
+        </div>
+        <p class="cap">
+          <b>D · Saved place</b>We keep only what Google allows (its place ID) plus your own data.
+          Google details are re-fetched when you open the place.
+        </p>
+      </div>
+    </div>
+  </body>
+</html>

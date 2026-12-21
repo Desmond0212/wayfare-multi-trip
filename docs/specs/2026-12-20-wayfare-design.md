@@ -1,0 +1,216 @@
+# Wayfare: multi-country shared travel companion (design)
+
+Date: 2026-12-20 · Status: approved; step 1 built
+Prototype: `docs/prototype/screens.html` (screens 1–9) and `docs/prototype/add-place-autofill.html` (A–D)
+
+## Goal
+
+A mobile-first web app for planning and travelling any number of trips in any country, on
+your own or with other people. It grows out of the Saigon Travel Companion and keeps that app's
+plan, map, routing, offline and data-honesty behaviour, but is no longer limited to one trip in
+one city on one device.
+
+## Hard constraints
+
+- **$0, with no card on file anywhere.** Every service must be free without adding a payment
+  method. Anything that would cost money is flagged first, not used quietly.
+- **Data honesty:** a place fact is shown only when it has a source. Every fact carries its
+  source (OpenStreetMap, Wikipedia, Google later, or the traveller who typed it) and the date it
+  was fetched. Missing facts read "Not yet verified" and are never guessed.
+- **Permissions are enforced on the server.** Hiding a button is only the UI side; the API checks
+  role on every write.
+- Secrets live in Cloudflare (Pages → Settings → Variables and secrets), never in the repo.
+
+## Stack
+
+| Concern         | Choice                                                                            | Free-tier note                                                                                                          |
+| --------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| App             | TanStack Start + React 19 + Tailwind v4 + shadcn (same as Saigon)                 | n/a                                                                                                                     |
+| Hosting         | Cloudflare Pages, auto-deploy from `main`                                         | 500 builds/month                                                                                                        |
+| Database        | Cloudflare D1 (`DB` binding)                                                      | 500 MB per database, 5M rows read and 100k written per day; over the limit, queries fail until 00:00 UTC (never billed) |
+| Auth            | Own Google sign-in (OAuth code flow + PKCE), sessions in D1                       | Google OAuth needs no billing                                                                                           |
+| User photos     | Resized on device to ≈150 KB WebP, stored as BLOBs in a separate D1 (`PHOTOS_DB`) | R2 would need a card; each D1 holds 500 MB (≈3,300 photos)                                                              |
+| Maps            | Leaflet + OpenStreetMap tiles                                                     | per OSM tile policy                                                                                                     |
+| Routes          | `routing.openstreetmap.de` (as Saigon)                                            | public, rate-limited, cached                                                                                            |
+| Place auto-fill | Nominatim + Wikidata/Wikimedia Commons; Google Places later                       | 1 req/s to Nominatim                                                                                                    |
+| Money           | ExchangeRate-API Open Access (as Saigon), any home currency                       | daily rate                                                                                                              |
+| Country facts   | Bundled dataset with a source per field                                           | no network                                                                                                              |
+
+Sign-in is written in-house rather than with an auth library: with one provider and no
+passwords or email it is about 250 lines, fully tested, and has no database adapter to trust.
+Email sign-in and emailed invites are out: sending mail to other people needs a domain we
+own. Invites are links the traveller shares themselves (WhatsApp, Telegram…).
+
+## Screens
+
+1. **Sign in:** Continue with Google. After sign-in you return to where you were (for example, an invite).
+2. **My trips:** Upcoming / Shared with me / Past. Each card shows the trip, its dates, a countdown, members and your role. "+ New trip".
+3. **New trip:** 3 steps.
+   - **Where:** one or more countries, each with cities picked from a Nominatim search.
+   - **When:** dates; one day is created per date, each assigned to a city (editable).
+   - **Who:** title and number of travellers.
+   - You can also start by copying an existing trip.
+4. **Trip home:** hero with countdown and members, "Next up", and destination essentials: money in your home currency, plug and voltage, emergency numbers, time difference, which side of the road traffic drives on.
+5. **Plan:** day chips labelled with their city. Stops can be a place, a note, the lodging or a transport point, each with an optional slot (meal, coffee, night). Walk/taxi legs as in Saigon. Also: "X is editing" and comments on stops.
+6. **Map & Places:** pins, "my location", clustering, filters and search kept in the URL. Each place records who added it and its source.
+7. **Share:** members with roles, and an invite link per role (view or edit) that can be copied or made new (which turns off the old one).
+8. **Accept invite:** sign in if needed, see the trip and the role, then Join or Not now.
+9. **View-only:** editing controls are hidden. A viewer keeps personal tools (directions, ★ list, location) and can "Copy this trip to my own".
+
+- **Add place A–D:**
+  - **A:** paste a link or type a name.
+  - **B:** confirm the match (pick several to save them as branches).
+  - **C:** preview with a source badge on every fact, then save.
+  - **D:** saved place. Live provider details load when it's opened.
+
+Bottom tabs inside a trip: Home · Map · Places · Plan · More. Outside a trip: Trips · Invites · Account.
+
+## Roles
+
+| Action                                     | Owner              | Can edit | Can view      |
+| ------------------------------------------ | ------------------ | -------- | ------------- |
+| See everything                             | ✓                  | ✓        | ✓             |
+| Edit plan, places, checklist, comments     | ✓                  | ✓        | comments only |
+| Invite links, change roles, remove members | ✓                  | —        | —             |
+| Rename, delete trip, transfer ownership    | ✓                  | —        | —             |
+| Leave trip                                 | — (transfer first) | ✓        | ✓             |
+| Copy trip to own account                   | ✓                  | ✓        | ✓             |
+
+**Shared with the whole trip:**
+
+- plan
+- places
+- visited marks
+- shared checklist
+- comments
+
+**Personal to each member:**
+
+- ★ list
+- home currency
+- walking limit
+- address language
+- personal checklist
+- location (never sent to the server)
+
+## Data model (D1)
+
+Sign-in uses `user` (Google `sub`, name, verified email, avatar) and `session` (SHA-256 of the
+cookie token, 30-day expiry).
+
+```
+trip              id, title, start_date, end_date, travellers, cover_photo_id?, created_by,
+                  created_at, updated_at, deleted_at?
+trip_destination  id, trip_id, country_code, city, lat, lng, osm_ref?, position
+trip_member       trip_id, user_id, role(owner|editor|viewer), joined_at   PK(trip_id,user_id)
+invite_link       id, trip_id, role(editor|viewer), token_hash, created_by, created_at, revoked_at?
+day               id, trip_id, date, destination_id?, start(lodging|device|transport), label?, position
+stop              id, day_id, kind(place|note|lodging|transport), place_id?, branch_id?, text?,
+                  slot?, time?, notes?, done, position, updated_at, updated_by
+place             id, trip_id, destination_id?, name, alt_name?, category, note?, source_url?,
+                  added_by, provider(osm|google|manual), provider_ref?,
+                  -- storable facts, each with *_source and fetched_on:
+                  lat?, lng?, address?, opening_hours?, website?, phone?, wikidata?,
+                  facts_source, fetched_on, coordinates_approximate, updated_at, updated_by
+place_branch      id, place_id, name?, lat?, lng?, address?, provider_ref?, ...same fact columns
+photo             id, trip_id, place_id?, mime, width, height, bytes BLOB, credit?, licence?,
+                  source_url?, uploaded_by, created_at
+comment           id, trip_id, stop_id?, place_id?, user_id, body, created_at, deleted_at?
+checklist_item    id, trip_id, owner_user_id? (null = shared), label, category?, done, position
+member_pref       trip_id, user_id, starred_place_ids JSON, walk_limit_km, english_addresses
+user_pref         user_id, home_currency, rate_overrides JSON
+trip_change       trip_id, version INTEGER   -- bumped on every write, for cheap polling
+```
+
+Google content (rating, review count, hours and photos from Google) is never stored. Only the
+Google `place_id` goes in `provider_ref`, as Google's terms allow.
+
+## Sync
+
+The approach is the one that already works in Saigon, generalised to many trips:
+
+- **Writes:** each change is a small per-row write through the API, applied a second after the
+  edit. The last write to reach the server wins per row, so different stops never overwrite
+  each other.
+- **Polling:** while a trip is open and on screen, the client polls `GET /api/trips/:id/changes?since=<version>` every 5 s and merges the rows it gets back.
+- **Presence** ("Mei is editing"): sent with the poll; shown for 30 s after a member's last write.
+- **Offline:** writes queue on the device and are sent when the connection is back. Trips you've
+  opened are cached for offline reading.
+
+## Place auto-fill (provider interface)
+
+```
+interface PlaceProvider {
+  resolve(input: { text?: string; url?: string; near?: LatLng }): Promise<Candidate[]>
+  details(ref: string): Promise<LiveFacts>      // fetched when opened; not stored for Google
+}
+```
+
+**Input parsing:**
+
+- **Google Maps URLs:** `maps.app.goo.gl` / `goo.gl/maps` short links are followed server-side
+  with redirects, at most 5 hops and to Google hosts only. The name comes from `/place/<name>/`;
+  coordinates come from `!3d…!4d…` or `@lat,lng`.
+- **Other URLs:** the server reads `og:title` or `<title>` to suggest a name. Their images are
+  not used, because they belong to the poster.
+- **Plain text:** searched near the trip city's centre.
+
+**OSM provider (default):**
+
+- Nominatim search with `extratags=1&namedetails=1`, limited to the city's area. Requests from
+  the server go one per second per isolate, with an app User-Agent.
+- Image: the Wikidata `P18` image from Wikimedia Commons, with author and licence as the credit.
+- Stored facts: name, address, pin, opening hours, website, phone, cuisine/category, Wikidata ID.
+  Each fact is marked "OpenStreetMap, fetched <date>", and the page shows "© OpenStreetMap
+  contributors".
+
+**Google provider (later):**
+
+- Switched on by the presence of a `GOOGLE_PLACES_KEY` secret; nothing in the UI changes otherwise.
+- Stores `place_id` only; details are fetched live when a place is opened and kept only for that
+  session.
+- Shows Google's attribution and the photo author's credit.
+- Calls go through our server, with a per-day counter kept below the free allowance.
+
+**Rules for both:** the traveller always confirms the match, and a category guessed from tags
+can be changed.
+
+## Security
+
+- Every `/api/trips/:id/*` handler loads the caller's membership and checks their role.
+- Invite tokens are 32 random bytes, stored as SHA-256 hashes; making a new link revokes the old
+  one.
+- Photo uploads are capped at 400 KB after resizing, and only image types are accepted.
+- The link resolver only follows redirects to Google Maps hosts, with a 5 s timeout and no
+  cookies.
+
+## Moving from Saigon
+
+"Import a trip" (More) accepts the Saigon app's existing **Back up this device** JSON. It
+creates a trip with its places, branches, days, stops and checklist. Every fact the Saigon data
+marked as verified keeps its `verifiedOn` date as `fetched_on`.
+
+## Build order
+
+Steps 1–6 are built (branches `scaffold` and `full-app`); step 7 waits for a Google key.
+
+1. **Scaffold:** set up the repo, Pages build, D1 binding and migrations, Google sign-in, empty
+   My trips.
+2. **Trips:** New trip wizard, trip home, country essentials, home currency.
+3. **Plan, Places and Map:** ported from Saigon and working per trip; single-user first.
+4. **Sharing:** members, invite links, roles enforced server-side, sync, presence, comments,
+   view-only, copy trip.
+5. **Auto-fill:** the OSM provider, link parsing and your own photos in D1.
+6. **Offline and import:** PWA offline shell, Saigon backup import, packing checklists.
+7. **Later:** the Google Places provider, turned on by adding a key.
+
+## Out of scope for now
+
+Email sign-in, emailed invites, an expense split, booking documents, native apps, and Apple
+sign-in.
+
+## Daily-limit behaviour
+
+If D1's free daily limit is reached, the API fails until 00:00 UTC. The app keeps working from
+what the phone has saved, says "Sync paused until <local time>", and sends queued changes after
+the reset. More → About shows how full each database is.

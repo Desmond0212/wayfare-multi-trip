@@ -1,0 +1,14 @@
+// Local development only: gives the dev server and tests a real local D1 (Miniflare).
+// Production bindings are set in vite.config.ts, which writes the deployed Cloudflare config.
+{
+  "name": "wayfare-dev",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    { "binding": "DB", "database_name": "wayfare", "database_id": "local-dev" },
+    {
+      "binding": "PHOTOS_DB",
+      "database_name": "wayfare-photos",
+      "database_id": "local-dev-photos",
+    },
+  ],
+}
