@@ -208,7 +208,7 @@ export interface SaigonImport {
     startDate: string;
     endDate: string;
     travellers: number;
-    currency: string;
+    currencies: Record<string, string>;
     destinations: Record<string, unknown>[];
     days: Record<string, unknown>[];
     places: Record<string, unknown>[];
@@ -325,7 +325,7 @@ export function buildSaigonImport(
       startDate: SAIGON_START,
       endDate: addDays(SAIGON_START, lastDay),
       travellers: 2,
-      currency: "VND",
+      currencies: { VN: "VND" },
       destinations: [
         {
           id: destinationId,

@@ -72,6 +72,7 @@ export function rowToEntity(row: Record<string, unknown>): Record<string, unknow
   for (const [column, value] of Object.entries(row)) {
     if (column === "trip_id") continue;
     if (BOOL_COLUMNS.has(column)) out[camel(column)] = value === 1 || value === true;
+    else if (column === "currencies") out["currencies"] = parseCurrencies(value);
     else if (column === "branches") {
       try {
         out["branches"] = typeof value === "string" ? JSON.parse(value) : [];
@@ -81,6 +82,18 @@ export function rowToEntity(row: Record<string, unknown>): Record<string, unknow
     } else out[camel(column)] = value;
   }
   return out;
+}
+
+function parseCurrencies(value: unknown): Record<string, string> {
+  if (typeof value !== "string") return {};
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, string>)
+      : {};
+  } catch {
+    return {};
+  }
 }
 
 function sqlValue(value: unknown): unknown {
@@ -102,7 +115,8 @@ export async function tripState(
   const role = await requireRole(db, tripId, userId, "viewer");
   const trip = await db
     .prepare(
-      `SELECT id, title, start_date, end_date, travellers, currency, version, updated_at, updated_by
+      `SELECT id, title, start_date, end_date, travellers, currency, currencies, version, updated_at,
+         updated_by
        FROM trip WHERE id = ?`,
     )
     .bind(tripId)
@@ -259,15 +273,43 @@ function tripFields(fields: Record<string, unknown>): Record<string, unknown> {
       }
       out["travellers"] = value;
     } else if (key === "currency") {
+      // The old single trip currency. Still accepted from phones running an older version.
       if (value !== null && !(typeof value === "string" && /^[A-Z]{3}$/.test(value))) {
         throw new TripError(400, "bad-field:trip.currency");
       }
       out["currency"] = value;
+    } else if (key === "currencies") {
+      out["currencies"] = value === null ? null : JSON.stringify(checkCurrencies(value));
     } else {
       throw new TripError(400, `unknown-field:trip.${key}`);
     }
   }
   return out;
+}
+
+/**
+ * Currencies are merged country by country, so two people choosing money for different
+ * countries at the same time both keep their choice.
+ */
+function tripAssignment(column: string): string {
+  return column === "currencies"
+    ? "currencies = CASE WHEN ? IS NULL THEN NULL ELSE json_patch(COALESCE(currencies, '{}'), ?) END"
+    : `${column} = ?`;
+}
+
+/** {"JP": "JPY", ...}: country codes to ISO 4217 codes, at most one per country. */
+function checkCurrencies(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new TripError(400, "bad-field:trip.currencies");
+  }
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (entries.length > 30) throw new TripError(400, "bad-field:trip.currencies");
+  for (const [country, code] of entries) {
+    if (!isCountryCode(country) || typeof code !== "string" || !/^[A-Z]{3}$/.test(code)) {
+      throw new TripError(400, "bad-field:trip.currencies");
+    }
+  }
+  return Object.fromEntries(entries) as Record<string, string>;
 }
 
 function isDailyLimit(error: unknown): boolean {
@@ -338,9 +380,13 @@ export async function applyOps(
       statements.push(
         db
           .prepare(
-            `UPDATE trip SET ${columns.map((c) => `${c} = ?`).join(", ")}, updated_by = ? WHERE id = ?`,
+            `UPDATE trip SET ${columns.map(tripAssignment).join(", ")}, updated_by = ? WHERE id = ?`,
           )
-          .bind(...columns.map((c) => fields[c]), userId, tripId),
+          .bind(
+            ...columns.flatMap((c) => (c === "currencies" ? [fields[c], fields[c]] : [fields[c]])),
+            userId,
+            tripId,
+          ),
       );
       continue;
     }
@@ -503,6 +549,7 @@ export interface TripBundle {
   endDate?: string | null;
   travellers?: number | null;
   currency?: string | null;
+  currencies?: Record<string, string> | null;
   destinations: Record<string, unknown>[];
   days?: Record<string, unknown>[];
   places?: Record<string, unknown>[];
@@ -564,6 +611,7 @@ export async function createTrip(
     endDate: bundle.endDate ?? null,
     travellers: bundle.travellers ?? null,
     currency: bundle.currency ?? null,
+    currencies: bundle.currencies ?? null,
   });
   if (
     top["start_date"] &&
@@ -590,8 +638,8 @@ export async function createTrip(
   const head: D1Statement[] = [
     db
       .prepare(
-        `INSERT INTO trip (id, title, start_date, end_date, travellers, currency, created_by, created_at, updated_at, updated_by, version)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        `INSERT INTO trip (id, title, start_date, end_date, travellers, currency, currencies, created_by, created_at, updated_at, updated_by, version)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
       )
       .bind(
         tripId,
@@ -600,6 +648,7 @@ export async function createTrip(
         top["end_date"] ?? null,
         top["travellers"] ?? null,
         top["currency"] ?? null,
+        top["currencies"] ?? null,
         userId,
         now,
         now,
@@ -661,6 +710,7 @@ export async function copyTrip(
     endDate: trip.endDate,
     travellers: trip.travellers,
     currency: trip.currency,
+    currencies: trip.currencies,
     destinations: (rows.destination ?? []).map((d) => pick("destination", d as never)),
     places: (rows.place ?? []).map((p) => ({
       ...pick("place", p as never),

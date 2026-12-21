@@ -206,6 +206,20 @@ export const MIGRATIONS: { id: string; statements: string[] }[] = [
       )`,
     ],
   },
+  {
+    id: "0003_currency_per_country",
+    statements: [
+      // {"JP": "JPY", "KR": "KRW"}: the money used in each country of the trip.
+      `ALTER TABLE trip ADD COLUMN currencies TEXT`,
+      // The old single trip currency only ever applied to the first country; carry it over.
+      `UPDATE trip SET currencies = json_object(
+         (SELECT d.country_code FROM trip_destination d
+          WHERE d.trip_id = trip.id AND d.deleted = 0 ORDER BY d.position LIMIT 1),
+         currency)
+       WHERE currency IS NOT NULL
+         AND EXISTS (SELECT 1 FROM trip_destination d WHERE d.trip_id = trip.id AND d.deleted = 0)`,
+    ],
+  },
 ];
 
 /** Tables in the photos database (PHOTOS_DB): the image bytes only. */

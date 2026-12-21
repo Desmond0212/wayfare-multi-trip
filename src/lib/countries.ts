@@ -629,3 +629,14 @@ export function hoursBetween(fromZone: string, toZone: string, at = new Date()):
   const to = offset(toZone);
   return from === null || to === null ? null : to - from;
 }
+
+/**
+ * The money used in a country on this trip: the one chosen for the trip, else the country's
+ * own (when Wayfare knows it), else null.
+ */
+export function tripCurrencyFor(
+  currencies: Record<string, string> | undefined,
+  countryCode: string,
+): string | null {
+  return currencies?.[countryCode] ?? essentialsFor(countryCode)?.currency ?? null;
+}

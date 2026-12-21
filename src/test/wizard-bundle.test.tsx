@@ -35,7 +35,7 @@ const japanKorea: WizardInput = {
   dayStops: [],
   title: "Spring in Asia",
   travellers: 2,
-  currency: "JPY",
+  currencies: { JP: "JPY", KR: "KRW" },
 };
 
 describe("wizard helpers", () => {

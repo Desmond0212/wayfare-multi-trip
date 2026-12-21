@@ -19,17 +19,12 @@ import {
   type WizardProblem,
 } from "@/components/wizard/bundle";
 import { copyTrip, createTrip, HttpError, useTrips, type Me } from "@/lib/api-client";
-import {
-  countryName,
-  currencyName,
-  currencyOptions,
-  essentialsFor,
-  flagEmoji,
-} from "@/lib/countries";
+import { countryName, flagEmoji, tripCurrencyFor } from "@/lib/countries";
 import { formatDateRange } from "@/lib/trips";
 import { cn } from "@/lib/utils";
 import { DateRangeField } from "@/components/DatePicker";
 import { Stepper } from "@/components/Stepper";
+import { CountryCurrencies } from "@/components/CountryCurrencies";
 
 const STEPS = ["Where", "When", "Who"] as const;
 
@@ -60,7 +55,8 @@ export function NewTripWizard({ me }: { me: Me }) {
   const [dayOverrides, setDayOverrides] = useState<Record<number, string>>({});
   const [title, setTitle] = useState<string | null>(null);
   const [travellers, setTravellers] = useState(2);
-  const [currency, setCurrency] = useState<string | null>(null);
+  // Currencies the person picked; other countries use their own.
+  const [currencyChoices, setCurrencyChoices] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [showProblems, setShowProblems] = useState(false);
 
@@ -72,9 +68,13 @@ export function NewTripWizard({ me }: { me: Me }) {
     dayOverrides[i] && stopKeys.includes(dayOverrides[i]!) ? dayOverrides[i]! : key,
   );
   const shownTitle = title ?? suggestTitle(stops);
-  const firstCountry = countries[0]?.countryCode;
-  const shownCurrency =
-    currency ?? (firstCountry && essentialsFor(firstCountry)?.currency) ?? me.prefs.homeCurrency;
+  const countryCodes = [...new Set(countries.map((c) => c.countryCode))];
+  const currencies = Object.fromEntries(
+    countryCodes.flatMap((code) => {
+      const currency = tripCurrencyFor(currencyChoices, code);
+      return currency ? [[code, currency]] : [];
+    }),
+  );
 
   const input: WizardInput = {
     countries,
@@ -84,7 +84,7 @@ export function NewTripWizard({ me }: { me: Me }) {
     dayStops,
     title: shownTitle,
     travellers,
-    currency: shownCurrency,
+    currencies,
   };
   const problems = checkWizard(input);
   const stepProblems: WizardProblem[][] = [
@@ -414,22 +414,18 @@ export function NewTripWizard({ me }: { me: Me }) {
                   className={inputClass}
                 />
               </div>
-              <div className="space-y-1.5">
-                <label htmlFor="wiz-currency" className="block text-sm font-semibold">
-                  Trip currency
-                </label>
-                <select
-                  id="wiz-currency"
-                  value={shownCurrency}
-                  onChange={(e) => setCurrency(e.target.value)}
-                  className={inputClass}
-                >
-                  {currencyOptions().map((code) => (
-                    <option key={code} value={code}>
-                      {code} · {currencyName(code)}
-                    </option>
-                  ))}
-                </select>
+              <div className="space-y-2">
+                <h3 className="text-sm font-semibold">
+                  {countryCodes.length > 1 ? "Currency in each country" : "Currency"}
+                </h3>
+                <CountryCurrencies
+                  idPrefix="wiz"
+                  countries={countryCodes}
+                  currencyFor={(code) => tripCurrencyFor(currencyChoices, code)}
+                  onChange={(code, currency) =>
+                    setCurrencyChoices((choices) => ({ ...choices, [code]: currency }))
+                  }
+                />
               </div>
               <p className="text-xs text-muted-foreground">
                 We&apos;ll start a shared packing list for you. Edit it any time under More →
@@ -517,7 +513,7 @@ export function NewTripWizard({ me }: { me: Me }) {
             </div>
             <div>
               <dt className="opacity-70">Currency</dt>
-              <dd>{shownCurrency}</dd>
+              <dd>{Object.values(currencies).join(", ") || "Not set"}</dd>
             </div>
           </dl>
         </aside>

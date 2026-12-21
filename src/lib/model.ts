@@ -56,8 +56,10 @@ export interface Trip {
   startDate: string | null;
   endDate: string | null;
   travellers: number | null;
-  /** The destination's money (ISO 4217), for the converter. */
+  /** Old single currency (first country only). Read `currencies` instead. */
   currency: string | null;
+  /** The money used in each country of the trip (ISO 4217 by country code), as chosen. */
+  currencies: Record<string, string>;
   version: number;
   updatedAt: number;
   updatedBy: string | null;
@@ -201,7 +203,9 @@ export type Op =
   | { op: "del"; type: EntityType; id: string }
   | {
       op: "trip";
-      fields: Partial<Pick<Trip, "title" | "startDate" | "endDate" | "travellers" | "currency">>;
+      fields: Partial<
+        Pick<Trip, "title" | "startDate" | "endDate" | "travellers" | "currency" | "currencies">
+      >;
     };
 
 // ---------- field rules ----------

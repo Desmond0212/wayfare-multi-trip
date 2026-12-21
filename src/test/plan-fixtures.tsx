@@ -111,6 +111,7 @@ export function snapshot(extra: Partial<TripSnapshot> = {}): TripSnapshot {
       endDate: "2027-03-19",
       travellers: 2,
       currency: null,
+      currencies: {},
       version: 1,
       updatedAt: 0,
       updatedBy: null,

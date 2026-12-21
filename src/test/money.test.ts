@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tripCurrencyFor } from "@/lib/countries";
 import {
   cachedRates,
   convert,
@@ -71,5 +72,14 @@ describe("formatting", () => {
     expect(formatAmount(1125, "JPY")).toBe("1,125 JPY");
     expect(formatAmount(33.456)).toBe("33.46");
     expect(formatAmount(0.002134)).toBe("0.0021");
+  });
+});
+
+describe("tripCurrencyFor", () => {
+  it("uses the trip's choice, then the country's own money, then nothing", () => {
+    expect(tripCurrencyFor({ JP: "USD" }, "JP")).toBe("USD");
+    expect(tripCurrencyFor({ JP: "USD" }, "KR")).toBe("KRW");
+    expect(tripCurrencyFor(undefined, "JP")).toBe("JPY");
+    expect(tripCurrencyFor({}, "ZZ")).toBeNull();
   });
 });

@@ -111,7 +111,8 @@ export interface WizardInput {
   dayStops: string[];
   title: string;
   travellers: number | null;
-  currency: string | null;
+  /** The money used in each country, by country code. */
+  currencies: Record<string, string>;
 }
 
 export type WizardProblem = "no-destination" | "end-before-start" | "no-title" | "too-many-days";
@@ -149,7 +150,7 @@ export function buildTripBundle(
     startDate: dated.length ? input.startDate : null,
     endDate: dated.length ? input.endDate : null,
     travellers: input.travellers,
-    currency: input.currency,
+    currencies: input.currencies,
     destinations: stops.map((stop, index) => ({
       id: destinationIds.get(stop.key)!,
       countryCode: stop.countryCode,

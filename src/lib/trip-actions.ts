@@ -33,9 +33,18 @@ export function tripActions(tripId: string) {
   return {
     // ---- trip ----
     updateTrip(
-      fields: Partial<Pick<Trip, "title" | "startDate" | "endDate" | "travellers" | "currency">>,
+      fields: Partial<Pick<Trip, "title" | "startDate" | "endDate" | "travellers" | "currencies">>,
     ) {
       store.apply([{ op: "trip", fields }]);
+    },
+
+    /** Choose the money used in one country of the trip. */
+    setCountryCurrency(countryCode: string, currency: string) {
+      const current = snap().trip?.currencies ?? {};
+      if (current[countryCode] === currency) return;
+      store.apply([
+        { op: "trip", fields: { currencies: { ...current, [countryCode]: currency } } },
+      ]);
     },
 
     // ---- destinations ----

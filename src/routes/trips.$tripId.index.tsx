@@ -6,6 +6,7 @@ import { TripHero } from "@/components/home/TripHero";
 import { ViewerBanner } from "@/components/home/ViewerBanner";
 import { localToday } from "@/components/home/home-utils";
 import { useTrip } from "@/components/trip/TripContext";
+import { tripCurrencyFor } from "@/lib/countries";
 
 export const Route = createFileRoute("/trips/$tripId/")({
   component: TripHome,
@@ -17,7 +18,6 @@ function TripHome() {
   const [today, setToday] = useState("");
   useEffect(() => setToday(localToday()), []);
   const countries = [...new Set(trip.destinations.map((d) => d.countryCode))];
-  const firstCountry = trip.destinations[0]?.countryCode;
 
   return (
     <div className="px-4 pb-6 pt-[calc(1rem+env(safe-area-inset-top))] sm:px-6">
@@ -38,7 +38,7 @@ function TripHome() {
               key={code}
               countryCode={code}
               homeCurrency={me.prefs.homeCurrency}
-              currency={code === firstCountry ? (trip.trip?.currency ?? null) : null}
+              currency={tripCurrencyFor(trip.trip?.currencies, code)}
             />
           ))}
         </div>

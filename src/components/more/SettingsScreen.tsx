@@ -11,11 +11,12 @@ import {
 } from "@/components/more/ui";
 import { useTrip } from "@/components/trip/TripContext";
 import { CitySearch, CountryPicker } from "@/components/wizard/pickers";
-import { countryName, currencyName, currencyOptions, flagEmoji } from "@/lib/countries";
+import { countryName, flagEmoji, tripCurrencyFor } from "@/lib/countries";
 import { positionBetween, type Day, type Destination } from "@/lib/model";
 import { cn } from "@/lib/utils";
 import { DateField, DateRangeField } from "@/components/DatePicker";
 import { Stepper } from "@/components/Stepper";
+import { CountryCurrencies } from "@/components/CountryCurrencies";
 import { addDays, type DateRange } from "@/lib/calendar";
 import { shiftedDayDates } from "@/lib/trip-dates";
 
@@ -89,33 +90,30 @@ function Details() {
         <p className="text-xs text-muted-foreground">
           Moving the first day moves every day&apos;s date with it, so Day 1 stays the first day.
         </p>
-        <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
-          <Field label="Travellers" htmlFor="set-travellers">
-            <Stepper
-              id="set-travellers"
-              value={t?.travellers ?? 1}
-              min={1}
-              max={50}
-              unit={["person", "people"]}
-              disabled={readOnly}
-              onChange={(n) => actions.updateTrip({ travellers: n })}
-            />
-          </Field>
-          <Field label="Trip currency" htmlFor="set-currency">
-            <select
-              id="set-currency"
-              value={t?.currency ?? ""}
-              onChange={(e) => actions.updateTrip({ currency: e.target.value || null })}
-              className={inputClass}
-            >
-              <option value="">Not set</option>
-              {currencyOptions().map((code) => (
-                <option key={code} value={code}>
-                  {code} · {currencyName(code)}
-                </option>
-              ))}
-            </select>
-          </Field>
+        <Field label="Travellers" htmlFor="set-travellers">
+          <Stepper
+            id="set-travellers"
+            value={t?.travellers ?? 1}
+            min={1}
+            max={50}
+            unit={["person", "people"]}
+            disabled={readOnly}
+            onChange={(n) => actions.updateTrip({ travellers: n })}
+          />
+        </Field>
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold">Currency in each country</h3>
+          <p className="text-xs text-muted-foreground">
+            Each country starts with its own currency. Trip home converts it into your home
+            currency.
+          </p>
+          <CountryCurrencies
+            idPrefix="set"
+            countries={[...new Set(trip.destinations.map((d) => d.countryCode))]}
+            currencyFor={(code) => tripCurrencyFor(t?.currencies, code)}
+            onChange={actions.setCountryCurrency}
+            disabled={readOnly}
+          />
         </div>
       </fieldset>
     </Section>

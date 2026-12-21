@@ -15,6 +15,7 @@ function state(overrides: Partial<TripStateResponse> = {}): TripStateResponse {
       endDate: null,
       travellers: null,
       currency: "JPY",
+      currencies: {},
       version: 1,
       updatedAt: 0,
       updatedBy: null,

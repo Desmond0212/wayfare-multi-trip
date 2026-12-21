@@ -97,7 +97,7 @@ describe("Saigon backup import", () => {
     expect(bundle).toMatchObject({
       startDate: "2026-12-25",
       endDate: "2026-12-27",
-      currency: "VND",
+      currencies: { VN: "VND" },
     });
     expect(bundle.destinations[0]).toMatchObject({ countryCode: "VN", city: "Ho Chi Minh City" });
     // Seed places + 1 custom + hotel + airport.

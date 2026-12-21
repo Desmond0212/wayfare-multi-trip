@@ -246,6 +246,35 @@ describe("syncing changes", () => {
   });
 });
 
+describe("currency in each country", () => {
+  it("saves one currency per country, merging choices and copying them", async () => {
+    const { tripId } = await newTrip("alex", { currencies: { JP: "JPY" } });
+    expect((await state("alex", tripId)).body.trip?.currencies).toEqual({ JP: "JPY" });
+
+    // Two people choose for different countries at once: both choices stay.
+    await ops("alex", tripId, [{ op: "trip", fields: { currencies: { JP: "USD" } } }]);
+    await ops("alex", tripId, [{ op: "trip", fields: { currencies: { KR: "KRW" } } }]);
+    expect((await state("alex", tripId)).body.trip?.currencies).toEqual({ JP: "USD", KR: "KRW" });
+
+    await invite(tripId, "viewer");
+    const copy = await api<{ id: string }>("mei", `/api/trips/${tripId}/copy`, { method: "POST" });
+    expect((await state("mei", copy.body.id)).body.trip?.currencies).toEqual({
+      JP: "USD",
+      KR: "KRW",
+    });
+  });
+
+  it("starts empty and refuses bad currencies", async () => {
+    const { tripId } = await newTrip();
+    expect((await state("alex", tripId)).body.trip?.currencies).toEqual({});
+    for (const bad of [{ JP: "yen" }, { Japan: "JPY" }, ["JPY"], "JPY", { JP: 1 }]) {
+      const result = await ops("alex", tripId, [{ op: "trip", fields: { currencies: bad } }]);
+      expect(result.status).toBe(400);
+      expect(result.body.error).toBe("bad-field:trip.currencies");
+    }
+  });
+});
+
 describe("sharing", () => {
   it("lets an editor change the plan, and shows them in the trip list", async () => {
     const { tripId } = await newTrip();

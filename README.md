@@ -24,9 +24,9 @@ Cloudflare Pages + D1, built to cost $0.
 - **Your trips.** Trips you own and trips shared with you, each with its countries, dates and
   people. Copy any trip as a starting point, leave a shared one, or delete your own.
 - **New trip wizard.** Pick one or more countries (and cities) in visiting order, dates,
-  travellers and currency; or start from a copy of an earlier trip.
-- **Trip home.** Countdown, next stop, and essentials per country: exchange rate with a
-  converter, plugs and voltage, emergency numbers, time difference, driving side, calling code.
+  travellers and the currency for each country; or start from a copy of an earlier trip.
+- **Trip home.** Countdown, next stop, and essentials per country: that country's currency
+  (its own by default, or the one you chose in trip settings) with a converter, plugs and voltage, emergency numbers, time difference, driving side, calling code.
 - **Plan.** Days with stops (places, notes), times and meal slots, a start point per day,
   walking or taxi legs with distance and time (Grab in countries that have it), drag stops to
   reorder them (mouse, touch or keyboard), or drop one on another day to move it there.

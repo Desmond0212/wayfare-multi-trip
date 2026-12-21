@@ -180,7 +180,7 @@ export function EssentialsCard({
 }: {
   countryCode: string;
   homeCurrency: string;
-  /** The trip's chosen currency for this country, if any. */
+  /** The money used in this country on the trip (chosen, else the country's own). */
   currency: string | null;
 }) {
   const essentials = essentialsFor(countryCode);
@@ -198,8 +198,21 @@ export function EssentialsCard({
           <span aria-hidden>{flagEmoji(countryCode)} </span>
           {name}
         </h2>
+        {currency && (
+          <dl className="mt-1 divide-y divide-border">
+            <Row icon={Banknote} label="Money">
+              {homeCurrency === currency ? (
+                <p>Same money as home ({currency}).</p>
+              ) : (
+                <Money home={homeCurrency} dest={currency} />
+              )}
+            </Row>
+          </dl>
+        )}
         <p className="mt-2 text-sm text-muted-foreground">
-          Wayfare doesn't have essentials for {name} yet.
+          {currency
+            ? `Wayfare doesn't have plugs, emergency numbers or time zones for ${name} yet.`
+            : `Wayfare doesn't have essentials for ${name} yet. Choose its currency in trip settings to get a converter.`}
         </p>
       </section>
     );
