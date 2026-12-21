@@ -22,11 +22,15 @@ const publicDir = process.env["CF_PAGES"] ? "dist" : ".output/public";
  * so the databases are bound here, not in the dashboard. Database IDs are identifiers, not
  * secrets: they only work with the account's own Cloudflare credentials.
  *
- * Until the IDs are filled in, the site builds and the API answers "database-not-set-up".
+ * Without these bindings the site still builds and the API answers "database-not-set-up".
  */
 const D1_DATABASES: { binding: string; database_name: string; database_id: string }[] = [
-  // { binding: "DB", database_name: "wayfare", database_id: "<id>" },
-  // { binding: "PHOTOS_DB", database_name: "wayfare-photos", database_id: "<id>" },
+  { binding: "DB", database_name: "wayfare", database_id: "d8d034fb-2154-4dd3-89f4-1f82616d8156" },
+  {
+    binding: "PHOTOS_DB",
+    database_name: "wayfare-photos",
+    database_id: "0fdf4625-d756-4d91-bbff-687a89ad167b",
+  },
 ];
 
 // Declared apart from defineConfig, as in the Saigon app: nitro accepts `wrangler` here at
