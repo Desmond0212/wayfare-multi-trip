@@ -1,0 +1,134 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
+import type { ReactNode } from "react";
+import { ExternalLink } from "@/components/ExternalLink";
+
+/** Where people can reach whoever runs this copy of Wayfare. */
+const CONTACT_URL = "https://github.com/Desmond0212/wayfare-multi-trip/issues";
+const UPDATED = "21 December 2026";
+
+export const Route = createFileRoute("/privacy")({
+  head: () => ({ meta: [{ title: "Privacy · Wayfare" }] }),
+  component: Privacy,
+});
+
+function Privacy() {
+  return (
+    <div className="px-5 pb-12 pt-[calc(1.25rem+env(safe-area-inset-top))]">
+      <Link
+        to="/"
+        className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground"
+      >
+        <ArrowLeft className="size-4" aria-hidden /> Wayfare
+      </Link>
+      <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight">Privacy</h1>
+      <p className="mt-1 text-sm text-muted-foreground">Last updated {UPDATED}</p>
+
+      <div className="mt-6 space-y-6 text-[15px] leading-relaxed">
+        <p>
+          Wayfare is a free trip planner. It has no ads, sells nothing and doesn&apos;t track you.
+          This page says what it keeps and why.
+        </p>
+
+        <Part title="What Wayfare keeps">
+          <ul className="list-disc space-y-1.5 pl-5">
+            <li>
+              <strong>From your Google account:</strong> your name, email address and profile
+              picture, and Google&apos;s id for your account. Wayfare never sees your Google
+              password and asks for nothing else.
+            </li>
+            <li>
+              <strong>What you put in:</strong> your trips, with their places, days, notes,
+              comments, checklists and the photos you add.
+            </li>
+            <li>
+              <strong>Your settings:</strong> home currency, starred places and walking limit.
+            </li>
+            <li>
+              <strong>A sign-in cookie</strong> that keeps you signed in. It is the only cookie, and
+              Wayfare stores only a scrambled (hashed) copy of it.
+            </li>
+          </ul>
+          <p>
+            Your phone or browser also keeps a copy of your trips so they work offline. Signing out
+            removes it.
+          </p>
+        </Part>
+
+        <Part title="Who can see it">
+          <p>
+            A trip is private until you share it. People you invite see that trip, including your
+            name and picture, and can change it if you gave them &quot;can edit&quot;. Your private
+            checklist stays yours. Nobody else sees your email address.
+          </p>
+        </Part>
+
+        <Part title="Services Wayfare uses">
+          <ul className="list-disc space-y-1.5 pl-5">
+            <li>
+              <strong>Cloudflare</strong> hosts the site and stores the data.
+            </li>
+            <li>
+              <strong>Google</strong> handles sign-in. The site&apos;s fonts also load from Google
+              Fonts.
+            </li>
+            <li>
+              <strong>OpenStreetMap, Wikidata and Wikimedia Commons</strong> look up places you add.
+              Wayfare&apos;s server sends them only what you typed or pasted, not who you are.
+            </li>
+            <li>
+              Your browser loads <strong>map tiles</strong> from OpenStreetMap,{" "}
+              <strong>walking and driving routes</strong> from routing.openstreetmap.de and{" "}
+              <strong>exchange rates</strong> from open.er-api.com. Like any website, these see your
+              IP address. Routes send the coordinates of your stops.
+            </li>
+            <li>
+              Your location is used only when you ask for it (for example &quot;sort by
+              distance&quot; or starting a day from where you are) and is never saved on the server.
+              When a day starts from your location, it is sent to the routing service to measure the
+              first leg.
+            </li>
+          </ul>
+        </Part>
+
+        <Part title="Deleting your data">
+          <ul className="list-disc space-y-1.5 pl-5">
+            <li>
+              <strong>A trip:</strong> the owner can delete it from the trip&apos;s More tab.
+              Everything in it, photos included, is removed.
+            </li>
+            <li>
+              <strong>Your account:</strong> Account → Delete account. Your name, email, picture,
+              settings, private checklists and trips nobody else is in are removed. Trips you share
+              with others pass to another member, and comments or places you added to those trips
+              stay there, shown as &quot;Former member&quot;.
+            </li>
+          </ul>
+        </Part>
+
+        <Part title="Contact">
+          <p>
+            Questions or requests:{" "}
+            <ExternalLink
+              href={CONTACT_URL}
+              variant="plain"
+              className="inline min-h-0 text-[length:inherit] underline [&>svg]:inline [&>svg]:size-3.5 [&>svg]:align-[-2px]"
+            >
+              open an issue on GitHub
+            </ExternalLink>
+            .
+          </p>
+        </Part>
+      </div>
+    </div>
+  );
+}
+
+function Part({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-2">
+      <h2 className="text-lg font-semibold">{title}</h2>
+      {children}
+    </section>
+  );
+}

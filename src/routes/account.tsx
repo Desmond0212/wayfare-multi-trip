@@ -1,12 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ChevronRight, FileUp, LogOut } from "lucide-react";
+import { ChevronRight, FileUp, LogOut, ShieldCheck, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { inputClass } from "@/components/more/ui";
+import { ConfirmButton, inputClass } from "@/components/more/ui";
 import { toast } from "sonner";
 import { RequireSignIn } from "@/components/RequireSignIn";
 import { UserAvatar } from "@/components/UserAvatar";
-import { saveHomeCurrency, useSignOut, type Me } from "@/lib/api-client";
+import { saveHomeCurrency, useDeleteAccount, useSignOut, type Me } from "@/lib/api-client";
 import { currencyName, currencyOptions } from "@/lib/countries";
 
 export const Route = createFileRoute("/account")({
@@ -16,6 +16,7 @@ export const Route = createFileRoute("/account")({
 
 function Account({ me }: { me: Me }) {
   const signOut = useSignOut();
+  const deleteAccount = useDeleteAccount();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
 
@@ -73,6 +74,32 @@ function Account({ me }: { me: Me }) {
       >
         <LogOut className="size-4" aria-hidden /> Sign out
       </button>
+
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-2 pb-6">
+        <Link
+          to="/privacy"
+          className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground underline"
+        >
+          <ShieldCheck className="size-4" aria-hidden /> Privacy
+        </Link>
+        <ConfirmButton
+          title="Delete your account?"
+          description="Your name, email, picture, settings and private checklists are removed, and so are trips nobody else is in. Trips you share pass to another member. This can't be undone."
+          confirmLabel="Delete account"
+          onConfirm={async () => {
+            try {
+              await deleteAccount();
+              toast.success("Your account was deleted");
+              await navigate({ to: "/signin", search: {} });
+            } catch {
+              toast.error("Couldn't delete your account. Check your connection and try again.");
+            }
+          }}
+          className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-destructive"
+        >
+          <Trash2 className="size-4" aria-hidden /> Delete account
+        </ConfirmButton>
+      </div>
     </div>
   );
 }

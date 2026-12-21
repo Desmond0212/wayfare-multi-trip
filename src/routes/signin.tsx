@@ -1,4 +1,4 @@
-import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Compass, FlaskConical } from "lucide-react";
 import { useState } from "react";
@@ -126,7 +126,10 @@ function SignIn() {
         )}
 
         <p className="mt-auto pt-6 text-center text-xs text-muted-foreground">
-          No password to remember. Your trips are private until you share them.
+          No password to remember. Your trips are private until you share them.{" "}
+          <Link to="/privacy" className="underline">
+            Privacy
+          </Link>
         </p>
       </div>
     </div>

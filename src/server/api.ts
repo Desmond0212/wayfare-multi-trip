@@ -21,6 +21,7 @@ import {
   copyTrip,
   createLink,
   createTrip,
+  deleteAccount,
   deleteTrip,
   isDailyLimit,
   leaveTrip,
@@ -67,6 +68,13 @@ function redirect(location: string, setCookies: string[] = []): Response {
   const headers = new Headers({ location, "cache-control": "no-store" });
   for (const value of setCookies) headers.append("set-cookie", value);
   return new Response(null, { status: 302, headers });
+}
+
+/** The photos database when it's bound; deleting still works without it. */
+async function optionalPhotosDatabase(env: AppEnv): Promise<D1Database | undefined> {
+  if (!env.PHOTOS_DB) return undefined;
+  await ensureMigrated(env.PHOTOS_DB, PHOTO_MIGRATIONS);
+  return env.PHOTOS_DB;
 }
 
 async function photosDatabase(env: AppEnv): Promise<D1Database> {
@@ -224,6 +232,13 @@ export async function handleApi(
       return json(200, { user, prefs: { homeCurrency: pref?.home_currency ?? "USD" } });
     }
 
+    if (path === "/api/me" && method === "DELETE") {
+      const user = await requireUser(db, request);
+      await deleteAccount(db, await optionalPhotosDatabase(env), user.id);
+      const setCookie = await endSession(db, request);
+      return json(200, { ok: true }, { "set-cookie": setCookie });
+    }
+
     if (path === "/api/me/prefs" && method === "PUT") {
       const user = await requireUser(db, request);
       const body = await readJson(request);
@@ -325,7 +340,7 @@ export async function handleApi(
       const [, tripId, action, extra] = trip as unknown as [string, string, string?, string?];
 
       if (!action && method === "DELETE") {
-        await deleteTrip(db, tripId, user.id);
+        await deleteTrip(db, await optionalPhotosDatabase(env), tripId, user.id);
         return json(200, { ok: true });
       }
       if (action === "state" && method === "GET") {

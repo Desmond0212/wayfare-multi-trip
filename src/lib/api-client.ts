@@ -88,6 +88,16 @@ export function useSignOut() {
   };
 }
 
+/** Deletes the account on the server, then forgets everything this device kept. */
+export function useDeleteAccount() {
+  const queryClient = useQueryClient();
+  return async () => {
+    await apiFetch("/api/me", { method: "DELETE" });
+    clearTripCopies();
+    queryClient.clear();
+  };
+}
+
 // ---------- trips, sharing and lookup ----------
 
 export interface CreateTripResult {

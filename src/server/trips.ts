@@ -754,9 +754,97 @@ export async function transferOwnership(
   ]);
 }
 
-export async function deleteTrip(db: D1Database, tripId: string, ownerId: string) {
+/** Deletes the trip and everything in it, photos included. Members lose it at their next sync. */
+export async function deleteTrip(
+  db: D1Database,
+  photosDb: D1Database | undefined,
+  tripId: string,
+  ownerId: string,
+) {
   await requireRole(db, tripId, ownerId, "owner");
-  await db.prepare("UPDATE trip SET deleted_at = ? WHERE id = ?").bind(Date.now(), tripId).run();
+  await purgeTrip(db, photosDb, tripId);
+}
+
+const TRIP_CHILD_TABLES = [
+  "stop",
+  "day",
+  "photo",
+  "comment",
+  "checklist_item",
+  "place",
+  "invite_link",
+  "member_pref",
+  "trip_member",
+  "trip_destination",
+] as const;
+
+async function purgeTrip(db: D1Database, photosDb: D1Database | undefined, tripId: string) {
+  if (photosDb)
+    await photosDb.prepare("DELETE FROM photo_blob WHERE trip_id = ?").bind(tripId).run();
+  await db.batch([
+    ...TRIP_CHILD_TABLES.map((table) =>
+      db.prepare(`DELETE FROM ${table} WHERE trip_id = ?`).bind(tripId),
+    ),
+    db.prepare("DELETE FROM trip WHERE id = ?").bind(tripId),
+  ]);
+}
+
+/**
+ * Deletes an account. Trips the person owns go to another member (an editor first, then the
+ * longest-standing viewer), or are deleted when nobody else is in them. Their memberships,
+ * private checklist items, settings and sessions are removed, and the account row keeps only
+ * an id with the name "Former member", so shared trips that mention them still load.
+ * Comments and places they added to trips that live on stay with those trips.
+ */
+export async function deleteAccount(
+  db: D1Database,
+  photosDb: D1Database | undefined,
+  userId: string,
+) {
+  const { results: owned } = await db
+    .prepare("SELECT trip_id FROM trip_member WHERE user_id = ? AND role = 'owner'")
+    .bind(userId)
+    .all<{ trip_id: string }>();
+  for (const { trip_id: tripId } of owned) {
+    const heir = await db
+      .prepare(
+        `SELECT m.user_id FROM trip_member m JOIN trip t ON t.id = m.trip_id
+         WHERE m.trip_id = ? AND m.user_id != ? AND t.deleted_at IS NULL
+         ORDER BY CASE m.role WHEN 'editor' THEN 0 ELSE 1 END, m.joined_at
+         LIMIT 1`,
+      )
+      .bind(tripId, userId)
+      .first<{ user_id: string }>();
+    if (heir) {
+      await db
+        .prepare("UPDATE trip_member SET role = 'owner' WHERE trip_id = ? AND user_id = ?")
+        .bind(tripId, heir.user_id)
+        .run();
+    } else {
+      await purgeTrip(db, photosDb, tripId);
+    }
+  }
+
+  const { results: memberOf } = await db
+    .prepare("SELECT trip_id FROM trip_member WHERE user_id = ?")
+    .bind(userId)
+    .all<{ trip_id: string }>();
+  await db.batch([
+    db.prepare("DELETE FROM checklist_item WHERE owner_user_id = ?").bind(userId),
+    db.prepare("DELETE FROM member_pref WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM trip_member WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM session WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM user_pref WHERE user_id = ?").bind(userId),
+    db
+      .prepare(
+        `UPDATE user SET google_sub = NULL, email = NULL, name = 'Former member',
+         avatar_url = NULL, updated_at = ? WHERE id = ?`,
+      )
+      .bind(Date.now(), userId),
+    ...memberOf.map(({ trip_id }) =>
+      db.prepare("UPDATE trip SET version = version + 1 WHERE id = ?").bind(trip_id),
+    ),
+  ]);
 }
 
 async function bump(db: D1Database, tripId: string) {
