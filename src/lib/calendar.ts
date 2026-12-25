@@ -96,6 +96,37 @@ export function longDate(iso: string): string {
   });
 }
 
+/** "12 March", from YYYY-MM-DD or MM-DD. */
+export function dayMonth(date: string): string {
+  return toUtc(date.length === 5 ? `2028-${date}` : date).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  });
+}
+
+/** "12 – 19 Mar 2027", naming the month and year only once when they're the same. */
+export function shortRange(from: string, to: string): string {
+  const part = (iso: string, options: Intl.DateTimeFormatOptions) =>
+    toUtc(iso).toLocaleDateString("en-GB", { ...options, timeZone: "UTC" });
+  const end = part(to, { day: "numeric", month: "short", year: "numeric" });
+  if (from === to) return end;
+  const start = part(from, {
+    day: "numeric",
+    ...(from.slice(0, 7) !== to.slice(0, 7) && { month: "short" }),
+    ...(from.slice(0, 4) !== to.slice(0, 4) && { year: "numeric" }),
+  });
+  return `${start} – ${end}`;
+}
+
+/** "March"; 0 = January. */
+export function monthName(month: number): string {
+  return new Date(Date.UTC(2028, month, 1)).toLocaleDateString("en-GB", {
+    month: "long",
+    timeZone: "UTC",
+  });
+}
+
 /** "Friday 12 March 2027", for screen readers. */
 export function spokenDate(iso: string): string {
   return toUtc(iso).toLocaleDateString("en-GB", {

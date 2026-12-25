@@ -102,6 +102,11 @@ function Privacy() {
               IP address. Routes send the coordinates of your stops.
             </li>
             <li>
+              Your browser asks <strong>Open-Meteo</strong> for the weather in your trip&apos;s
+              cities. It sees the cities&apos; rough coordinates and your IP address, not your trip
+              or its dates.
+            </li>
+            <li>
               Your location is used only when you ask for it (for example &quot;sort by
               distance&quot; or starting a day from where you are) and is not saved on the server,
               with one exception: if you tap &quot;pin where I am&quot; while adding or editing a

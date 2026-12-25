@@ -3,6 +3,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-
 import { CSS } from "@dnd-kit/utilities";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { useTrip } from "@/components/trip/TripContext";
+import { DayWeather } from "@/components/weather/DayWeather";
 import { LegRow } from "@/components/plan/LegRow";
 import { StopCard, type DragHandle } from "@/components/plan/StopCard";
 import { setStartsFromDevice, startsFromDevice, stopTitle } from "@/components/plan/plan-utils";
@@ -75,6 +76,10 @@ export function DayView({
 
   const destination =
     trip.destinations.find((d) => d.id === day.destinationId) ?? trip.destinations[0];
+  // Never another city's weather: a day without a city shows none, unless there's only one.
+  const weatherAt =
+    trip.destinations.find((d) => d.id === day.destinationId) ??
+    (trip.destinations.length === 1 ? trip.destinations[0] : undefined);
   const useGrab = destination ? GRAB_COUNTRIES.has(destination.countryCode) : false;
 
   // Places that make sense as a starting point come first.
@@ -108,6 +113,7 @@ export function DayView({
               {heading}
             </h2>
             {day.label && <p className="text-sm text-muted-foreground">{day.label}</p>}
+            {day.date && weatherAt && <DayWeather date={day.date} destination={weatherAt} />}
           </div>
           {canEdit && (
             <button

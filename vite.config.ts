@@ -40,6 +40,9 @@ const nitro = {
     nodeCompat: true,
     deployConfig: true,
     wrangler: { d1_databases: D1_DATABASES },
+    // One rule for all the climate files: Cloudflare takes 100 rules at most, and files without
+    // one go through the server and use up its free daily requests.
+    pages: { routes: { exclude: ["/climate/*"] } },
   },
 };
 

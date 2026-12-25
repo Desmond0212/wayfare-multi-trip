@@ -7,6 +7,7 @@ import { TripHero } from "@/components/home/TripHero";
 import { ViewerBanner } from "@/components/home/ViewerBanner";
 import { localToday } from "@/components/home/home-utils";
 import { useTrip } from "@/components/trip/TripContext";
+import { WeatherCard } from "@/components/weather/WeatherCard";
 import { tripCurrencyFor } from "@/lib/countries";
 
 export const Route = createFileRoute("/trips/$tripId/")({
@@ -28,6 +29,7 @@ function TripHome() {
           <ViewerBanner />
           {today && <PermitReminders today={today} />}
           {today && <NextUp today={today} />}
+          {today && <WeatherCard today={today} />}
         </div>
         <div className="min-w-0 space-y-4">
           {countries.length === 0 && (
