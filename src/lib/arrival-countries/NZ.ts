@@ -21,19 +21,16 @@ export const NZ: ArrivalForm = {
     name: "NZ Traveller Declaration (App Store)",
     url: "https://apps.apple.com/app/id1668684467",
   },
-  also: { what: "NZeTA", url: "https://nzeta.immigration.govt.nz/" },
   summary:
-    "Everyone entering New Zealand needs this declaration, babies included. You also need an NZeTA, a separate travel permit that you pay for and get earlier.",
+    "Everyone entering New Zealand needs this declaration, babies included. It's separate from the NZeTA, which you get earlier.",
   window: "From 24 hours before your trip starts until you reach passport control in New Zealand",
   opensDaysBefore: 1,
-  fee: "Free. The NZeTA and visitor levy cost money.",
+  fee: "Free",
   youGet:
     "An email with a reference number. The declaration is linked to your passport, so there's nothing to print or show.",
-  entry:
-    "Malaysia is on the visa waiver list, for up to 3 months, but you need an NZeTA before you travel: from NZD 17, plus a visitor levy of NZD 100.",
+  entry: "No visa for up to 3 months each visit, with an NZeTA. At most 6 months in any 12 months.",
   tips: [
-    "Get your NZeTA first and allow 72 hours for it. It's valid for 2 years.",
-    "Your passport must be valid for 3 months after the day you leave New Zealand.",
+    "Have a paid ticket out of New Zealand to show at check-in, and proof of money for your stay: NZD 1,000 a month, or NZD 400 if your accommodation is paid.",
     "A parent or caregiver can fill it in for a child. The app can copy the trip details for other people.",
     "You can change it until passport control, with the reference number. Submit it again afterwards, and if you started on the website, change it there.",
     "If you can't do it online, there's a paper form when you arrive.",
@@ -453,8 +450,6 @@ export const NZ: ArrivalForm = {
       meaning: "Whether you packed or checked your bags yourself.",
     },
   ],
-  unconfirmed:
-    "the exact NZeTA price and the NZD 100 visitor levy. Check both on the Immigration New Zealand site before you pay.",
   sources: [
     {
       label: "New Zealand Traveller Declaration",
@@ -465,6 +460,13 @@ export const NZ: ArrivalForm = {
       label: "New Zealand Customs",
       url: "https://www.customs.govt.nz/travel-to-and-from-new-zealand/travel-by-air/on-your-arrival",
     },
-    { label: "Immigration New Zealand", url: "https://www.immigration.govt.nz/" },
+    {
+      label: "Immigration New Zealand (NZeTA)",
+      url: "https://www.immigration.govt.nz/visas/new-zealand-electronic-travel-authority-nzeta/",
+    },
+    {
+      label: "Immigration New Zealand (change an NZeTA)",
+      url: "https://www.immigration.govt.nz/formshelp/nzeta-change-request",
+    },
   ],
 };

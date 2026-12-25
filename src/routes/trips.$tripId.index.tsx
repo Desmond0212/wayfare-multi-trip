@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { PermitReminders } from "@/components/arrival/PermitCard";
 import { EssentialsCard } from "@/components/home/EssentialsCard";
 import { NextUp } from "@/components/home/NextUp";
 import { TripHero } from "@/components/home/TripHero";
@@ -25,6 +26,7 @@ function TripHome() {
         <div className="min-w-0 space-y-4">
           <TripHero today={today} />
           <ViewerBanner />
+          {today && <PermitReminders today={today} />}
           {today && <NextUp today={today} />}
         </div>
         <div className="min-w-0 space-y-4">

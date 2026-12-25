@@ -238,6 +238,8 @@ interface Existing {
   trip_id: string;
   owner_user_id?: string | null;
   user_id?: string;
+  stop_id?: string | null;
+  place_id?: string | null;
 }
 
 function cleanFields(type: EntityType, fields: Record<string, unknown>): Record<string, unknown> {
@@ -349,7 +351,11 @@ export async function applyOps(
     for (let i = 0; i < unique.length; i += 90) {
       const chunk = unique.slice(i, i + 90);
       const extra =
-        type === "checklist" ? ", owner_user_id" : type === "comment" ? ", user_id" : "";
+        type === "checklist"
+          ? ", owner_user_id"
+          : type === "comment"
+            ? ", user_id, stop_id, place_id"
+            : "";
       const { results } = await db
         .prepare(
           `SELECT id, trip_id${extra} FROM ${TABLES[type].table} WHERE id IN (${chunk.map(() => "?").join(",")})`,
@@ -407,7 +413,14 @@ export async function applyOps(
       if (found && personal && found.owner_user_id !== userId)
         throw new TripError(403, "not-yours");
       if (!personal && !canEdit) throw new TripError(403, "not-allowed");
-      if (op.op === "put" && found && "personal" in op.fields) {
+      // A phone that lost the answer sends a new line again, "personal" and all. Saying the same
+      // thing twice is fine: refusing it would drop everything else in that batch.
+      if (
+        op.op === "put" &&
+        found &&
+        "personal" in op.fields &&
+        (op.fields["personal"] === true) !== personal
+      ) {
         throw new TripError(400, "cannot-change-personal");
       }
     } else if (!canEdit) {
@@ -446,7 +459,13 @@ export async function applyOps(
     if (op.type === "checklist" && "personal" in fields) {
       fields["personal"] = fields["personal"] === true ? userId : null;
     }
-    if (op.type === "comment" && found && ("stopId" in fields || "placeId" in fields)) {
+    // Sending a new comment again is fine here too; moving one isn't.
+    if (
+      op.type === "comment" &&
+      found &&
+      (("stopId" in fields && (fields["stopId"] ?? null) !== (found.stop_id ?? null)) ||
+        ("placeId" in fields && (fields["placeId"] ?? null) !== (found.place_id ?? null)))
+    ) {
       throw new TripError(400, "cannot-move-comment");
     }
 
@@ -497,6 +516,8 @@ export async function applyOps(
         trip_id: tripId,
         owner_user_id: (fields["personal"] as string | null | undefined) ?? null,
         user_id: userId,
+        stop_id: (fields["stopId"] as string | null | undefined) ?? null,
+        place_id: (fields["placeId"] as string | null | undefined) ?? null,
       });
     }
   }

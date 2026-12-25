@@ -14,19 +14,18 @@ export const IN: ArrivalForm = {
   need: "required",
   name: "e-Arrival Card (plus the Air Suvidha 2.0 health form)",
   url: "https://indianvisaonline.gov.in/earrival/",
-  also: { what: "Visa", url: "https://indianvisaonline.gov.in/evisa/tvoa.html" },
   app: {
     name: "Indian Visa Su-Swagatam (App Store)",
-    url: "https://apps.apple.com/us/app/indian-visa-su-swagatam/id1573902563",
+    url: "https://apps.apple.com/my/app/indian-visa-su-swagatam/id1573902563",
   },
   summary:
-    "You need three things for India: a visa, this e-Arrival Card, and the Air Suvidha health form. The card is not a visa.",
+    "After the visa, India asks for two more things: this e-Arrival Card and the Air Suvidha health form. The card is not a visa.",
   window: "Within 72 hours before you arrive",
   opensDaysBefore: 3,
-  fee: "Free, and so is the health form. The visa is separate and can cost money.",
+  fee: "Free, and so is the health form.",
   youGet: "A PDF with an Application Id. Show it at the airport in India.",
   entry:
-    "You need a visa. The free 30-day e-Tourist visa for Malaysians runs until 31 December 2026, so expect to pay for an e-visa after that.",
+    "You need a visa. With the 1-year or 5-year e-Tourist visa you can stay up to 180 days in a calendar year.",
   tips: [
     "Do the health form at airsuvidha.civilaviation.gov.in in the last 24 hours before you arrive, and before you board. Official pages say 24 or 72 hours, and this fits both.",
     "Download the finished health form. Show it at the health desk or the immigration counter.",
@@ -235,6 +234,19 @@ export const IN: ArrivalForm = {
   sources: [
     { label: "India's e-Arrival Card", url: "https://indianvisaonline.gov.in/earrival/" },
     { label: "India's Bureau of Immigration", url: "https://boi.mha.gov.in/boi/" },
+    { label: "India's e-visa site", url: "https://indianvisaonline.gov.in/evisa/tvoa.html" },
+    {
+      label: "India's e-visa fees (PDF)",
+      url: "https://indianvisaonline.gov.in/evisa/images/Etourist_fee_final.pdf",
+    },
+    {
+      label: "Embassy of India, Manila (how long it takes)",
+      url: "https://eoimanila.gov.in/electronic-visa-e-visa",
+    },
+    {
+      label: "Embassy of India, Budapest (how long it takes)",
+      url: "https://www.eoibudapest.gov.in/page/e-visa/",
+    },
     {
       label: "High Commission of India, Kuala Lumpur (free e-Tourist visa)",
       url: "https://www.hcikl.gov.in/home/Visa-Consular/VISA-Information-Visa-Services/Gratis-e-Tourist-visa--30day-",

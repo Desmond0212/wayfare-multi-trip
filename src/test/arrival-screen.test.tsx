@@ -2,8 +2,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import type { ArrivalForm } from "@/lib/arrival-forms";
 import type { ArrivalCard } from "@/lib/model";
+import type { Permit } from "@/lib/permits";
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
@@ -23,6 +25,22 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 const forms = vi.hoisted(() => ({}) as Record<string, ArrivalForm>);
+const { permits } = vi.hoisted(() => ({ permits: {} as Record<string, Permit> }));
+vi.mock("@/lib/permit-data", () => ({ PERMITS: permits }));
+Object.assign(permits, {
+  AU: {
+    countryCode: "AU",
+    name: "an ETA",
+    label: "ETA",
+    url: "https://example.gov.au/eta",
+    who: "Everyone.",
+    applyDaysBefore: 7,
+    when: "It takes a week.",
+    cost: "AUD 20",
+    youGet: "An ETA for one year.",
+    prepare: ["Your passport"],
+  },
+} satisfies Record<string, Permit>);
 vi.mock("@/lib/arrival-form-data", () => ({ ARRIVAL_CHECKED: "2026-12-25", ARRIVAL_FORMS: forms }));
 
 Object.assign(forms, {
@@ -74,11 +92,9 @@ Object.assign(forms, {
   },
   AU: {
     countryCode: "AU",
-    need: "other",
-    other: "ETA needed",
-    also: { what: "Visa", url: "https://example.gov.au/visa" },
-    name: "ETA",
-    url: "https://example.gov.au/",
+    need: "permit",
+    name: null,
+    url: null,
     summary: "Get an ETA.",
     fields: [{ id: "address", label: "Address", section: "Stay", detail: "stayAddress" }],
     sources: [{ label: "Australia", url: "https://example.gov.au/" }],
@@ -119,7 +135,9 @@ function setWide(next: boolean) {
 let failing: (method: string) => boolean = () => false;
 let calls: { url: string; method: string; body: unknown }[] = [];
 let cards: ArrivalCard[] = [];
-const addChecklistItem = vi.fn();
+const addChecklistItem = vi.fn(() => "new-item");
+const updateChecklistItem = vi.fn();
+const removeChecklistItem = vi.fn();
 
 const TWO_COUNTRIES = [
   { date: "2027-05-01", destinationId: "d-th" },
@@ -176,7 +194,7 @@ function show(
       members: [{ userId: "u-alex", name: "Alex" }],
       checklist,
     },
-    actions: { addChecklistItem },
+    actions: { addChecklistItem, updateChecklistItem, removeChecklistItem },
     me: { user: { id: "u-mei", name: "Mei" }, prefs: {} },
   };
   function Harness() {
@@ -191,6 +209,11 @@ function show(
     </QueryClientProvider>,
   );
 }
+
+const countryRow = (name: RegExp) =>
+  within(screen.getByRole("navigation", { name: "Countries on this trip" })).getByRole("button", {
+    name,
+  });
 
 beforeEach(() => {
   localStorage.clear();
@@ -210,6 +233,8 @@ beforeEach(() => {
       }) as unknown as MediaQueryList,
   );
   addChecklistItem.mockClear();
+  updateChecklistItem.mockClear();
+  removeChecklistItem.mockClear();
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-04-20T10:00:00") });
   // The switch measures itself inside a form; jsdom has nothing to measure with.
   vi.stubGlobal(
@@ -261,9 +286,7 @@ describe("the list of countries", () => {
   it("stops asking for a permit once the visit is over", async () => {
     const days = [{ date: "2027-05-01", destinationId: "d-au" }];
     const { unmount } = show({}, { days, hotelCountry: "AU" });
-    expect(screen.getByRole("button", { name: /Australia/ })).toHaveTextContent(
-      /Also needed: Visa.*ETA needed/,
-    );
+    expect(screen.getByRole("button", { name: /Australia/ })).toHaveTextContent(/ETA needed/);
     unmount();
     vi.setSystemTime(new Date("2027-06-01T10:00:00"));
     show({}, { days, hotelCountry: "AU" });
@@ -436,6 +459,168 @@ describe("a country's form", () => {
       { checklist: [{ ownerUserId: "u-mei", label: "Thailand arrival card", done: true }] },
     );
     expect(screen.getByRole("button", { name: "Add to my checklist" })).toBeInTheDocument();
+  });
+});
+
+describe("a permit to get first", () => {
+  const days = [{ date: "2027-05-01", destinationId: "d-au" }];
+  const item = (fields: object) => ({
+    id: "c1",
+    ownerUserId: "u-mei",
+    label: "ETA for Australia",
+    done: false,
+    ...fields,
+  });
+
+  it("says when to apply and opens the government's page", () => {
+    show({ country: "AU" }, { days, hotelCountry: "AU" });
+    expect(screen.getByText("Apply by Sat, 24 Apr 2027")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Apply for an ETA/ })).toHaveAttribute(
+      "href",
+      "https://example.gov.au/eta",
+    );
+    expect(screen.getByText("example.gov.au")).toBeInTheDocument();
+  });
+
+  it("is ticked off on the person's own checklist", () => {
+    show({ country: "AU" }, { days, hotelCountry: "AU" });
+    fireEvent.click(screen.getByRole("button", { name: "Mark as done" }));
+    expect(addChecklistItem).toHaveBeenCalledWith("ETA for Australia", {
+      personal: true,
+      category: "Documents",
+      done: true,
+    });
+  });
+
+  it("ticks the line that's already on the checklist rather than adding another", () => {
+    show({ country: "AU" }, { days, hotelCountry: "AU", checklist: [item({})] });
+    expect(screen.queryByRole("button", { name: "Add to my checklist" })).toBeNull();
+    addChecklistItem.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Mark as done" }));
+    expect(updateChecklistItem).toHaveBeenCalledWith("c1", { done: true });
+    expect(addChecklistItem).not.toHaveBeenCalled();
+  });
+
+  it("isn't done because someone else's is", () => {
+    const theirs = item({ ownerUserId: null, done: true });
+    const { unmount } = show({}, { days, hotelCountry: "AU", checklist: [theirs] });
+    expect(screen.getByRole("button", { name: /Australia/ })).toHaveTextContent(/ETA needed/);
+    unmount();
+    show({}, { days, hotelCountry: "AU", checklist: [item({ done: true })] });
+    expect(screen.getByRole("button", { name: /Australia/ })).toHaveTextContent(/ETA done/);
+  });
+
+  it("can be put on the checklist for later", () => {
+    show({ country: "AU" }, { days, hotelCountry: "AU" });
+    fireEvent.click(screen.getByRole("button", { name: "Add to my checklist" }));
+    expect(addChecklistItem).toHaveBeenCalledWith(
+      "ETA for Australia",
+      expect.objectContaining({ personal: true, done: false }),
+    );
+    expect(screen.getByRole("button", { name: "Mark as done" })).toHaveFocus();
+  });
+
+  it("can be undone, once by a double tap too", () => {
+    show({ country: "AU" }, { days, hotelCountry: "AU", checklist: [item({ done: true })] });
+    expect(screen.getByText("You marked this as done")).toBeInTheDocument();
+    expect(screen.queryByText(/^Apply by/)).toBeNull();
+    const button = screen.getByRole("button", { name: "Not done yet" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(updateChecklistItem).toHaveBeenCalledTimes(1);
+    expect(updateChecklistItem).toHaveBeenCalledWith("c1", { done: false });
+  });
+
+  it("goes back to how it was on Undo", () => {
+    const said = vi.spyOn(toast, "success");
+    const undo = () =>
+      (said.mock.lastCall![1]!.action as unknown as { onClick: () => void }).onClick();
+    const { unmount } = show({ country: "AU" }, { days, hotelCountry: "AU" });
+    fireEvent.click(screen.getByRole("button", { name: "Mark as done" }));
+    undo();
+    expect(removeChecklistItem).toHaveBeenCalledWith("new-item");
+    unmount();
+    show({ country: "AU" }, { days, hotelCountry: "AU", checklist: [item({})] });
+    fireEvent.click(screen.getByRole("button", { name: "Mark as done" }));
+    undo();
+    expect(updateChecklistItem).toHaveBeenLastCalledWith("c1", { done: false });
+    expect(removeChecklistItem).toHaveBeenCalledTimes(1);
+  });
+
+  it("is listed next to the arrival card's own status, not instead of it", async () => {
+    permits["TH"] = { ...permits["AU"]!, countryCode: "TH", name: "a pass", label: "Pass" };
+    try {
+      vi.setSystemTime(new Date("2027-04-30T10:00:00"));
+      const { unmount } = show();
+      expect(countryRow(/Thailand/)).toHaveTextContent(/Pass needed.*Open now/);
+      unmount();
+      cards = [card({})];
+      show();
+      await waitFor(() =>
+        expect(countryRow(/Thailand/)).toHaveTextContent(/Pass needed.*Card saved/),
+      );
+    } finally {
+      delete permits["TH"];
+    }
+  });
+
+  it("is offered on arrival too when the country sells it there", () => {
+    const there = { url: "https://example.gov/form", button: "Fill in the form" };
+    permits["TH"] = { ...permits["AU"]!, countryCode: "TH", label: "Visa", onArrival: there };
+    try {
+      show();
+      expect(countryRow(/Thailand/)).toHaveTextContent(/Visa: before you go or on arrival/);
+    } finally {
+      delete permits["TH"];
+    }
+  });
+
+  it("warns when the trip enters the country more than once", () => {
+    const usual = permits["AU"]!;
+    permits["AU"] = { ...usual, twice: "Each visit needs its own." };
+    const back = [
+      ...days,
+      { date: "2027-05-04", destinationId: "d-th" },
+      { date: "2027-05-08", destinationId: "d-au" },
+    ];
+    try {
+      const { unmount } = show({ country: "AU" }, { days, hotelCountry: "AU" });
+      expect(screen.queryByText("Each visit needs its own.")).toBeNull();
+      unmount();
+      show({ country: "AU" }, { days: back, hotelCountry: "AU" });
+      expect(screen.getByText("Each visit needs its own.")).toBeInTheDocument();
+    } finally {
+      permits["AU"] = usual;
+    }
+  });
+
+  it("doesn't use the trip's dates for a country that isn't on it", () => {
+    show({ country: "AU" });
+    expect(screen.getByText("Apply before you travel")).toBeInTheDocument();
+  });
+
+  it("unticks every line it was ticked on", () => {
+    const two = [item({ done: true }), item({ id: "c2", done: true })];
+    show({ country: "AU" }, { days, hotelCountry: "AU", checklist: two });
+    fireEvent.click(screen.getByRole("button", { name: "Not done yet" }));
+    expect(updateChecklistItem.mock.calls).toEqual([
+      ["c1", { done: false }],
+      ["c2", { done: false }],
+    ]);
+  });
+
+  it("isn't asked for once the trip is over, even for a country without a day", async () => {
+    vi.setSystemTime(new Date("2027-06-10T10:00:00"));
+    const { unmount } = show({}, { hotelCountry: "AU" });
+    expect(screen.getByRole("button", { name: /Australia/ })).toHaveTextContent(/Trip is over/);
+    expect(screen.queryByText(/ETA needed/)).toBeNull();
+    unmount();
+    const page = show({ country: "AU" }, { hotelCountry: "AU" });
+    expect(screen.queryByText(/^Apply (by|now|before)/)).toBeNull();
+    page.unmount();
+    cards = [card({ countryCode: "AU" })];
+    show({}, { hotelCountry: "AU" });
+    await waitFor(() => expect(countryRow(/Australia/)).toHaveTextContent(/Card saved/));
   });
 });
 

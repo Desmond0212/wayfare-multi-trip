@@ -10,7 +10,7 @@ const SEND = "Review and submit";
 export const VN: ArrivalForm = {
   countryCode: "VN",
   need: "optional",
-  other: "Recommended",
+  status: "Recommended",
   name: "Pre-arrival Information (PAI) declaration",
   url: "https://prearrival.immigration.gov.vn",
   summary:

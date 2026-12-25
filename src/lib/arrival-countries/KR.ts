@@ -19,25 +19,20 @@ const NO_KETA = "Only without a K-ETA";
 
 export const KR: ArrivalForm = {
   countryCode: "KR",
-  need: "other",
-  other: "K-ETA needed",
-  name: "K-ETA",
-  url: "https://www.k-eta.go.kr/portal/newapply/index.do",
+  need: "permit",
+  name: null,
+  url: null,
   summary:
-    "Malaysians aged 18 to 64 need an approved K-ETA before they board, also for direct flights to Jeju. With a K-ETA you don't fill in Korea's arrival card.",
-  window:
-    "Before you board. The Korean embassy in Malaysia says to apply at least 1 month before your trip.",
-  opensDaysBefore: null,
-  fee: "KRW 10,000 per person plus a card charge of about 3%, not refundable.",
-  youGet:
-    "An approval linked to your passport, for 3 years or until the passport expires. Check it under My Page after you log in.",
+    "With a K-ETA you don't fill in Korea's arrival card. The K-ETA questions are below, with what to put for a Malaysian passport.",
   entry: "No visa for up to 90 days each time, with an approved K-ETA.",
   tips: [
-    "You don't need a K-ETA if you are 17 or under, or 65 or over, on the day you enter, or if you hold a valid Korean visa or residence card. You then normally fill in the arrival card instead.",
+    "If you don't need a K-ETA because of your age or a Korean visa, you normally fill in the arrival card instead.",
     "The online arrival card (www.e-arrivalcard.go.kr) is closed from 14 December 2026 to 6 January 2027, and the dates may change. Until it's back, fill in the paper card on the plane or at the airport.",
+    "The site now shows only one way to apply: with an account. If you applied without one on or before 14 December 2026, sign up with the same email address to see your result.",
+    "To see your answer, log in and open Check Application Results. If your K-ETA is refused, you need to apply for a visa.",
+    "If your dates, address, phone number in Korea or reason for the trip change, log in and use Update Travel Information before you fly. Do the same for a new trip with a K-ETA you already have. If you don't, you could be refused entry.",
     "If you only change planes, you need a K-ETA when you must pass immigration, for example to collect your bags and check them in again.",
     "Your passport and personal details can't be changed after you apply. A mistake or a new passport means a new application and a new fee.",
-    "Results usually come within 72 hours but can take longer. If your K-ETA is refused, you need to apply for a visa.",
     "Some agency sites charge far more than KRW 10,000. Apply only on www.k-eta.go.kr or in the K-ETA app.",
   ],
   dateFormat: "DD MMM YYYY",
@@ -214,7 +209,7 @@ export const KR: ArrivalForm = {
       section: ITINERARY,
       detail: "arriveDate",
       answer: "The day you land in Korea",
-      meaning: "You can change it later if your trip changes.",
+      meaning: "If your trip changes, update it on the K-ETA site before you fly.",
     },
     {
       id: "leaveDate",
