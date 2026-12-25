@@ -6,6 +6,8 @@ export interface AppEnv {
   PHOTOS_DB?: D1Database;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  /** Optional. Geoapify's free-plan key: place search keeps working when OpenStreetMap refuses. */
+  GEOAPIFY_API_KEY?: string;
 }
 
 /**

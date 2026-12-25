@@ -12,7 +12,7 @@ import {
 } from "@/server/auth";
 import type { D1Database } from "@/server/db";
 import type { AppEnv } from "@/server/env";
-import { GeoError, lookupPlace, resolveInput, searchPlaces } from "@/server/geo";
+import { GeoError, lookupPlace, resolveInput, searchPlaces, type GeoContext } from "@/server/geo";
 import { ensureMigrated, PHOTO_MIGRATIONS } from "@/server/migrations";
 import {
   TripError,
@@ -267,6 +267,12 @@ export async function handleApi(
     }
 
     // ---- place lookup (signed-in only, so the free services aren't open to everyone) ----
+    const geo: GeoContext = {
+      origin: url.origin,
+      geoapifyKey: env.GEOAPIFY_API_KEY?.trim() || null,
+      cache: db,
+      ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+    };
     if (path === "/api/geo/search" && method === "GET") {
       await requireUser(db, request);
       const lat = Number(url.searchParams.get("lat"));
@@ -275,27 +281,26 @@ export async function handleApi(
         url.searchParams.has("lat") && Number.isFinite(lat) && Number.isFinite(lng)
           ? { lat, lng }
           : null;
-      const results = await searchPlaces(
+      const found = await searchPlaces(
         {
           q: url.searchParams.get("q") ?? "",
           countryCodes: (url.searchParams.get("countries") ?? "").split(",").filter(Boolean),
           near,
           kind: url.searchParams.get("kind") === "city" ? "city" : "place",
         },
-        url.origin,
-        options.fetchImpl,
+        geo,
       );
-      return json(200, { results });
+      return json(200, found);
     }
     if (path === "/api/geo/resolve" && method === "POST") {
       await requireUser(db, request);
-      return json(200, await resolveInput(await readJson(request), url.origin, options.fetchImpl));
+      return json(200, await resolveInput(await readJson(request), geo));
     }
     if (path === "/api/geo/lookup" && method === "GET") {
       await requireUser(db, request);
       return json(
         200,
-        await lookupPlace(url.searchParams.get("ref") ?? "", url.origin, options.fetchImpl),
+        await lookupPlace(url.searchParams.get("ref") ?? "", geo, url.searchParams.get("wikidata")),
       );
     }
 

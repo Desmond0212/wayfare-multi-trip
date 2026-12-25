@@ -73,8 +73,11 @@ function Privacy() {
               Fonts.
             </li>
             <li>
-              <strong>OpenStreetMap, Wikidata and Wikimedia Commons</strong> look up places you add.
-              Wayfare&apos;s server sends them only what you typed or pasted, not who you are.
+              <strong>OpenStreetMap, Wikidata and Wikimedia Commons</strong> look up places you add
+              (and <strong>Geoapify</strong> when OpenStreetMap is busy). Wayfare&apos;s server
+              sends them only what you typed or the place name read from a pasted link, not who you
+              are. To follow a Google short link, the server asks Google where the link leads.
+              Search results are kept for a week to save asking again; they are not linked to you.
             </li>
             <li>
               Your browser loads <strong>map tiles</strong> from OpenStreetMap,{" "}

@@ -1,8 +1,9 @@
 /** Country and city search, shared by the new-trip wizard and trip settings. */
 import { Search } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { inputClass } from "@/components/more/ui";
-import { geoSearch, type PlaceCandidate } from "@/lib/api-client";
+import { ExternalLink } from "@/components/ExternalLink";
+import { geoSearch, HttpError, type GeoSource, type PlaceCandidate } from "@/lib/api-client";
 import { countryName, flagEmoji, POPULAR_COUNTRIES, searchCountries } from "@/lib/countries";
 import { cn } from "@/lib/utils";
 
@@ -93,7 +94,7 @@ export interface PickedCity {
   city: string;
   lat: number;
   lng: number;
-  osmRef: string;
+  osmRef: string | null;
 }
 
 /** City search inside one country (OpenStreetMap through our server). */
@@ -109,60 +110,99 @@ export function CitySearch({
   const id = useId();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PlaceCandidate[]>([]);
-  const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+  const [source, setSource] = useState<GeoSource>("openstreetmap");
+  // What was last searched for. OpenStreetMap's policy forbids search-as-you-type, so the
+  // search runs only when asked (Enter or the Search button).
+  const [searched, setSearched] = useState<string | null>(null);
+  const [state, setState] = useState<"idle" | "loading" | "error" | "busy" | "blocked">("idle");
+  // Results handed to onPick here. A Geoapify city has no OpenStreetMap id to exclude it by.
+  const [picked, setPicked] = useState<string[]>([]);
+  const request = useRef(0);
 
-  useEffect(() => {
+  function search(event?: React.FormEvent) {
+    event?.preventDefault();
     const q = query.trim();
-    if (q.length < 2) {
-      setResults([]);
-      setState("idle");
-      return;
-    }
-    let cancelled = false;
+    if (q.length < 2) return;
+    const current = ++request.current;
+    setSearched(q);
     setState("loading");
-    const timer = setTimeout(() => {
-      geoSearch({ q, countries: [countryCode], kind: "city" })
-        .then((r) => {
-          if (cancelled) return;
-          setResults(r.results);
-          setState("idle");
-        })
-        .catch(() => {
-          if (!cancelled) setState("error");
-        });
-    }, 350);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [query, countryCode]);
+    geoSearch({ q, countries: [countryCode], kind: "city" })
+      .then((r) => {
+        if (current !== request.current) return;
+        setResults(r.results);
+        setSource(r.source);
+        setState("idle");
+      })
+      .catch((error: unknown) => {
+        if (current !== request.current) return;
+        setResults([]);
+        setState(
+          !(error instanceof HttpError)
+            ? "error"
+            : error.code === "lookup-blocked"
+              ? "blocked"
+              : error.status === 503
+                ? "busy"
+                : "error",
+        );
+      });
+  }
 
-  const shown = results.filter((r) => !exclude.includes(r.ref));
+  const shown = results.filter((r) => !exclude.includes(r.ref) && !picked.includes(r.ref));
 
   return (
     <div className="space-y-2">
       <label htmlFor={id} className="sr-only">
         Add a city in {countryName(countryCode)}
       </label>
-      <input
-        id={id}
-        type="search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder={`Add a city in ${countryName(countryCode)}`}
-        autoComplete="off"
-        className={inputClass}
-      />
-      {query.trim().length >= 2 && (
+      <form onSubmit={search} className="flex gap-2">
+        <input
+          id={id}
+          type="search"
+          enterKeyHint="search"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            // A new query drops the old one's results, even if they're still on their way.
+            request.current++;
+            setSearched(null);
+            setResults([]);
+            setState("idle");
+          }}
+          placeholder={`Add a city in ${countryName(countryCode)}`}
+          autoComplete="off"
+          className={inputClass}
+        />
+        <button
+          type="submit"
+          disabled={query.trim().length < 2 || state === "loading"}
+          className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+        >
+          <Search className="size-4" aria-hidden />
+          Search
+        </button>
+      </form>
+      {searched !== null && (
         <div aria-live="polite">
           {state === "loading" && <p className="px-1 text-sm text-muted-foreground">Searching…</p>}
+          {state === "busy" && (
+            <p className="px-1 text-sm text-destructive">
+              The free map search is busy. Try again in a minute, or skip the city for now.
+            </p>
+          )}
+          {state === "blocked" && (
+            <p className="px-1 text-sm text-destructive">
+              The free map search isn&apos;t answering Wayfare right now. Skip the city for now and
+              add it later in trip settings.
+            </p>
+          )}
           {state === "error" && (
             <p className="px-1 text-sm text-destructive">
-              Couldn&apos;t search right now. Check your connection, or skip the city for now.
+              Couldn&apos;t search right now. Try again, or skip the city for now.
             </p>
           )}
           {state === "idle" && shown.length === 0 && (
-            <p className="px-1 text-sm text-muted-foreground">No city found for “{query}”.</p>
+            <p className="px-1 text-sm text-muted-foreground">No city found for “{searched}”.</p>
           )}
           {state === "idle" && shown.length > 0 && (
             <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
@@ -171,9 +211,17 @@ export function CitySearch({
                   <button
                     type="button"
                     onClick={() => {
-                      onPick({ city: r.name, lat: r.lat, lng: r.lng, osmRef: r.ref });
+                      if (!/^[NWR]\d+$/.test(r.ref)) setPicked((p) => [...p, r.ref]);
+                      onPick({
+                        city: r.name,
+                        lat: r.lat,
+                        lng: r.lng,
+                        // Only OpenStreetMap ids; a Geoapify result without one has none.
+                        osmRef: /^[NWR]\d+$/.test(r.ref) ? r.ref : null,
+                      });
                       setQuery("");
                       setResults([]);
+                      setSearched(null);
                     }}
                     className="flex min-h-11 w-full flex-col justify-center px-3 py-2 text-left hover:bg-secondary"
                   >
@@ -185,6 +233,19 @@ export function CitySearch({
                 </li>
               ))}
             </ul>
+          )}
+          {state === "idle" && shown.length > 0 && source === "geoapify" && (
+            <p className="mt-1 px-1 text-xs text-muted-foreground">
+              Search by{" "}
+              <ExternalLink
+                href="https://www.geoapify.com/"
+                variant="plain"
+                className="min-h-0 text-xs"
+              >
+                Geoapify
+              </ExternalLink>{" "}
+              · © OpenStreetMap contributors
+            </p>
           )}
         </div>
       )}

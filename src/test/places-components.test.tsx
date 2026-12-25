@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AddPlaceDialog,
   destinationFor,
+  linkIn,
   lookupErrorMessage,
   placeFromCandidates,
 } from "@/components/places/AddPlaceDialog";
@@ -94,6 +95,7 @@ describe("AddPlaceDialog", () => {
     geoResolve.mockResolvedValue({
       understood: { from: "text", name: "banh mi huynh hoa", lat: null, lng: null },
       candidates: [candidate(), candidate({ ref: "N2", name: "Other Bánh Mì", address: null })],
+      source: "openstreetmap",
     });
     geoLookup.mockResolvedValue({
       candidate: candidate({ openingHours: "Mo-Su 14:30-23:00" }),
@@ -121,7 +123,7 @@ describe("AddPlaceDialog", () => {
     expect(geoResolve).toHaveBeenCalledWith(
       expect.objectContaining({
         input: "banh mi huynh hoa",
-        countryCodes: ["vn"],
+        countryCodes: ["VN"],
         near: { lat: 10.776, lng: 106.7 },
       }),
     );
@@ -174,6 +176,184 @@ describe("AddPlaceDialog", () => {
   });
 });
 
+describe("AddPlaceDialog when nothing is found", () => {
+  it("offers to add the place it read, keeping the link", async () => {
+    geoResolve.mockResolvedValue({
+      understood: { from: "google-link", name: "Whose Studio", lat: 10.78, lng: 106.7 },
+      candidates: [],
+      source: "openstreetmap",
+    });
+    const { actions } = renderInTrip(
+      <AddPlaceDialog
+        open
+        onOpenChange={() => {}}
+        defaultDestinationId="dest-1"
+        onAdded={() => {}}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Link or place name"), {
+      target: { value: "https://share.google/abc" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Find it" }));
+    expect(
+      await screen.findByText(/“Whose Studio” isn't on OpenStreetMap yet/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/keep your link/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add “Whose Studio” myself" }));
+    await waitFor(() => expect(screen.getByLabelText("Name")).toHaveValue("Whose Studio"));
+    fireEvent.click(screen.getByRole("button", { name: "Save place" }));
+    expect(actions.addPlace).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "Whose Studio",
+        provider: "manual",
+        sourceUrl: "https://share.google/abc",
+      }),
+    );
+  });
+
+  it("says when a link couldn't be read", async () => {
+    geoResolve.mockResolvedValue({
+      understood: { from: "google-link", name: null, lat: null, lng: null },
+      candidates: [],
+      source: "openstreetmap",
+    });
+    renderInTrip(
+      <AddPlaceDialog
+        open
+        onOpenChange={() => {}}
+        defaultDestinationId="dest-1"
+        onAdded={() => {}}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Link or place name"), {
+      target: { value: "https://share.google/xyz" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Find it" }));
+    expect(await screen.findByText(/couldn't read a place from that link/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add it myself" })).toBeInTheDocument();
+  });
+
+  it("credits Geoapify when it answered, and keeps the details when the lookup can't", async () => {
+    geoResolve.mockResolvedValue({
+      understood: { from: "text", name: "ben thanh", lat: null, lng: null },
+      candidates: [candidate({ ref: "G:51abc", wikidata: "Q1" })],
+      source: "geoapify",
+    });
+    geoLookup.mockResolvedValue({ candidate: null, image: null });
+    const { actions } = renderInTrip(
+      <AddPlaceDialog
+        open
+        onOpenChange={() => {}}
+        defaultDestinationId="dest-1"
+        onAdded={() => {}}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Link or place name"), {
+      target: { value: "ben thanh" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Find it" }));
+    expect(await screen.findByRole("link", { name: /Geoapify/ })).toHaveAttribute(
+      "href",
+      "https://www.geoapify.com/",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("button", { name: "Save place" });
+    expect(geoLookup).toHaveBeenCalledWith("G:51abc", "Q1");
+    fireEvent.click(screen.getByRole("button", { name: "Save place" }));
+    expect(actions.addPlace).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "Bánh Mì Huỳnh Hoa",
+        provider: "osm",
+        providerRef: null,
+        address: "26 Lê Thị Riêng, District 1",
+      }),
+    );
+  });
+});
+
+describe("AddPlaceDialog review fixes", () => {
+  function open() {
+    return renderInTrip(
+      <AddPlaceDialog
+        open
+        onOpenChange={() => {}}
+        defaultDestinationId="dest-1"
+        onAdded={() => {}}
+      />,
+    );
+  }
+
+  it("doesn't offer a page headline as the place's name", async () => {
+    geoResolve.mockResolvedValue({
+      understood: {
+        from: "link-title",
+        name: "10 Best Cafés in Da Lat (2026 Guide)",
+        lat: null,
+        lng: null,
+      },
+      candidates: [],
+      source: "openstreetmap",
+    });
+    open();
+    fireEvent.change(screen.getByLabelText("Link or place name"), {
+      target: { value: "https://example.com/blog/dalat-cafes" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Find it" }));
+    expect(await screen.findByText("No matching place on OpenStreetMap.")).toBeInTheDocument();
+    expect(screen.queryByText(/isn't on OpenStreetMap yet/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add it myself" }));
+    await waitFor(() => expect(screen.getByLabelText("Name")).toHaveValue(""));
+  });
+
+  it("speaks of a point, not a link, for typed coordinates", async () => {
+    geoResolve.mockResolvedValue({
+      understood: { from: "text", name: null, lat: 0, lng: 0 },
+      candidates: [],
+      source: "openstreetmap",
+    });
+    open();
+    fireEvent.change(screen.getByLabelText("Link or place name"), {
+      target: { value: "0, 0" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Find it" }));
+    expect(await screen.findByText("Nothing on the map at that point.")).toBeInTheDocument();
+    expect(screen.queryByText(/that link/)).not.toBeInTheDocument();
+  });
+
+  it("measures typed coordinates' results 'from that point'", async () => {
+    geoResolve.mockResolvedValue({
+      understood: { from: "text", name: null, lat: 10.7769, lng: 106.7009 },
+      candidates: [candidate({ distanceFromLinkM: 12 })],
+      source: "openstreetmap",
+    });
+    open();
+    fireEvent.change(screen.getByLabelText("Link or place name"), {
+      target: { value: "10.7769, 106.7009" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Find it" }));
+    expect(await screen.findByText(/from that point/)).toBeInTheDocument();
+  });
+
+  it("keeps the link, not the whole text, when words come with it", async () => {
+    geoResolve.mockResolvedValue({
+      understood: { from: "google-link", name: "Win Villa Coffee", lat: null, lng: null },
+      candidates: [],
+      source: "openstreetmap",
+    });
+    const { actions } = open();
+    fireEvent.change(screen.getByLabelText("Link or place name"), {
+      target: { value: "Win Villa Coffee https://maps.app.goo.gl/abc" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Find it" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add “Win Villa Coffee” myself" }));
+    await waitFor(() => expect(screen.getByLabelText("Name")).toHaveValue("Win Villa Coffee"));
+    fireEvent.click(screen.getByRole("button", { name: "Save place" }));
+    expect(actions.addPlace).toHaveBeenCalledWith(
+      expect.objectContaining({ sourceUrl: "https://maps.app.goo.gl/abc" }),
+    );
+  });
+});
+
 describe("add-place helpers", () => {
   it("saves several picks as one place with branches", () => {
     const fields = placeFromCandidates(
@@ -199,8 +379,15 @@ describe("add-place helpers", () => {
     expect(destinationFor(candidate(), [tokyo, DESTINATION])).toBe("dest-1");
   });
 
+  it("finds a link inside text", () => {
+    expect(linkIn("Cafe X https://maps.app.goo.gl/abc.")).toBe("https://maps.app.goo.gl/abc");
+    expect(linkIn("Cafe X")).toBeNull();
+  });
+
   it("words errors kindly", () => {
     expect(lookupErrorMessage(new TypeError("fetch failed"))).toMatch(/offline/);
     expect(lookupErrorMessage(new HttpError(400, "bad-link"))).toMatch(/link/);
+    expect(lookupErrorMessage(new HttpError(503, "lookup-blocked"))).toMatch(/isn't answering/);
+    expect(lookupErrorMessage(new HttpError(503, "lookup-busy"))).toMatch(/busy/);
   });
 });

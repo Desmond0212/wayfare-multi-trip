@@ -9,8 +9,9 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   commits that are already on GitHub.
 - **$0 rule.** Every service must stay on a free tier that needs no card. Flag anything that
   could cost money before using it.
-- **Secrets.** Never put secret values in the repo. `GOOGLE_CLIENT_ID` and
-  `GOOGLE_CLIENT_SECRET` are set in Cloudflare Pages → Settings → Variables and secrets.
+- **Secrets.** Never put secret values in the repo. `GOOGLE_CLIENT_ID`,
+  `GOOGLE_CLIENT_SECRET` and the optional `GEOAPIFY_API_KEY` are set in Cloudflare Pages →
+  Settings → Variables and secrets. Never log a URL that carries the Geoapify key.
   For local Google sign-in, put them in `dev/.dev.vars` (gitignored).
 - **Databases.** D1 bindings (`DB`, `PHOTOS_DB`) are set in `vite.config.ts`, which writes the
   deployed Cloudflare config; Pages then locks them in its dashboard.
@@ -31,7 +32,14 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
 - Tokens (sessions, invite links) are stored only as SHA-256 hashes.
 - Place facts are shown only with a source (OpenStreetMap, Wikipedia, Google, or a traveller)
   and a fetched date; missing facts read "Not yet verified" and are never guessed.
-- Google Places content (rating, hours, photos) is never stored; only the `place_id`.
+- Google Places content (rating, hours, photos) is never stored; only the `place_id`. A pasted
+  Google link is read only for the name and pin written in it (and its redirects, never the
+  page), and those only steer the OpenStreetMap search (`src/server/google-links.ts`).
+- Place search follows Nominatim's usage policy: searches run only when the person asks (never
+  as they type), one at a time per server, results cached in `geo_cache`, and a refusal pauses
+  asking. Why: the public service blocks apps that don't, and it serves every Wayfare user.
+- Geoapify (optional backup) results are credited "Search by Geoapify" where shown, and only
+  its OpenStreetMap results are kept, saved as OpenStreetMap facts.
 - The test sign-in (`/api/auth/dev`) exists only when `import.meta.env.DEV` is true.
 - Dev-only code (`src/server/dev-env.ts`, wrangler) is imported only behind
   `import.meta.env.DEV`, so it never reaches the Cloudflare bundle.
