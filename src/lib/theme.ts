@@ -13,7 +13,7 @@ export const THEME_KEY = "wayfare:theme";
 export const THEME_SCRIPT = `try{if(localStorage.getItem("${THEME_KEY}")==="dark")document.documentElement.classList.add("dark")}catch{}`;
 
 /** The browser's own bars, in the colours of src/styles.css. */
-const BAR: Record<Theme, string> = { light: "#1f3d32", dark: "#0f1a15" };
+const BAR: Record<Theme, string> = { light: "#1f3d32", dark: "#1b1b1b" };
 
 const listeners = new Set<() => void>();
 /** What was tapped, until the screen has caught up with it. */

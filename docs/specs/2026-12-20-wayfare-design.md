@@ -83,7 +83,7 @@ own. Invites are links the traveller shares themselves (WhatsApp, Telegram…).
     doesn't suggest it again. The card keeps its height while the weather loads, so the lists below
     never move by themselves.
 14. **Light and dark (Your trips, Account, More):** light unless the person switches; the choice stays
-    on the device.
+    on the device. Dark is a plain dark grey with mint for buttons and links.
 
 - **Add place A–D:**
   - **A:** paste a link or type a name.

@@ -203,7 +203,7 @@ const COVERS = [
   "from-[#d98b4f] via-[#8f3f22] to-[#3b2a22]",
   "from-[#e9a9b8] via-[#b5506f] to-[#3d2a44]",
   "from-[#9cc6d8] via-[#3f6f93] to-[#22344a]",
-  "from-[#a8c99a] via-[#4f7a4a] to-[#1f3326]",
+  "from-[#a8c99a] via-[#4f7a4a] to-[#1f3326] dark:via-[#6f9a68] dark:to-[#3c3c3c]",
 ];
 
 function coverFor(id: string): string {
