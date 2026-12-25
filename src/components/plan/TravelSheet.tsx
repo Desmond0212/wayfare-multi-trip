@@ -29,7 +29,13 @@ import {
   type TravelMode,
 } from "@/lib/model";
 import { distanceKm, formatKm, grabBookingUrl } from "@/lib/places";
-import { missingFrom, TRANSIT_SOURCES_URL, type Timetable, type TransitRoute } from "@/lib/transit";
+import {
+  findRoute,
+  missingFrom,
+  TRANSIT_SOURCES_URL,
+  type Timetable,
+  type TransitRoute,
+} from "@/lib/transit";
 import {
   bestRoute,
   changesText,
@@ -145,7 +151,10 @@ function Ways({
   const [tapped, setTapped] = useState<string | null>(null);
   const best = bestRoute(hop, times.timetable, limitKm);
   const named = (name: string | null | undefined) => routes.find((r) => r.key === name);
-  const route = named(tapped) ?? named(choice?.route) ?? best;
+  const planRoute = choice?.route
+    ? findRoute(routes, { route: choice.route, lines: choice.lines })
+    : null;
+  const route = named(tapped) ?? planRoute ?? best;
   const canSave = canEdit && !hop.fromHere;
 
   // Minutes somebody types, for the way they're looking at: a train's never end up on the car.
@@ -178,10 +187,14 @@ function Ways({
     if (chosen) return onClose();
     if (mode !== "transit" || !route) return choose();
     // Its minutes at the planned time, not at one somebody is only trying out.
-    const atPlanned = timesOf(planned).timetable?.routes.find((r) => r.key === route.key);
+    const lines = routeLines(route);
+    const atPlanned = findRoute(timesOf(planned).timetable?.routes ?? [], {
+      route: route.key,
+      lines,
+    });
     choose({
       route: route.key,
-      lines: routeLines(route).slice(0, 200),
+      lines: lines.slice(0, 200),
       minutes: (atPlanned ?? route).minutes,
     });
   }
@@ -209,7 +222,7 @@ function Ways({
   const shown = wayOf(mode);
   // The chosen route isn't among what runs at this time.
   const lost =
-    !!choice?.route && !!times.timetable && !named(choice.route) && !hop.past
+    !!choice?.route && !!times.timetable && !planRoute && !hop.past
       ? (choice.lines ?? "The route in the plan")
       : null;
   // No clock times where they'd be somebody's guess: the plan has no time here, the chosen route
@@ -228,7 +241,7 @@ function Ways({
       : null;
   const chosen =
     choice?.mode === mode &&
-    (mode !== "transit" || (choice.route && route ? choice.route === route.key : !tapped));
+    (mode !== "transit" || (choice.route && route ? planRoute === route : !tapped));
   // A route found at another time than the plan's may not run at the plan's.
   const plannedRoutes = tried && !hop.past ? timesOf(planned).timetable : null;
   const onlyThen =
@@ -236,7 +249,7 @@ function Ways({
     !!route &&
     !!planned.time &&
     !!plannedRoutes &&
-    !plannedRoutes.routes.some((r) => r.key === route.key);
+    !findRoute(plannedRoutes.routes, { route: route.key, lines: routeLines(route) });
   const links = mapLinks({
     countryCode: hop.countryCode,
     city,
@@ -268,7 +281,7 @@ function Ways({
           {TRAVEL_MODES.map((m) => {
             const Icon = MODE_ICONS[m];
             const { time: known, loading } = wayOf(m);
-            const by = suggestion.mode === m;
+            const by = suggestion.mode === m && !suggestion.lost;
             return (
               <TabsTrigger
                 key={m}
@@ -322,7 +335,7 @@ function Ways({
             )}
             {onlyThen && (
               <Notice>
-                This route wasn&apos;t found for {planned.time}, the time in the plan.
+                This route isn&apos;t among the ways found for {planned.time}, the time in the plan.
               </Notice>
             )}
             {suggestion.mode === m && suggestion.reason && (
@@ -591,7 +604,12 @@ function Transit({
           <TryAgain onRetry={onRetry} />
         </Notice>
       )}
-      {lost && <Notice>{lost}: not found for this time. This is what was found instead.</Notice>}
+      {lost && (
+        <Notice>
+          {lost} isn&apos;t among the ways found for {hop.when.time}. It may still run: compare in{" "}
+          {app}, or take one of these.
+        </Notice>
+      )}
       <ul className="space-y-2" aria-label="Routes">
         {timetable.routes.map((r) => {
           const open = r.key === route.key;

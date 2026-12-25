@@ -298,7 +298,9 @@ describe("which way the plan suggests", () => {
       route: { key: "JY" },
     });
     // It isn't there then: its own minutes, not another line's, and it says so.
-    expect(wayFor(byLine, times([route(20, { key: "G" })]), prefs)).toMatchObject({
+    const ginza = route(20, { key: "G" });
+    ginza.steps = ginza.steps.map((s) => ("vehicle" in s ? { ...s, name: "Ginza Line" } : s));
+    expect(wayFor(byLine, times([ginza]), prefs)).toMatchObject({
       time: { low: 54, high: 54 },
       route: null,
       lines: "Yamanote Line",
@@ -538,11 +540,35 @@ describe("the words in the plan", () => {
     expect(late.warning).toBe("Nothing seems to run around 04:30. Tap to check");
     expect(at(times([route(30)]))).toEqual({
       main: "Public transport · about 46 min",
-      sub: "Keikyu Airport Line: not found for this time, tap to check",
+      sub: "Keikyu Airport Line · not among the ways found for 04:30, tap to compare",
       warning: null,
     });
     // A phone without the timetable still has its minutes.
     expect(at({ drive, timetable: null }).sub).toBe("Leave by 03:30 · Keikyu Airport Line");
+  });
+
+  it("says that nothing runs, also on a day that goes by public transport", () => {
+    const night = hop({ time: "05:15", when: { time: "05:15", arrive: true } });
+    const byTrain = { ...prefs, ride: "transit" as const };
+    const late = { drive, timetable: timetable([], { why: "late" }) };
+    const warning = "Nothing seems to run around 05:15. Tap to check";
+    expect(words(night, late, byTrain)).toMatchObject({
+      main: "Public transport · about 6.7 km",
+      warning,
+    });
+    // The same for somebody who chose public transport without a route.
+    const choice: TravelChoice = { mode: "transit", from: ueno, to: shinjuku };
+    expect(words({ ...night, choice }, late).warning).toBe(warning);
+    // Minutes somebody typed are their own: a night bus the timetable doesn't know.
+    const typed = words({ ...night, choice: { ...choice, minutes: 50 } }, late);
+    expect(typed).toMatchObject({ main: "Public transport · about 50 min", warning: null });
+    const slow = { drive, timetable: timetable([], { why: "slower-than-walking" }) };
+    expect(words(night, slow, byTrain)).toMatchObject({
+      sub: "No quicker than walking then, tap to compare",
+      warning: null,
+    });
+    // Without a timetable it still isn't known.
+    expect(words(night, { drive, timetable: null }, byTrain).sub).toMatch(/^Time not known/);
   });
 
   it("gives no leaving time from another day's timetable standing in", () => {
@@ -711,6 +737,45 @@ describe("a day's hops", () => {
     expect(coffee!.when.time).toBe("19:30");
     const free = evening.map((s) => ({ ...s, time: null }));
     expect(build(free)[1]!.when).toEqual({ time: "10:00", arrive: false, guess: true });
+  });
+
+  it("goes by a note with a time, too", () => {
+    const at = (first: string) =>
+      build([
+        stop("s1", "d", 0, { placeId: "p1", time: first }),
+        stop("n", "d", 1, { kind: "note", text: "Dinner with Aya", time: "21:30" }),
+        stop("s2", "d", 2, { placeId: "p3" }),
+      ])[0]!;
+    for (const first of ["09:00", "18:00"])
+      expect(at(first)).toMatchObject({
+        date: "2027-03-10",
+        when: { time: "21:30", arrive: false, guess: true },
+      });
+  });
+
+  it("gets people to the station before an early flight, not at ten", () => {
+    const flight = (time: string, slot: Stop["slot"] = null) =>
+      build([
+        stop("s1", "d", 0, { placeId: "p1" }),
+        stop("s2", "d", 1, { placeId: "p2", slot }),
+        stop("s3", "d", 2, { placeId: "p3", time }),
+      ])[0]!.when;
+    expect(flight("06:00")).toEqual({ time: "06:00", arrive: true, guess: true });
+    expect(flight("06:00", "breakfast").time).toBe("06:00");
+    expect(flight("14:00")).toEqual({ time: "10:00", arrive: false, guess: true });
+    // A flight after midnight ends the day; it doesn't start it.
+    expect(flight("00:45").time).toBe("10:00");
+    // Dinner is after the last time planned, but not after the next one.
+    const between = (next: string) =>
+      build([
+        stop("s0", "d", 0, { placeId: "p1", time: "13:00" }),
+        stop("s1", "d", 1, { placeId: "p2" }),
+        stop("s2", "d", 2, { placeId: "p3", slot: "dinner" }),
+        stop("s3", "d", 3, { placeId: "p1", time: next }),
+      ])[1]!.when.time;
+    expect(between("20:00")).toBe("18:30");
+    expect(between("00:45")).toBe("18:30");
+    expect(between("16:00")).toBe("13:00");
   });
 
   it("keeps a night out open until people are home", () => {

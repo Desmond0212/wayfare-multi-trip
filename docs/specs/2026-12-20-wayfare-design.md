@@ -169,11 +169,12 @@ when to leave). A tap compares all three ways. Who decides, in this order:
    for, so it stops counting when either changes (another order, hotel or branch) and comes back
    when they do. A chosen route is found again in the timetable by its lines, so its time follows
    the day; its lines in words and its minutes are saved too, for a phone without the timetable.
-   When the timetable is there but the route isn't in it at that time, the line says so and gives no
-   time to leave. A hop from "my location" is never saved, not even on the phone.
+   Timetables sign and spell lines differently, so it's also known by their names. When it isn't
+   among the ways found for that time, the line says so and gives no time to leave. A hop from "my location" is never saved, not even on the phone.
 2. **This person's walking limit.** Within it, walk.
 3. **The day's setting** (`day.ride`), for a rental car or a rail pass. After a change, one tap does
-   the same on the other days in that city or in that country.
+   the same on the other days in that city or in that country. When nothing runs at that hour, the
+   line says so, whoever chose public transport.
 4. **The suggestion** (`src/lib/travel.ts`): public transport unless it's much slower than a car
    (25 minutes, or 10 where rides are cheap), the wait for a rare bus included. It needn't beat the
    walk by much: past somebody's limit, a metro of two stops still beats a taxi. The limit counts
@@ -192,7 +193,7 @@ earlier one take its place, and then it says so. On the day's own timetable, "le
 real departure, so an hourly bus isn't missed. After midnight it's the next day's timetable, and
 while a city's time zone is only a guess nothing counts as the day's own. Over a border where the
 clocks differ no clock times are shown. A stop without a time is looked up around the last planned
-time before it, and only that is said. Nothing is ever estimated: where no timetable is known, the
+time before it (a note's counts too), or before an early flight by that time, and only that is said. Nothing is ever estimated: where no timetable is known, the
 traveller opens the local map app and types the minutes. A pin inside a big building finds no stops,
 so it's asked once more with a wider circle.
 

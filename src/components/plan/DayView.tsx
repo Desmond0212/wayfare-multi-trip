@@ -217,7 +217,7 @@ export function DayView({
             value={day.ride ?? null}
             canEdit={canEdit}
             city={dayCity(day, trip.destinations)}
-            wider={sameCountry(day, trip.days, trip.destinations)}
+            wider={sameCountry(day, trip.days, trip.destinations, dateIn(hops[0]!.zone))}
             onChange={(ride, days) => days.forEach((d) => actions.updateDay(d.id, { ride }))}
             day={day}
           />
@@ -385,15 +385,21 @@ export function DayView({
   );
 }
 
-/** The trip's other days in the same country, and what to call them: a rental car covers them all. */
-function sameCountry(day: Day, days: Day[], destinations: Destination[]) {
+/**
+ * The trip's other days in the same country, and what to call them: a rental car covers them all.
+ * Days that are over stay as they were.
+ */
+function sameCountry(day: Day, days: Day[], destinations: Destination[], today: string) {
   const countries = new Set(destinations.map((d) => d.countryCode));
   const countryOf = (d: Day) =>
     destinations.find(({ id }) => id === d.destinationId)?.countryCode ??
     (countries.size === 1 ? [...countries][0] : undefined);
   const country = countryOf(day);
   return {
-    days: days.filter((d) => d.id !== day.id && !!country && countryOf(d) === country),
+    days: days.filter(
+      (d) =>
+        d.id !== day.id && !!country && countryOf(d) === country && !(d.date && d.date < today),
+    ),
     name: country && countries.size > 1 ? countryName(country) : null,
   };
 }

@@ -493,11 +493,15 @@ describe("Getting from stop to stop", () => {
     const travel = { ...journey, route: "KK", lines: "Keikyu Airport Line", minutes: 46 };
     const { actions } = await show(trip(toAsakusa({ travel, time: "10:55" })));
     expect(
-      await screen.findByText("Keikyu Airport Line: not found for this time, tap to check"),
+      await screen.findByText(
+        "Keikyu Airport Line · not among the ways found for 10:55, tap to compare",
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Leave by/)).not.toBeInTheDocument();
     const sheet = await openSheet();
-    expect(await sheet.findByText(/^Keikyu Airport Line: not found for this/)).toBeInTheDocument();
+    expect(
+      await sheet.findByText(/^Keikyu Airport Line isn't among the ways found for 10:55/),
+    ).toBeInTheDocument();
     fireEvent.click(sheet.getByRole("button", { name: "Take this route" }));
     expect(vi.mocked(actions.updateStop).mock.calls[0]![1].travel).toMatchObject({ route: "G" });
     cleanup();
@@ -510,6 +514,27 @@ describe("Getting from stop to stop", () => {
     const again = await openSheet();
     await again.findByText(/found no timetable for this way/);
     expect(again.queryByText(/Leave by/)).not.toBeInTheDocument();
+  });
+
+  it("knows the chosen route again under another name", async () => {
+    const travel = { ...journey, route: "X", lines: "Tokyo Metro Ginza Line", minutes: 46 };
+    await show(trip(toAsakusa({ travel, time: "10:55" })));
+    expect(await screen.findByText("Train · about 50 min")).toBeInTheDocument();
+    const sheet = await openSheet();
+    expect(await sheet.findByRole("button", { name: "In the plan" })).toBeInTheDocument();
+    expect(sheet.queryByText(/among the ways found/)).not.toBeInTheDocument();
+  });
+
+  it("doesn't suggest public transport when nothing runs, whatever the day's setting", async () => {
+    // The recorded trains go around ten in the morning.
+    const days = [day("d1", 0, { date: "2026-12-29", ride: "transit" })];
+    await show(trip(toAsakusa({ time: "23:30" }), { days }));
+    expect(
+      await screen.findByText("Nothing seems to run around 23:30. Tap to check"),
+    ).toBeInTheDocument();
+    const sheet = await openSheet();
+    expect(await sheet.findByText(/^Nothing seems to run around 23:30/)).toBeInTheDocument();
+    expect(sheet.queryByText("Suggested")).not.toBeInTheDocument();
   });
 
   it("holds still while somebody types, whatever comes in", async () => {
@@ -690,6 +715,8 @@ describe("Getting from stop to stop", () => {
       day("d2", 1),
       day("d3", 2, { destinationId: "anau" }),
       day("d4", 3, { destinationId: "sydney" }),
+      // Over: what they did there stays as it was.
+      day("d0", 4, { destinationId: "anau", date: "2026-12-20" }),
     ];
     const { actions } = await show(trip(toAsakusa(), { days, destinations }));
     fireEvent.change(await screen.findByLabelText(/If it's far/), { target: { value: "" } });

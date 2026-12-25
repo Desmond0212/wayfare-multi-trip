@@ -90,6 +90,14 @@ export interface Timetable {
   roughWalks?: boolean;
   /** Why there is nothing to show though it does know the area. */
   why?: "late" | "slower-than-walking";
+  /** Trains do run then, only no quicker than walking. */
+  hasTrains?: boolean;
+}
+
+/** A route as a trip keeps it: its lines by their signs, and in words. */
+export interface SavedRoute {
+  route: string;
+  lines?: string | undefined;
 }
 
 export interface TransitAsk {
@@ -107,8 +115,8 @@ export interface TransitAsk {
   poorAbove?: number;
   /** The clocks differ at the two ends: the zone "leave at" is meant in. */
   leaveZone?: string;
-  /** The key of the route in the plan: kept, even when three others are less bother. */
-  wanted?: string;
+  /** The route in the plan: kept, even when three others are less bother. */
+  wanted?: SavedRoute;
 }
 
 // ---------- known gaps ----------
@@ -355,6 +363,23 @@ export function rideName({ vehicle, code, name, towards }: RideStep): string {
   return towards ? `${kind} towards ${towards}` : kind;
 }
 
+const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+/** "Toei Ōedo Line" and "Oedo Line": the same one, with and without its company's name. */
+const sameLine = (a: string, b: string) => a === b || a.endsWith(` ${b}`) || b.endsWith(` ${a}`);
+
+/**
+ * The saved route among those found: by its lines' signs, else by their names. Several timetables
+ * cover one city, and they don't sign or spell a line alike.
+ */
+export function findRoute(routes: TransitRoute[], saved: SavedRoute): TransitRoute | null {
+  const names = saved.lines?.split(", ").map(plain) ?? [];
+  const alike = (route: TransitRoute) => {
+    const found = route.steps.filter(isRide).map((ride) => plain(rideName(ride)));
+    return found.length === names.length && found.every((name, i) => sameLine(name, names[i]!));
+  };
+  return routes.find((r) => r.key === saved.route) ?? routes.find(alike) ?? null;
+}
+
 /** A change feels like about this many minutes more (published figures run from 2 to 10). */
 const PER_CHANGE = 6;
 /** Longer than this without anything running, and it doesn't run at that hour. */
@@ -371,7 +396,7 @@ export function readPlan(
   answer: { itineraries?: ApiItinerary[] },
   ask: Pick<TransitAsk, "from" | "to" | "arrive" | "zone" | "wanted">,
   asked: Date,
-): Pick<Timetable, "routes" | "why"> {
+): Pick<Timetable, "routes" | "why" | "hasTrains"> {
   if (!Array.isArray(answer.itineraries)) throw new Error("bad response");
   const found: TransitRoute[] = [];
   for (const itinerary of answer.itineraries) {
@@ -387,13 +412,18 @@ export function readPlan(
   if (!running.length) return { routes: [], why: "late" };
   const onFoot = walkingMinutes(distanceKm(ask.from, ask.to));
   const useful = running.filter((r) => r.minutes < onFoot);
-  if (!useful.length) return { routes: [], why: "slower-than-walking" };
+  if (!useful.length)
+    return {
+      routes: [],
+      why: "slower-than-walking",
+      ...(railsOf(running).length ? { hasTrains: true } : {}),
+    };
   useful.sort((a, b) => effort(a) - effort(b));
   const routes = useful.filter((r, i) => useful.findIndex((o) => o.key === r.key) === i);
   // A way that's much more bother than the best one is only clutter.
   const limit = Math.max(effort(routes[0]!) * 1.6, effort(routes[0]!) + 15);
   const few = routes.filter((r) => effort(r) <= limit).slice(0, MOST_ROUTES);
-  const wanted = routes.find((r) => r.key === ask.wanted);
+  const wanted = ask.wanted && findRoute(routes, ask.wanted);
   if (wanted && !few.includes(wanted)) few.push(wanted);
   return { routes: few };
 }
@@ -600,9 +630,13 @@ const railsOf = (routes: TransitRoute[]) =>
  * day's own timetable is slow for a reason (a holiday, works on the line, a bus an hour), so there
  * it takes more: no trains at all, as when a city's metro drops out of the timetable.
  */
-const looksPoor = ({ routes, why, exact }: Timetable, { poorAbove = Infinity }: TransitAsk) =>
-  why !== "late" &&
-  (!routes[0] || (routes[0].minutes > poorAbove && !(exact && railsOf(routes).length)));
+function looksPoor(
+  { routes, why, exact, hasTrains }: Timetable,
+  { poorAbove = Infinity }: TransitAsk,
+): boolean {
+  if (why === "late" || (exact && (hasTrains || railsOf(routes).length > 0))) return false;
+  return !routes[0] || routes[0].minutes > poorAbove;
+}
 
 /** Without the wait: an earlier day's bus may suit the hour better and still be the same bus. */
 const leastBother = ({ routes }: Timetable) =>
@@ -634,7 +668,11 @@ export function getTimetable(
   ask: TransitAsk,
   { now = Date.now(), force = false, keep = true }: AskOptions = {},
 ): Promise<Timetable | null> {
-  const { key, first, before, exact, typical } = keysFor(ask, dateIn(ask.zone, new Date(now)));
+  const today = dateIn(ask.zone, new Date(now));
+  const { key, itself, first, before, exact, typical } = keysFor(ask, today);
+  // On the way home after midnight: that evening's own timetable, if it's still here.
+  const evening = ask.date && ask.date < today ? copyOf(itself) : undefined;
+  if (evening) return Promise.resolve(evening);
   const saved = copyOf(key);
   const fresh = !!saved && !force && now - saved.askedAt < freshFor(exact, saved);
   if (fresh && (saved.compared || !looksPoor(saved, ask))) return Promise.resolve(saved);

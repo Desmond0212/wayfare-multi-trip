@@ -123,11 +123,17 @@ export function hopText(
     sub: [first, sub].filter(Boolean).join(" · ") || null,
     warning: null,
   });
-  // The chosen route can't be promised any more, and its old minutes give no time to leave.
+  // It can't be promised, and a chosen route's old minutes give no time to leave.
   if (way.lost === "late")
     return { main, sub, warning: `Nothing seems to run around ${hop.when.time}. Tap to check` };
+  if (way.lost === "slow")
+    return { main, sub: "No quicker than walking then, tap to compare", warning: null };
   if (way.lost)
-    return { main, sub: `${way.lines}: not found for this time, tap to check`, warning: null };
+    return {
+      main,
+      sub: `${way.lines} · not among the ways found for ${hop.when.time}, tap to compare`,
+      warning: null,
+    };
   if (hop.clocksDiffer || !way.mode || !way.time) return { main, sub, warning: null };
   if (way.route && times.timetable?.standIn) return say("Check that it runs that day");
 

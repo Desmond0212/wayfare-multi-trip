@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   __resetTransitForTests,
   daysToAsk,
+  findRoute,
   getTimetable,
   hasTimetable,
   isRide,
@@ -147,8 +148,32 @@ describe("reading a timetable answer", () => {
     const left = readItinerary(itineraries.at(-1)!, TOKYO)!.key;
     expect(few).not.toContain(left);
     expect(all.length).toBeGreaterThan(0);
-    const kept = readPlan({ itineraries }, { ...ask, wanted: left }, at).routes.map((r) => r.key);
+    const kept = readPlan({ itineraries }, { ...ask, wanted: { route: left } }, at).routes.map(
+      (r) => r.key,
+    );
     expect(kept).toEqual([...few, left]);
+  });
+
+  it("knows a saved route again when another timetable signs its lines differently", () => {
+    const [route] = read("tokyo").routes;
+    const [walk, metro, ...rest] = route!.steps;
+    const found = (code: string | null, name: string | null): TransitRoute => ({
+      ...route!,
+      key: code ?? name!,
+      steps: [walk!, { ...metro!, code, name } as TransitRoute["steps"][number], ...rest],
+    });
+    // Both real: Shinjuku to Shin-okachimachi, weeks ahead and in the week itself.
+    const saved = { route: "E", lines: "Toei Ōedo Line" };
+    const oedo = found("Oedo Line", "Oedo Line");
+    expect(findRoute([found("G", "Ginza Line"), oedo], saved)).toBe(oedo);
+    expect(findRoute([found("G", "Ginza Line")], saved)).toBeNull();
+    // Its own sign first, and never a part of a name or number.
+    const same = found("E", "Something Else");
+    expect(findRoute([oedo, same], saved)).toBe(same);
+    expect(findRoute([found("3", "Line 3")], { route: "13", lines: "Line 13" })).toBeNull();
+    expect(
+      findRoute([oedo], { route: "E>TX", lines: "Toei Ōedo Line, Tsukuba Express Line" }),
+    ).toBe(null);
   });
 
   it("drops a bus that would have to fly", () => {
@@ -316,6 +341,18 @@ describe("asking for a timetable", () => {
     expect(metro!.routes[0]!.key).toBe("G");
   });
 
+  it("believes the day's own trains when they're only slower than walking", async () => {
+    fetchMock.mockImplementation(async (url) => tokyoAt(url));
+    const near = { ...ask, to: { lat: 35.665, lng: 139.71 }, date: "2026-12-29", time: "15:00" };
+    expect(await getTimetable(near)).toMatchObject({
+      date: "2026-12-29",
+      exact: true,
+      why: "slower-than-walking",
+      hasTrains: true,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("looks further around a pin that has no stop near it", async () => {
     const nowhere = { itineraries: [], debugOutput: { n_start_offsets: 0, n_dest_offsets: 11 } };
     fetchMock.mockImplementation(async (url) =>
@@ -384,6 +421,10 @@ describe("asking for a timetable", () => {
     vi.setSystemTime(now + 86_400_000);
     __resetTransitForTests();
     expect(savedTimetable(today)).toMatchObject({ date: "2026-12-25", exact: true });
+    // Also on the way home after midnight, when nobody has called it a day yet.
+    fetchMock.mockClear();
+    expect(await getTimetable(today)).toMatchObject({ date: "2026-12-25", exact: true });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("takes even the day itself as typical while the time zone is a guess", async () => {

@@ -8,6 +8,7 @@ import { distanceKm, GRAB_COUNTRIES } from "@/lib/places";
 import type { CachedRoute } from "@/lib/routing";
 import {
   effort,
+  findRoute,
   isRide,
   missingFrom,
   rideName,
@@ -137,10 +138,11 @@ export interface Way {
   /** The minutes were typed by a traveller. */
   typed: boolean;
   /**
-   * The chosen route isn't in the timetable for this time: nothing runs then ("late"), or it only
-   * has other lines or none ("missing"). Then its old minutes say nothing about when to leave.
+   * It was settled on public transport, but nothing runs then ("late"), it's no quicker than
+   * walking ("slow"), or the chosen route isn't among those found ("missing"). Then old minutes say
+   * nothing about when to leave.
    */
-  lost: "late" | "missing" | null;
+  lost: "late" | "slow" | "missing" | null;
   /** Still waiting for an answer that matters. */
   loading: boolean;
 }
@@ -236,27 +238,30 @@ export function wayFor(
     const found = mode
       ? wayBy(mode, hop, times, limitKm)
       : { time: null, km: null, route: null, exact: false, loading: false };
-    return { mode, by, reason, lines: null, typed: false, lost: null, ...found, ...extra };
+    const why = mode === "transit" && !hop.past && !found.route ? times.timetable?.why : undefined;
+    const lost = why ? (why === "late" ? "late" : "slow") : null;
+    return { mode, by, reason, lines: null, typed: false, lost, ...found, ...extra };
   };
 
   const { choice } = hop;
   if (choice) {
     const route =
       choice.mode === "transit" && choice.route
-        ? (times.timetable?.routes.find((r) => r.key === choice.route) ?? null)
+        ? findRoute(times.timetable?.routes ?? [], { route: choice.route, lines: choice.lines })
         : null;
     const { minutes } = choice;
     const extra: Partial<Way> = {};
     if (choice.route || minutes !== undefined) {
-      if (choice.route && times.timetable && !route && !hop.past)
-        extra.lost = times.timetable.why === "late" ? "late" : "missing";
+      const why = hop.past ? undefined : times.timetable?.why;
       // The timetable moves on: a route's time now counts, not the one from when it was chosen.
       // Typed minutes stand alone: they aren't any line's own time.
-      const known = extra.lost === "late" ? undefined : (route?.minutes ?? minutes);
+      const known = choice.route && why ? undefined : (route?.minutes ?? minutes);
       Object.assign(extra, { route, time: known === undefined ? null : exactly(known) });
       if (known !== undefined) extra.loading = false;
-      if (choice.route) extra.lines = choice.lines ?? linesText(choice.route);
-      else extra.typed = true;
+      if (choice.route) {
+        extra.lines = choice.lines ?? linesText(choice.route);
+        if (times.timetable && !why && !route && !hop.past) extra.lost = "missing";
+      } else Object.assign(extra, { typed: true, lost: null });
     }
     return way(choice.mode, "traveller", null, extra);
   }

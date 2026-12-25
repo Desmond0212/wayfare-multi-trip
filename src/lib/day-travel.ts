@@ -65,6 +65,13 @@ export function hopsOf(
     if (time)
       since = { time, nextDay: !!since && (since.nextDay || pastMidnight(since.time, time)) };
   }
+  // And the next one planned after it.
+  const nextAfter = new Map<string, string | null>();
+  let next: string | null = null;
+  for (const { id, time } of [...stops].reverse()) {
+    nextAfter.set(id, next);
+    next = time ?? next;
+  }
   const indexOf = new Map(stops.map((s, i) => [s.id, i]));
   return legs.flatMap((leg): Hop[] => {
     const stop = stopById.get(leg.toStopId);
@@ -78,7 +85,7 @@ export function hopsOf(
     const fromHere = fromDevice && !leg.fromStopId;
     const since = sinceBefore.get(stop.id) ?? null;
     const plan = { dayDate: day.date, since, time: stop.time };
-    const when = whenOf(stop, before?.time ?? null, since);
+    const when = whenOf(stop, before?.time ?? null, since, nextAfter.get(stop.id) ?? null);
     const date = dateAt(plan, when.time);
     const early = new Date(now.getTime() - NIGHT_HOURS);
     return [
@@ -108,13 +115,31 @@ export function hopsOf(
   });
 }
 
-/** Without a time on either stop: about when they're out, never earlier than what came before. */
-function whenOf(stop: Stop, before: string | null, since: Hop["since"]): Hop["when"] {
+/** Earlier than this isn't the start of a day out but the end of one, such as a flight at 00:45. */
+const FIRST_START = "03:00";
+
+/**
+ * When to look a hop up. Without a time on either stop, about when they're out: not before what's
+ * planned earlier in the day (a note with a time counts too), nor after what's planned next.
+ */
+function whenOf(
+  stop: Stop,
+  before: string | null,
+  since: Hop["since"],
+  next: string | null,
+): Hop["when"] {
   if (stop.time) return { time: stop.time, arrive: true };
-  if (before) return { time: before, arrive: false };
+  if (before && since?.time === before) return { time: before, arrive: false };
+  const sameDay =
+    next !== null && next >= FIRST_START && !(since && pastMidnight(since.time, next));
+  const fits = (time: string) =>
+    !(since && (since.nextDay || since.time > time)) && !(sameDay && time > next);
   const usual = stop.slot ? USUAL[stop.slot] : null;
-  const later = usual && !(since && (since.nextDay || since.time > usual)) ? usual : null;
-  return { time: later ?? since?.time ?? MORNING, arrive: false, guess: true };
+  if (usual && fits(usual)) return { time: usual, arrive: false, guess: true };
+  if (since) return { time: since.time, arrive: false, guess: true };
+  // Before an early flight, ten in the morning is hours too late.
+  if (next && !fits(MORNING)) return { time: next, arrive: true, guess: true };
+  return { time: MORNING, arrive: false, guess: true };
 }
 
 /**

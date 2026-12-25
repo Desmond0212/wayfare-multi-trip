@@ -59,7 +59,7 @@ async function answer(
     arrive: when.arrive,
   };
   if (hop.clocksDiffer) ask.leaveZone = hop.zoneBefore;
-  if (hop.choice?.route) ask.wanted = hop.choice.route;
+  if (hop.choice?.route) ask.wanted = { route: hop.choice.route, lines: hop.choice.lines };
   if (times.drive)
     ask.poorAbove = transitLimit(driveRange(times.drive, hop.when.time), hop.countryCode);
   return { timetable: hop.past ? savedTimetable(ask) : await getTimetable(ask, { force, keep }) };
