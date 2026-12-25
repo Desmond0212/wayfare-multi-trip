@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Ride } from "@/lib/model";
 import { distanceKm } from "@/lib/places";
 import { getDrive, getWalk } from "@/lib/routing";
+import { signOutCount } from "@/lib/saved";
 import { getTimetable, savedTimetable, type TransitAsk } from "@/lib/transit";
 import {
   driveRange,
@@ -47,14 +48,44 @@ async function answer(
   // The forecast names the city's zone, and then this is another hop: see `zones` in DayView.
   if (hop.zoneGuessed && hop.city && !hop.past)
     if ((await getForecast(hop.city.lat, hop.city.lng))?.timeZone) return undefined;
-  const { date, zone, zoneGuessed } = hop;
-  const ask: TransitAsk = { from, to, date, zone, zoneGuessed, ...hop.when };
+  const { date, zone, zoneGuessed, when } = hop;
+  const ask: TransitAsk = {
+    from,
+    to,
+    date,
+    zone,
+    zoneGuessed,
+    time: when.time,
+    arrive: when.arrive,
+  };
+  if (hop.clocksDiffer) ask.leaveZone = hop.zoneBefore;
+  if (hop.choice?.route) ask.wanted = hop.choice.route;
   if (times.drive)
     ask.poorAbove = transitLimit(driveRange(times.drive, hop.when.time), hop.countryCode);
   return { timetable: hop.past ? savedTimetable(ask) : await getTimetable(ask, { force, keep }) };
 }
 
-/** Fills in what a hop needs, one answer at a time, telling `onTimes` after each. */
+/** What's left to go on when asking again: nothing that failed. */
+function answered(times: HopTimes): HopTimes {
+  const kept: HopTimes = {};
+  if (times.walk) kept.walk = times.walk;
+  if (times.drive) kept.drive = times.drive;
+  if (times.timetable && !times.timetable.stale) kept.timetable = times.timetable;
+  return kept;
+}
+
+/** The same for the screen, which goes on showing an older timetable meanwhile. */
+function askingAgain(times: HopTimes): HopTimes {
+  const { timetable } = times;
+  if (!timetable?.stale) return answered(times);
+  const { stale: _, ...older } = timetable;
+  return { ...answered(times), timetable: older };
+}
+
+/**
+ * Fills in what a hop needs, one answer at a time, telling `onTimes` after each. It stops when
+ * somebody signs out in between, so the next question isn't asked and kept for the last person.
+ */
 export async function loadHop(
   hop: Hop,
   known: HopTimes,
@@ -62,11 +93,11 @@ export async function loadHop(
   onTimes: (found: Partial<HopTimes>) => void,
   { all = false, again = false }: LoadOptions = {},
 ): Promise<void> {
-  let times: HopTimes = again
-    ? Object.fromEntries(Object.entries(known).filter(([, value]) => value !== null))
-    : known;
+  let times: HopTimes = again ? answered(known) : known;
+  const started = signOutCount();
   const fill = async (need: keyof HopTimes): Promise<boolean> => {
     if (times[need] !== undefined) return true;
+    if (signOutCount() !== started) return false;
     const found = await answer(need, hop, times, again);
     onTimes(found ?? {});
     times = { ...times, ...found };
@@ -98,9 +129,12 @@ export function useHopTimes(hops: Hop[], prefs: Prefs) {
 
   const load = useCallback((hop: Hop, options?: LoadOptions) => {
     const key = hopKey(hop);
+    const before = latest.current.known[key] ?? {};
+    // Back to "looking it up", so a tap on "Try again" shows.
+    if (options?.again) setKnown((all) => ({ ...all, [key]: askingAgain(all[key] ?? {}) }));
     void loadHop(
       hop,
-      latest.current.known[key] ?? {},
+      before,
       latest.current.prefs,
       // Kept by hop, so a late answer never lands on another one.
       (found) => setKnown((all) => ({ ...all, [key]: { ...all[key], ...found } })),
@@ -134,7 +168,9 @@ export function useHopTimes(hops: Hop[], prefs: Prefs) {
   const unreached = hops.some((hop) => {
     const times = known[hopKey(hop)] ?? {};
     const failed = (need: keyof HopTimes) =>
-      times[need] === null && (need !== "timetable" || (hop.timetabled && !hop.past));
+      need === "timetable"
+        ? hop.timetabled && !hop.past && (times.timetable === null || !!times.timetable?.stale)
+        : times[need] === null;
     return needsFor(hop, times, prefs).some(failed);
   });
   useEffect(() => {

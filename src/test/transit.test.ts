@@ -117,6 +117,40 @@ describe("reading a timetable answer", () => {
     expect(rideName(jr!)).toBe("Train towards Nara");
   });
 
+  it("keeps a line's whole name when the company's is all there is to it", () => {
+    const [first] = rides(readItinerary(answers.odaiba[0]!, TOKYO)!);
+    expect(rideName(first!)).toBe("Yurikamome Line");
+  });
+
+  it("reads a way that starts inside a big building, and where the train goes", () => {
+    // From the Petronas Towers: the walk out is marked "cancelled", which only a ride can be.
+    expect(answers.petronas[0]!.legs[0]).toMatchObject({ mode: "WALK", cancelled: true });
+    const route = readItinerary(answers.petronas[0]!, "Asia/Kuala_Lumpur")!;
+    expect(route).toMatchObject({ minutes: 45, changes: 1 });
+    // The timetable says "From Gombak to Putra Heights", the platform only its last stop.
+    expect(rides(route)[0]).toMatchObject({ name: "Kelana Jaya Line", towards: "Putra Heights" });
+    const legs = answers.petronas[0]!.legs.map((l) => ({ ...l, cancelled: l.mode !== "WALK" }));
+    expect(readItinerary({ ...answers.petronas[0]!, legs }, "Asia/Kuala_Lumpur")).toBeNull();
+  });
+
+  it("keeps the route in the plan, also when others are less bother", () => {
+    const ask = { from: shibuya, to: asakusa, arrive: false, zone: TOKYO };
+    const at = new Date(journeys.tokyo.at);
+    const all = readPlan({ itineraries: answers.tokyo }, ask, at).routes.map((r) => r.key);
+    const itineraries = answers.tokyo.map((i, n) => {
+      const slow = n === answers.tokyo.length - 1 ? 60 : 0;
+      const endTime = new Date(Date.parse(i.endTime) + slow * 60_000).toISOString();
+      const legs = i.legs.map((l, k) => (k === i.legs.length - 1 ? { ...l, endTime } : l));
+      return { ...i, endTime, legs };
+    });
+    const few = readPlan({ itineraries }, ask, at).routes.map((r) => r.key);
+    const left = readItinerary(itineraries.at(-1)!, TOKYO)!.key;
+    expect(few).not.toContain(left);
+    expect(all.length).toBeGreaterThan(0);
+    const kept = readPlan({ itineraries }, { ...ask, wanted: left }, at).routes.map((r) => r.key);
+    expect(kept).toEqual([...few, left]);
+  });
+
   it("drops a bus that would have to fly", () => {
     // Bus 260 "takes" four minutes for five kilometres through Taipei.
     const { routes } = read("taipei");
@@ -158,7 +192,11 @@ describe("which day to ask about", () => {
     // A Wednesday in March: next week's Wednesday stands in for it.
     expect(daysToAsk("2027-03-10", "2026-12-25")).toEqual(["2026-12-30", "2026-12-09"]);
     // Same weekday as today: a week from now, not today.
-    expect(daysToAsk("2027-03-12", "2026-12-25")[0]).toBe("2027-01-01");
+    expect(daysToAsk("2027-03-11", "2026-12-24")[0]).toBe("2026-12-31");
+    // Christmas and New Year aren't typical of any weekday, unless they are the day itself.
+    expect(daysToAsk("2027-03-12", "2026-12-26")).toEqual(["2027-01-08", "2026-12-18"]);
+    expect(daysToAsk("2027-03-12", "2027-01-09")).toEqual(["2027-01-15", "2026-12-18"]);
+    expect(daysToAsk("2027-01-01", "2026-12-26")[0]).toBe("2027-01-01");
     // No date yet: a Wednesday.
     expect(daysToAsk(null, "2026-12-25")[0]).toBe("2026-12-30");
   });
@@ -194,6 +232,18 @@ describe("asking for a timetable", () => {
   };
   const days = () =>
     fetchMock.mock.calls.map(([url]) => new URL(url).searchParams.get("time")!.slice(0, 10));
+  /** What's left when the trains are missing: a bus, `later` minutes slower than the train. */
+  const busAt = async (url: string, later = 40) => {
+    const answer = (await tokyoAt(url).json()) as { itineraries: typeof answers.tokyo };
+    const [first] = answer.itineraries;
+    const endTime = new Date(Date.parse(first!.endTime) + later * 60_000).toISOString();
+    const legs = first!.legs.map((l, i) => ({
+      ...l,
+      ...(l.mode === "WALK" ? {} : { mode: "BUS", displayName: "63", routeShortName: "63" }),
+      ...(i === first!.legs.length - 1 ? { endTime } : {}),
+    }));
+    return Response.json({ itineraries: [{ ...first!, endTime, legs }] });
+  };
 
   beforeEach(() => {
     vi.useFakeTimers({ now, toFake: ["Date"] });
@@ -236,16 +286,61 @@ describe("asking for a timetable", () => {
     __resetTransitForTests();
     localStorage.clear();
     fetchMock.mockReset();
-    fetchMock.mockImplementation(async (url) => {
-      if (url.includes("2026-12-09")) return tokyoAt(url);
-      const slow = await tokyoAt(url).json();
-      for (const i of slow.itineraries) {
-        i.endTime = new Date(Date.parse(i.endTime) + 40 * 60_000).toISOString();
-        i.legs.at(-1).endTime = i.endTime;
-      }
-      return Response.json(slow);
-    });
+    fetchMock.mockImplementation(async (url) =>
+      url.includes("2026-12-09") ? tokyoAt(url) : busAt(url),
+    );
     expect(await getTimetable({ ...ask, poorAbove: 55 })).toMatchObject({ date: "2026-12-09" });
+  });
+
+  it("keeps the day's own timetable, however slow, unless its trains are missing", async () => {
+    const soon = { ...ask, date: "2026-12-29", time: "15:00", arrive: true, poorAbove: 40 };
+    // Trains run, only slowly, as on a holiday: that's the truth, and nobody else is asked.
+    fetchMock.mockImplementation(async (url) => tokyoAt(url));
+    expect(await getTimetable(soon)).toMatchObject({ date: "2026-12-29", exact: true });
+    expect(days()).toEqual(["2026-12-29"]);
+
+    // The hourly bus runs both days; three weeks back it only happened to suit the hour better.
+    fetchMock.mockReset().mockImplementation((url) => busAt(url, url.includes("12-08") ? 0 : 20));
+    const bus = await getTimetable({ ...soon, time: "15:10" });
+    expect(bus).toMatchObject({ date: "2026-12-29", exact: true, compared: true });
+    expect(days()).toEqual(["2026-12-29", "2026-12-08"]);
+    // At the same hour, or it would be another bus.
+    expect(fetchMock.mock.calls[1]![0]).toContain("time=2026-12-08T06:10:00Z&arriveBy=true");
+
+    // No trains at all, as when a city's metro drops out: an earlier day says more, and says so.
+    fetchMock
+      .mockReset()
+      .mockImplementation(async (url) => (url.includes("12-08") ? tokyoAt(url) : busAt(url)));
+    const metro = await getTimetable({ ...soon, time: "15:20" });
+    expect(metro).toMatchObject({ date: "2026-12-08", exact: false, standIn: true });
+    expect(metro!.routes[0]!.key).toBe("G");
+  });
+
+  it("looks further around a pin that has no stop near it", async () => {
+    const nowhere = { itineraries: [], debugOutput: { n_start_offsets: 0, n_dest_offsets: 11 } };
+    fetchMock.mockImplementation(async (url) =>
+      url.includes("radius=900") ? tokyoAt(url) : Response.json(nowhere),
+    );
+    const found = await getTimetable(ask);
+    expect(found).toMatchObject({ date: "2026-12-30", roughWalks: true });
+    expect(found!.routes[0]!.key).toBe("G");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Still no stop: no other day has one either, so that's all that is asked.
+    fetchMock.mockReset().mockImplementation(async () => Response.json(nowhere));
+    expect((await getTimetable({ ...ask, date: "2027-03-11" }))!.routes).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await getTimetable({ ...ask, date: "2027-03-11" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("means leaving by the clocks of the place they leave", async () => {
+    fetchMock.mockImplementation(async (url) => tokyoAt(url));
+    const over = { ...ask, date: "2026-12-29", leaveZone: "Asia/Bangkok" };
+    await getTimetable(over);
+    await getTimetable({ ...over, arrive: true });
+    expect(fetchMock.mock.calls[0]![0]).toContain("time=2026-12-29T03:00:00Z");
+    expect(fetchMock.mock.calls[1]![0]).toContain("time=2026-12-29T01:00:00Z");
   });
 
   it("keeps next week's when three weeks back is no better", async () => {
@@ -255,17 +350,9 @@ describe("asking for a timetable", () => {
   });
 
   it("compares a slow answer later when it couldn't be compared at first", async () => {
-    const slow = async (url: string) => {
-      const answer = await tokyoAt(url).json();
-      for (const i of answer.itineraries) {
-        i.endTime = new Date(Date.parse(i.endTime) + 40 * 60_000).toISOString();
-        i.legs.at(-1).endTime = i.endTime;
-      }
-      return Response.json(answer);
-    };
     const byDay = (past: (url: string) => Response | Promise<Response>) =>
       fetchMock.mockImplementation(async (url) =>
-        url.includes("2026-12-09") ? past(url) : slow(url),
+        url.includes("2026-12-09") ? past(url) : busAt(url),
       );
     // First without knowing how long a car takes, so nothing looks poor.
     byDay(tokyoAt);
@@ -339,7 +426,9 @@ describe("asking for a timetable", () => {
     vi.setSystemTime(now + 60 * 86_400_000);
     __resetTransitForTests();
     const old = await getTimetable(ask);
-    expect(old).toMatchObject({ date: "2026-12-30", exact: false });
+    expect(old).toMatchObject({ date: "2026-12-30", exact: false, stale: true });
+    // Only this answer is marked, not the copy.
+    expect(localStorage.getItem("wayfare:transit")).not.toContain("stale");
     // In the last week, too: a typical day beats nothing.
     vi.setSystemTime(Date.parse("2027-03-08T00:00:00Z"));
     __resetTransitForTests();

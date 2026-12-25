@@ -38,6 +38,7 @@ export function distanceKm(from: Coordinates, to: Coordinates): number {
 export function formatKm(km: number): string {
   const metres = Math.round((km * 1000) / 10) * 10;
   if (metres < 1000) return `${metres} m`;
+  if (km >= 100) return `${Math.round(km).toLocaleString("en-US")} km`;
   return `${km.toFixed(1)} km`;
 }
 

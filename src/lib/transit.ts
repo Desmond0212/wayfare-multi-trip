@@ -8,6 +8,7 @@
  * - Timetables reach a few weeks ahead at best and end without a word: past its last day a city
  *   answers with nothing, or with a slow bus instead of its metro. So a trip further off gets the
  *   same weekday next week, compared with one a few weeks back when that looks poor.
+ *   The day itself keeps its own timetable, however slow, unless its trains are missing altogether.
  * - Some places have no timetable, an old one, or one without the metro (`GAPS`). There Wayfare
  *   says so and never guesses a time.
  */
@@ -81,6 +82,12 @@ export interface Timetable {
   askedAt: number;
   /** It looked poor, and the same weekday three weeks before has been asked about too. */
   compared?: boolean;
+  /** The day's own timetable has no trains here, so an earlier one stands in for it. */
+  standIn?: boolean;
+  /** An older copy, shown because the service couldn't be reached. Never saved like this. */
+  stale?: boolean;
+  /** The pin is away from any street (inside a mall, say), so its walks are straight lines. */
+  roughWalks?: boolean;
   /** Why there is nothing to show though it does know the area. */
   why?: "late" | "slower-than-walking";
 }
@@ -98,6 +105,10 @@ export interface TransitAsk {
   zoneGuessed?: boolean;
   /** Above this many minutes the answer looks poor, so another day is worth asking about. */
   poorAbove?: number;
+  /** The clocks differ at the two ends: the zone "leave at" is meant in. */
+  leaveZone?: string;
+  /** The key of the route in the plan: kept, even when three others are less bother. */
+  wanted?: string;
 }
 
 // ---------- known gaps ----------
@@ -227,7 +238,13 @@ function lineOf(leg: ApiLeg, vehicle: Vehicle, zone: string): Pick<RideStep, "co
   // Buses put their two ends here, some timetables a formula; only a line's own name is of use.
   if (vehicle === "bus" || !/[A-Za-z]/.test(name) || /[<>~]| - |['"]/.test(name)) name = null;
   else if (name.startsWith("Tokyo Metro ")) name = name.slice(12);
-  else if (agency && name.startsWith(`${agency} `)) name = name.slice(agency.length + 1);
+  // Not when that leaves only "Line", as for the Yurikamome.
+  else if (
+    agency &&
+    name.startsWith(`${agency} `) &&
+    !/^line$/i.test(name.slice(agency.length + 1))
+  )
+    name = name.slice(agency.length + 1);
   if (!name && korean && zone === "Asia/Seoul") name = `Line ${korean[1]}`;
   return { code: code || null, name: name && name.length <= 32 ? name : null };
 }
@@ -273,7 +290,8 @@ export function readItinerary(itinerary: ApiItinerary, zone: string): TransitRou
   let reached = 0;
   for (const [i, leg] of legs.entries()) {
     const [from, to] = [at(leg.startTime), at(leg.endTime)];
-    if (!(to >= from) || leg.cancelled) return null;
+    // A walk from a pin inside a building comes back "cancelled" too; only a ride can be.
+    if (!(to >= from) || (leg.cancelled && leg.mode !== "WALK")) return null;
     const minutes = minute(to) - minute(from);
     if (leg.mode === "WALK") {
       const last = steps.at(-1);
@@ -291,7 +309,10 @@ export function readItinerary(itinerary: ApiItinerary, zone: string): TransitRou
     const km = distanceKm({ lat: a[0], lng: a[1] }, { lat: b[0], lng: b[1] });
     if (tooFast(vehicle, km, (to - from) / MINUTE)) return null;
     const between = leg.intermediateStops ?? [];
-    const towards = nameIn(zone, leg.headsign).replace(/^\([^)]*\)\s*/, "");
+    const towards = nameIn(zone, leg.headsign)
+      .replace(/^\([^)]*\)\s*/, "")
+      // Kuala Lumpur names both ends; the platform's sign has only the last stop.
+      .replace(/^From .+ to (?=\S)/, "");
     steps.push({
       vehicle,
       ...lineOf(leg, vehicle, zone),
@@ -348,7 +369,7 @@ export function effort(route: Pick<TransitRoute, "minutes" | "changes" | "slack"
 /** The answer's best few ways, each by other lines. */
 export function readPlan(
   answer: { itineraries?: ApiItinerary[] },
-  ask: Pick<TransitAsk, "from" | "to" | "arrive" | "zone">,
+  ask: Pick<TransitAsk, "from" | "to" | "arrive" | "zone" | "wanted">,
   asked: Date,
 ): Pick<Timetable, "routes" | "why"> {
   if (!Array.isArray(answer.itineraries)) throw new Error("bad response");
@@ -371,7 +392,10 @@ export function readPlan(
   const routes = useful.filter((r, i) => useful.findIndex((o) => o.key === r.key) === i);
   // A way that's much more bother than the best one is only clutter.
   const limit = Math.max(effort(routes[0]!) * 1.6, effort(routes[0]!) + 15);
-  return { routes: routes.filter((r) => effort(r) <= limit).slice(0, MOST_ROUTES) };
+  const few = routes.filter((r) => effort(r) <= limit).slice(0, MOST_ROUTES);
+  const wanted = routes.find((r) => r.key === ask.wanted);
+  if (wanted && !few.includes(wanted)) few.push(wanted);
+  return { routes: few };
 }
 
 /** Walking a straight-line distance by street: about a quarter further, at 4.5 km/h. */
@@ -383,6 +407,9 @@ export function walkingMinutes(straightKm: number): number {
 
 const weekday = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay();
 
+/** Trains run as on a Sunday or not at all: no day to call typical. */
+const isHoliday = (iso: string) => /-(12-25|01-01)$/.test(iso);
+
 /**
  * The days to ask about, best first: the day itself when it's within a week, else the same weekday
  * within the next seven days; then that weekday three weeks before, for timetables that just ended.
@@ -392,9 +419,12 @@ export function daysToAsk(date: string | null, today: string): string[] {
     for (let i = 1; i <= 7; i++) if (weekday(addDays(today, i)) === day) return addDays(today, i);
     return addDays(today, 7);
   };
-  const first =
-    date && date >= today && date <= addDays(today, 6) ? date : ahead(date ? weekday(date) : 3);
-  return [first, addDays(first, -21)];
+  const itself = !!date && date >= today && date <= addDays(today, 6);
+  let first = itself ? date : ahead(date ? weekday(date) : 3);
+  while (!itself && isHoliday(first)) first = addDays(first, 7);
+  let before = addDays(first, -21);
+  while (isHoliday(before)) before = addDays(before, -7);
+  return [first, before];
 }
 
 /** On a day that only stands in for the real one, one daytime answer serves the whole day. */
@@ -474,35 +504,59 @@ async function inTurn<T>(task: () => Promise<T>): Promise<T> {
   }
 }
 
-async function plan(ask: TransitAsk, day: string, time: string, exact = false): Promise<Timetable> {
+interface ApiAnswer {
+  itineraries?: ApiItinerary[];
+  /** How many stops it found near each end. */
+  debugOutput?: { n_start_offsets?: number; n_dest_offsets?: number };
+}
+
+/** It found no stop to start from or to get off at: the pin may be inside a big building. */
+const noStops = ({ itineraries, debugOutput }: ApiAnswer) =>
+  !itineraries?.length && (debugOutput?.n_start_offsets === 0 || debugOutput?.n_dest_offsets === 0);
+/** Metres around such a pin to look for stops, as the crow flies. */
+const WIDER = 900;
+
+async function plan(
+  ask: TransitAsk,
+  day: string,
+  time: string,
+  { exact = false, wider = false }: { exact?: boolean; wider?: boolean } = {},
+): Promise<Timetable> {
   const now = Date.now();
   if (now < pausedUntil) throw new Error("paused");
   recent = recent.filter((t) => now - t < MINUTE);
   if (recent.length >= A_MINUTE) {
     await new Promise((resolve) => setTimeout(resolve, recent[0]! + MINUTE - now));
-    return plan(ask, day, time, exact);
+    return plan(ask, day, time, { exact, wider });
   }
   recent.push(now);
-  const asked = momentIn(ask.zone, day, time);
+  const asked = momentIn((!ask.arrive && ask.leaveZone) || ask.zone, day, time);
   const point = (c: Coordinates) => `${c.lat.toFixed(5)},${c.lng.toFixed(5)}`;
   const url =
     `${PLAN_URL}?fromPlace=${point(ask.from)}&toPlace=${point(ask.to)}` +
     `&time=${asked.toISOString().slice(0, 19)}Z${ask.arrive ? "&arriveBy=true" : ""}` +
-    "&timetableView=false&detailedLegs=false&directModes=&language=en";
+    "&timetableView=false&detailedLegs=false&directModes=&language=en" +
+    (wider ? `&radius=${WIDER}` : "");
+  let answer: ApiAnswer;
   try {
-    const answer = await askInTime(url, 15, async (response) => {
+    answer = await askInTime(url, 15, async (response) => {
       // Asked too often, or having trouble: leave it alone for a while.
       if (response.status === 429 || response.status >= 500) pausedUntil = Date.now() + PAUSE;
       if (!response.ok) throw new Error(String(response.status));
-      return (await response.json()) as { itineraries?: ApiItinerary[] };
+      return (await response.json()) as ApiAnswer;
     });
-    return { ...readPlan(answer, ask, asked), date: day, exact, askedAt: now };
   } catch (error) {
     // Gone altogether: the other legs of the day needn't each find out for themselves.
     if (error instanceof TypeError || (error as Error).name === "AbortError")
       pausedUntil = Math.max(pausedUntil, Date.now() + PAUSE / 4);
     throw error;
   }
+  if (!wider && noStops(answer)) return plan(ask, day, time, { exact, wider: true });
+  const found: Timetable = { ...readPlan(answer, ask, asked), date: day, exact, askedAt: now };
+  if (wider) found.roughWalks = true;
+  // No stop anywhere near, so no other day has one either.
+  if (wider && noStops(answer)) found.compared = true;
+  return found;
 }
 
 const running = new Map<string, Promise<Timetable | null>>();
@@ -529,9 +583,40 @@ export function savedTimetable(ask: TransitAsk, now = Date.now()): Timetable | n
   return copyOf(itself) ?? copyOf(usual) ?? null;
 }
 
-/** Nothing, or much slower than it should be. Not when it only stopped running for the night. */
-const looksPoor = ({ routes, why }: Timetable, { poorAbove = Infinity }: TransitAsk) =>
-  why !== "late" && (!routes[0] || routes[0].minutes > poorAbove);
+/** The same copy, when that's all there is because nobody could be asked. */
+function olderCopy(ask: TransitAsk, now: number): Timetable | null {
+  const saved = savedTimetable(ask, now);
+  return saved && { ...saved, stale: true };
+}
+
+const RAILS: ReadonlySet<Vehicle> = new Set(["train", "metro", "tram"]);
+const railsOf = (routes: TransitRoute[]) =>
+  routes.flatMap((r) =>
+    r.steps.flatMap((s) => (isRide(s) && RAILS.has(s.vehicle) ? s.vehicle : [])),
+  );
+
+/**
+ * Nothing, or much slower than it should be. Not when it only stopped running for the night. The
+ * day's own timetable is slow for a reason (a holiday, works on the line, a bus an hour), so there
+ * it takes more: no trains at all, as when a city's metro drops out of the timetable.
+ */
+const looksPoor = ({ routes, why, exact }: Timetable, { poorAbove = Infinity }: TransitAsk) =>
+  why !== "late" &&
+  (!routes[0] || (routes[0].minutes > poorAbove && !(exact && railsOf(routes).length)));
+
+/** Without the wait: an earlier day's bus may suit the hour better and still be the same bus. */
+const leastBother = ({ routes }: Timetable) =>
+  Math.min(...routes.map((r) => effort({ ...r, slack: 0 })));
+
+/** Whether an earlier day's timetable says more than the one that was asked for. */
+function isBetter(earlier: Timetable, found: Timetable): boolean {
+  const [best] = earlier.routes;
+  if (!best) return false;
+  if (!found.routes.length && !found.why) return true;
+  if (found.routes.some((r) => r.key === best.key)) return false;
+  if (leastBother(earlier) + 5 >= leastBother(found)) return false;
+  return !found.exact || railsOf([best]).some((v) => !railsOf(found.routes).includes(v));
+}
 
 interface AskOptions {
   now?: number;
@@ -557,19 +642,22 @@ export function getTimetable(
   if (already) return already;
   if (force) pausedUntil = 0;
   if (typeof navigator !== "undefined" && navigator.onLine === false)
-    return Promise.resolve(savedTimetable(ask, now));
+    return Promise.resolve(olderCopy(ask, now));
   const typicalAsk = { ...ask, arrive: ask.arrive && typical !== DAYTIME };
+  // For the day itself its own hour, also on an earlier day: like is compared with like.
+  const asking = (day: string) =>
+    exact ? ([ask, day, ask.time] as const) : ([typicalAsk, day, typical] as const);
   const started = era;
   const job = inTurn(async () => {
     try {
-      let best = fresh
-        ? saved
-        : await plan(exact ? ask : typicalAsk, first, exact ? ask.time : typical, exact);
-      if (looksPoor(best, ask)) {
+      let best = fresh ? saved : await plan(...asking(first), { exact });
+      if (!best.compared && looksPoor(best, ask)) {
         // Without an answer it stays uncompared, and the next visit tries this part again.
-        const past = await plan(typicalAsk, before, typical).catch(() => null);
-        if (past?.routes[0] && effort(past.routes[0]) + 5 < leastEffort(best)) best = past;
-        if (past) best = { ...best, compared: true };
+        const wider = best.roughWalks ?? false;
+        const earlier = await plan(...asking(before), { wider }).catch(() => null);
+        if (earlier && isBetter(earlier, best))
+          best = exact ? { ...earlier, standIn: true } : earlier;
+        if (earlier) best = { ...best, compared: true };
       }
       if (started === era) {
         if (keep) writeCache(key, best);
@@ -577,7 +665,7 @@ export function getTimetable(
       }
       return best;
     } catch {
-      return savedTimetable(ask, now);
+      return olderCopy(ask, now);
     } finally {
       running.delete(key);
     }
@@ -585,8 +673,6 @@ export function getTimetable(
   running.set(key, job);
   return job;
 }
-
-const leastEffort = ({ routes }: Timetable) => (routes[0] ? effort(routes[0]) : Infinity);
 
 /** Starts afresh, as a new page would. */
 export function __resetTransitForTests() {

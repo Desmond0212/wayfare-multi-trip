@@ -33,6 +33,8 @@ import { missingFrom, TRANSIT_SOURCES_URL, type Timetable, type TransitRoute } f
 import {
   bestRoute,
   changesText,
+  dateAt,
+  easiest,
   FLIGHT_KM,
   minutesText,
   planFor,
@@ -112,7 +114,11 @@ function Ways({
     return () => clearTimeout(timer);
   }, [draft]);
   const when = tried ?? planned.when;
-  const hop = useMemo(() => ({ ...planned, when }), [planned, when]);
+  const hop = useMemo(
+    // Another time may be on the other side of midnight.
+    () => (tried ? { ...planned, when: tried, date: dateAt(planned, tried.time) } : planned),
+    [planned, tried],
+  );
 
   const key = hopKey(hop);
   const doneAttempt = useRef(attempt);
@@ -137,7 +143,7 @@ function Ways({
 
   const routes = times.timetable?.routes ?? [];
   const [tapped, setTapped] = useState<string | null>(null);
-  const best = bestRoute(times.timetable, limitKm);
+  const best = bestRoute(hop, times.timetable, limitKm);
   const named = (name: string | null | undefined) => routes.find((r) => r.key === name);
   const route = named(tapped) ?? named(choice?.route) ?? best;
   const canSave = canEdit && !hop.fromHere;
@@ -149,6 +155,11 @@ function Ways({
   const typed = typing[mode] ?? "";
   const own =
     /^\d+$/.test(typed) && Number(typed) >= 1 && Number(typed) <= 1440 ? Number(typed) : null;
+  const unclear = typed !== "" && own === null;
+  // Emptying the field takes saved minutes out again; tapping a route replaces them.
+  const isEmptied = (m: TravelMode) =>
+    typing[m] === "" && typedFor(m) !== undefined && !(m === "transit" && tapped);
+  const emptied = isEmptied(mode) ? typedFor(mode) : undefined;
 
   function choose(extra: Pick<TravelChoice, "route" | "lines" | "minutes"> = {}) {
     onChoose({
@@ -161,7 +172,9 @@ function Ways({
   }
 
   function save() {
+    if (unclear || undecided) return;
     if (own !== null) return choose({ minutes: own });
+    if (emptied !== undefined) return choose();
     if (chosen) return onClose();
     if (mode !== "transit" || !route) return choose();
     // Its minutes at the planned time, not at one somebody is only trying out.
@@ -176,28 +189,39 @@ function Ways({
   if (distanceKm(hop.from.coords, hop.to.coords) > FLIGHT_KM)
     return (
       <p className="px-6 pb-6 text-sm text-muted-foreground">
-        That&apos;s too far for a train or a car to be worth comparing. Add your flight to the day
-        as a note, with its time.
+        That&apos;s too far for a train or a car to be worth comparing.
+        {!hop.noted && " Add your flight to the day as a note, with its time."}
       </p>
     );
 
   const wayOf = (m: TravelMode): Pick<Way, "time" | "route" | "exact" | "loading"> => {
-    const minutes = m === "transit" && tapped ? undefined : typedFor(m);
+    const minutes = (m === "transit" && tapped) || isEmptied(m) ? undefined : typedFor(m);
     if (minutes !== undefined)
       return { time: { low: minutes, high: minutes }, route: null, exact: false, loading: false };
     const way = wayBy(m, hop, times, limitKm);
     if (m === "transit" && route)
       return { ...way, route, time: { low: route.minutes, high: route.minutes } };
     // The timetable isn't at hand, but the chosen route's minutes are.
-    return !way.time && inPlan.time && m === choice?.mode
+    return !way.time && inPlan.time && m === choice?.mode && !isEmptied(m)
       ? { ...way, time: inPlan.time, loading: false }
       : way;
   };
   const shown = wayOf(mode);
-  const headline = whenText(when, mode, shown);
+  // The chosen route isn't among what runs at this time.
+  const lost =
+    !!choice?.route && !!times.timetable && !named(choice.route) && !hop.past
+      ? (choice.lines ?? "The route in the plan")
+      : null;
+  // No clock times where they'd be somebody's guess: the plan has no time here, the chosen route
+  // isn't in the timetable, or the two places' clocks differ.
+  const clockless =
+    when.guess ||
+    hop.clocksDiffer ||
+    (mode === "transit" && (times.timetable?.standIn || (lost && !route)));
+  const headline = clockless ? null : whenText(when, mode, shown);
   // Offered once they've said when they leave: the plan only knows when they get to the stop before.
   const there =
-    draft && draft === tried && shown.time && !isRare(shown)
+    draft && draft === tried && shown.time && !isRare(shown) && !clockless
       ? when.arrive
         ? when.time
         : planFor(when.time, mode, shown.time, slackOf(shown))
@@ -205,6 +229,14 @@ function Ways({
   const chosen =
     choice?.mode === mode &&
     (mode !== "transit" || (choice.route && route ? choice.route === route.key : !tapped));
+  // A route found at another time than the plan's may not run at the plan's.
+  const plannedRoutes = tried && !hop.past ? timesOf(planned).timetable : null;
+  const onlyThen =
+    mode === "transit" &&
+    !!route &&
+    !!planned.time &&
+    !!plannedRoutes &&
+    !plannedRoutes.routes.some((r) => r.key === route.key);
   const links = mapLinks({
     countryCode: hop.countryCode,
     city,
@@ -221,7 +253,16 @@ function Ways({
       className="flex min-h-0 flex-1 flex-col"
     >
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pt-1 pb-4">
-        {!hop.past && <WhenPicker when={draft ?? planned.when} onChange={setDraft} />}
+        {!hop.past && (
+          <div className="space-y-1">
+            <WhenPicker when={draft ?? planned.when} onChange={setDraft} />
+            {(draft ?? planned.when).guess && (
+              <p className="text-xs text-muted-foreground">
+                These stops have no time yet, so this is only about when you may go.
+              </p>
+            )}
+          </div>
+        )}
 
         <TabsList className="grid h-auto w-full grid-cols-3 gap-1 rounded-2xl p-1">
           {TRAVEL_MODES.map((m) => {
@@ -273,6 +314,17 @@ function Ways({
                 )}
               </p>
             )}
+            {hop.clocksDiffer && !hop.past && (
+              <Notice>
+                The clocks differ between these two places, so check the times in {links[0]!.app}{" "}
+                before you go.
+              </Notice>
+            )}
+            {onlyThen && (
+              <Notice>
+                This route wasn&apos;t found for {planned.time}, the time in the plan.
+              </Notice>
+            )}
             {suggestion.mode === m && suggestion.reason && (
               <p className="flex items-start gap-1.5 text-sm font-medium">
                 <Star className="mt-0.5 size-4 shrink-0 text-clay" aria-hidden />
@@ -284,9 +336,12 @@ function Ways({
                 hop={hop}
                 timetable={times.timetable}
                 route={route}
-                bestKey={best?.key ?? null}
+                best={best}
+                easiestKey={easiest(routes, limitKm)?.key ?? null}
+                lost={lost}
                 canSave={canSave}
                 onRoute={(name) => {
+                  setPicked("transit");
                   setTapped(name);
                   setTyping((all) => ({ ...all, transit: "" }));
                 }}
@@ -294,7 +349,13 @@ function Ways({
                 app={links[0]!.app}
               />
             ) : (
-              <Simple hop={hop} mode={m} km={wayBy(m, hop, times, limitKm).km} limitKm={limitKm} />
+              <Simple
+                hop={hop}
+                mode={m}
+                way={wayBy(m, hop, times, limitKm)}
+                typed={typedFor(m) !== undefined && !isEmptied(m)}
+                limitKm={limitKm}
+              />
             )}
             <div className="flex flex-wrap gap-2">
               {links.map((link) => (
@@ -310,7 +371,13 @@ function Ways({
               <OwnMinutes
                 text={typing[m] ?? String(typedFor(m) ?? "")}
                 open={m === "transit" && !route && !shown.loading}
-                onText={(text) => setTyping((all) => ({ ...all, [m]: text }))}
+                unclear={m === mode && unclear}
+                // Typing holds the sheet still, as a tap on a tab does.
+                onOpen={() => setPicked(m)}
+                onText={(text) => {
+                  setPicked(m);
+                  setTyping((all) => ({ ...all, [m]: text }));
+                }}
                 onSave={save}
               />
             )}
@@ -340,21 +407,25 @@ function Ways({
             <button
               type="button"
               onClick={save}
-              disabled={undecided}
+              disabled={undecided || unclear}
               className="inline-flex min-h-11 flex-1 basis-40 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 font-semibold text-primary-foreground disabled:opacity-50"
             >
-              {own === null && chosen && <Check className="size-4" aria-hidden />}
+              {own === null && emptied === undefined && chosen && (
+                <Check className="size-4" aria-hidden />
+              )}
               {own !== null
                 ? `Save ${minutesText({ low: own, high: own })}`
-                : chosen
-                  ? "In the plan"
-                  : mode === "walk"
-                    ? "Walk this one"
-                    : mode === "transit"
-                      ? route
-                        ? "Take this route"
-                        : "Take public transport"
-                      : `Go by car or ${car}`}
+                : emptied !== undefined
+                  ? `Remove the ${minutesText({ low: emptied, high: emptied })}`
+                  : chosen
+                    ? "In the plan"
+                    : mode === "walk"
+                      ? "Walk this one"
+                      : mode === "transit"
+                        ? route
+                          ? "Take this route"
+                          : "Take public transport"
+                        : `Go by car or ${car}`}
             </button>
           </div>
         )
@@ -375,7 +446,7 @@ function WhenPicker({
       <select
         aria-label="Leave at a time, or be there by it"
         value={when.arrive ? "arrive" : "leave"}
-        onChange={(e) => onChange({ ...when, arrive: e.target.value === "arrive" })}
+        onChange={(e) => onChange({ time: when.time, arrive: e.target.value === "arrive" })}
         className="h-11 rounded-xl border border-input bg-card px-3 text-sm font-medium"
       >
         <option value="leave">Leave at</option>
@@ -385,7 +456,7 @@ function WhenPicker({
         type="time"
         aria-label="Time"
         value={when.time}
-        onChange={(e) => e.target.value && onChange({ ...when, time: e.target.value })}
+        onChange={(e) => e.target.value && onChange({ time: e.target.value, arrive: when.arrive })}
         className="h-11 w-32 rounded-xl"
       />
     </div>
@@ -395,14 +466,29 @@ function WhenPicker({
 function Simple({
   hop,
   mode,
-  km,
+  way: { km, loading },
+  typed,
   limitKm,
 }: {
   hop: Hop;
   mode: "walk" | "drive";
-  km: number | null;
+  way: Pick<Way, "km" | "loading">;
+  /** Somebody typed how long it takes. */
+  typed: boolean;
   limitKm: number;
 }) {
+  if (typed)
+    return (
+      <p className="text-sm text-muted-foreground">
+        Time typed by a traveller{km !== null && `, for ${formatKm(km)}`}.
+      </p>
+    );
+  if (loading)
+    return (
+      <p className="text-sm text-muted-foreground" role="status">
+        Working out the {mode === "walk" ? "walk" : "drive"}…
+      </p>
+    );
   if (km === null)
     return (
       <p className="text-sm text-muted-foreground">
@@ -430,18 +516,23 @@ function Simple({
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-function basis({ date, exact }: Timetable, travel: string | null): string {
-  if (exact) return `Timetable for ${shortDate(date)}.`;
+function basis({ date, exact, standIn, roughWalks }: Timetable, travel: string | null): string {
+  const walks = roughWalks ? " Walks to and from the stops are measured in a straight line." : "";
+  if (exact) return `Timetable for ${shortDate(date)}.${walks}`;
+  if (standIn && travel)
+    return `The timetable for ${shortDate(travel)} has no trains here, so this is from ${shortDate(date)}. Check that they run before you count on it.${walks}`;
   const day = new Date(`${date}T00:00:00Z`).getUTCDay();
   const typical = travel ? `A typical ${WEEKDAYS[day]}` : "A typical weekday";
-  return `${typical}, from the ${shortDate(date)} timetable. Check again in the week before you go.`;
+  return `${typical}, from the ${shortDate(date)} timetable. Check again in the week before you go.${walks}`;
 }
 
 function Transit({
   hop,
   timetable,
   route,
-  bestKey,
+  best,
+  easiestKey,
+  lost,
   canSave,
   onRoute,
   onRetry,
@@ -450,7 +541,11 @@ function Transit({
   hop: Hop;
   timetable: Timetable | null | undefined;
   route: TransitRoute | null;
-  bestKey: string | null;
+  /** The one to suggest: the easiest, unless that doesn't fit the plan's times. */
+  best: TransitRoute | null;
+  easiestKey: string | null;
+  /** The lines of the route in the plan, when they weren't found for this time. */
+  lost: string | null;
   canSave: boolean;
   onRoute: (key: string) => void;
   onRetry: () => void;
@@ -481,21 +576,22 @@ function Transit({
     return (
       <Notice>
         {none}
-        {unreached && (
-          <button
-            type="button"
-            onClick={onRetry}
-            className="ml-1 min-h-11 font-semibold text-primary underline underline-offset-4"
-          >
-            Try again
-          </button>
-        )}
+        {unreached && <TryAgain onRetry={onRetry} />}
       </Notice>
     );
   }
   const missing = missingFrom(hop.gap, timetable.routes);
+  // Over a border it wouldn't be clear whose clock they're on.
+  const clock = timetable.exact && !hop.clocksDiffer;
   return (
     <div className="space-y-3">
+      {timetable.stale && !hop.past && (
+        <Notice>
+          The timetable service can&apos;t be reached right now, so this is an older answer.
+          <TryAgain onRetry={onRetry} />
+        </Notice>
+      )}
+      {lost && <Notice>{lost}: not found for this time. This is what was found instead.</Notice>}
       <ul className="space-y-2" aria-label="Routes">
         {timetable.routes.map((r) => {
           const open = r.key === route.key;
@@ -519,7 +615,10 @@ function Transit({
                     {[
                       changesText(r.changes),
                       `${r.walkMinutes} min on foot`,
-                      r.key === bestKey && timetable.routes.length > 1 && "easiest",
+                      timetable.routes.length > 1 &&
+                        (r.key === easiestKey
+                          ? "easiest"
+                          : r.key === best?.key && "fits your times"),
                     ]
                       .filter(Boolean)
                       .join(" · ")}
@@ -529,7 +628,7 @@ function Transit({
                   <span className="block font-bold tabular-nums">
                     {minutesText({ low: r.minutes, high: r.minutes })}
                   </span>
-                  {timetable.exact && (
+                  {clock && (
                     <span className="block text-xs text-muted-foreground tabular-nums">
                       {r.leaves}–{r.arrives}
                     </span>
@@ -538,7 +637,7 @@ function Transit({
               </button>
               {open && (
                 <div className="border-t border-border px-3 pt-3">
-                  <RouteSteps route={r} destination={hop.to.label} clock={timetable.exact} />
+                  <RouteSteps route={r} destination={hop.to.label} clock={clock} />
                   {r.slack >= 20 && (
                     <p className="pb-3 text-sm font-medium text-clay">
                       It doesn&apos;t run often, so check the departure times.
@@ -580,6 +679,18 @@ function Transit({
   );
 }
 
+function TryAgain({ onRetry }: { onRetry: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onRetry}
+      className="ml-1 min-h-11 font-semibold text-primary underline underline-offset-4"
+    >
+      Try again
+    </button>
+  );
+}
+
 /** Transitous asks for this link wherever its times are shown. */
 export function TransitCredit() {
   return (
@@ -605,12 +716,17 @@ function Notice({ children }: { children: ReactNode }) {
 function OwnMinutes({
   text,
   open,
+  unclear,
+  onOpen,
   onText,
   onSave,
 }: {
   text: string;
   /** Nothing else is known, so the field is there from the start. */
   open: boolean;
+  /** What's typed isn't a number of minutes. */
+  unclear: boolean;
+  onOpen: () => void;
   onText: (text: string) => void;
   onSave: () => void;
 }) {
@@ -619,7 +735,10 @@ function OwnMinutes({
     return (
       <button
         type="button"
-        onClick={() => setOpened(true)}
+        onClick={() => {
+          setOpened(true);
+          onOpen();
+        }}
         className="min-h-11 text-sm font-semibold text-primary underline underline-offset-4"
       >
         Use my own time
@@ -646,8 +765,15 @@ function OwnMinutes({
           maxLength={4}
           className="h-11 w-20 rounded-xl"
           placeholder="35"
+          aria-invalid={unclear}
+          aria-describedby={unclear ? "minutes-hint" : undefined}
         />
       </label>
+      {unclear && (
+        <p id="minutes-hint" role="alert" className="mt-1 text-xs text-destructive">
+          Only a number of minutes, from 1 to 1440.
+        </p>
+      )}
     </form>
   );
 }

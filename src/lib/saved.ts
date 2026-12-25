@@ -19,8 +19,13 @@ const forgetters = new Set<() => void>();
 /** For a module that keeps its own copy in memory: called when somebody signs out. */
 export const onForget = (forget: () => void) => void forgetters.add(forget);
 
+let signOuts = 0;
+/** Goes up at every sign-out: whoever was asking something for the last person can stop. */
+export const signOutCount = () => signOuts;
+
 /** Signing out empties the device's storage; without this the copies in memory would come back. */
 export function forgetSaved() {
+  signOuts += 1;
   memory.clear();
   for (const forget of forgetters) forget();
 }

@@ -3,9 +3,11 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TripProvider, useTrip } from "@/components/trip/TripContext";
 import type { Destination, Stop } from "@/lib/model";
+import { loadHop } from "@/hooks/use-hop-times";
 import { __resetRoutingForTests } from "@/lib/routing";
-import { __resetTransitForTests } from "@/lib/transit";
-import type { TripSnapshot } from "@/lib/trip-store";
+import { __resetTransitForTests, getTimetable } from "@/lib/transit";
+import type { Hop } from "@/lib/travel";
+import { clearTripCopies, type TripSnapshot } from "@/lib/trip-store";
 import { Route as PlanRoute } from "@/routes/trips.$tripId.plan";
 import { day, destination, place, renderInTrip, snapshot, stop } from "@/test/plan-fixtures";
 import answers from "@/test/transit-answers.json";
@@ -485,6 +487,223 @@ describe("Getting from stop to stop", () => {
     // Two in the afternoon there, in summer time.
     expect(transitAsks()[0]!.searchParams.get("time")).toBe("2026-12-29T03:00:00Z");
     expect(transitAsks()[0]!.searchParams.get("arriveBy")).toBe("true");
+  });
+
+  it("doesn't promise a chosen route that isn't in the timetable at that time", async () => {
+    const travel = { ...journey, route: "KK", lines: "Keikyu Airport Line", minutes: 46 };
+    const { actions } = await show(trip(toAsakusa({ travel, time: "10:55" })));
+    expect(
+      await screen.findByText("Keikyu Airport Line: not found for this time, tap to check"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Leave by/)).not.toBeInTheDocument();
+    const sheet = await openSheet();
+    expect(await sheet.findByText(/^Keikyu Airport Line: not found for this/)).toBeInTheDocument();
+    fireEvent.click(sheet.getByRole("button", { name: "Take this route" }));
+    expect(vi.mocked(actions.updateStop).mock.calls[0]![1].travel).toMatchObject({ route: "G" });
+    cleanup();
+
+    // The timetable knows the area, but nothing runs then.
+    services({ trains: false });
+    __resetTransitForTests();
+    localStorage.clear();
+    await show(trip(toAsakusa({ travel, time: "10:56" })));
+    const again = await openSheet();
+    await again.findByText(/found no timetable for this way/);
+    expect(again.queryByText(/Leave by/)).not.toBeInTheDocument();
+  });
+
+  it("holds still while somebody types, whatever comes in", async () => {
+    let answer = () => {};
+    services({ wait: new Promise<void>((go) => (answer = go)), trains: false });
+    const { actions } = await show(trip(toAsakusa()));
+    const sheet = await openSheet();
+    fireEvent.click(sheet.getByRole("button", { name: "Use my own time" }));
+    fireEvent.change(sheet.getByLabelText("Minutes it takes"), { target: { value: "55" } });
+    expect(sheet.getByRole("button", { name: "Save 55 min" })).toBeEnabled();
+    answer();
+    await sheet.findByRole("tab", { name: /Car or taxi \d/ });
+    expect(sheet.getByLabelText("Minutes it takes")).toHaveValue("55");
+    fireEvent.click(sheet.getByRole("button", { name: "Save 55 min" }));
+    expect(actions.updateStop).toHaveBeenCalledWith("s2", {
+      travel: { ...journey, minutes: 55 },
+    });
+  });
+
+  it("stays on the route somebody tapped when another time would suggest a car", async () => {
+    await show(trip(toAsakusa()));
+    await screen.findByText("Train · about 50 min");
+    const sheet = await openSheet();
+    fireEvent.click(await sheet.findByRole("button", { name: /1 change.*45 min/ }));
+    services({ slower: 60 });
+    fireEvent.change(sheet.getByLabelText("Time"), { target: { value: "10:05" } });
+    await sheet.findByRole("tab", { name: /Car or taxi .* Suggested/ }, { timeout: 2000 });
+    expect(sheet.getByRole("tab", { name: /Public transport/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("takes typed minutes out again when the field is emptied, and says what isn't minutes", async () => {
+    const travel = { ...journey, mode: "drive" as const, minutes: 70 };
+    const { actions } = await show(trip(toAsakusa({ travel })));
+    expect(await screen.findByText("Car or taxi · 1 h 10 min")).toBeInTheDocument();
+    const sheet = await openSheet();
+    await sheet.findByText("Time typed by a traveller, for 10.0 km.");
+    const minutes = sheet.getByLabelText("Minutes it takes");
+    fireEvent.change(minutes, { target: { value: "1h30" } });
+    expect(sheet.getByRole("alert")).toHaveTextContent("from 1 to 1440");
+    expect(sheet.getByRole("button", { name: "In the plan" })).toBeDisabled();
+    fireEvent.submit(minutes);
+    expect(actions.updateStop).not.toHaveBeenCalled();
+    fireEvent.change(minutes, { target: { value: "" } });
+    expect(sheet.queryByRole("alert")).not.toBeInTheDocument();
+    expect(sheet.getByRole("tab", { name: /Car or taxi \d+–\d+ min/ })).toBeInTheDocument();
+    fireEvent.click(sheet.getByRole("button", { name: "Remove the 1 h 10 min" }));
+    expect(actions.updateStop).toHaveBeenCalledWith("s2", {
+      travel: { mode: "drive", from: journey.from, to: journey.to },
+    });
+  });
+
+  it("says it's still working, until it really can't", async () => {
+    let answer = () => {};
+    services({ wait: new Promise<void>((go) => (answer = go)) });
+    await show(trip(toAsakusa()));
+    const sheet = await openSheet();
+    fireEvent.click(sheet.getByRole("tab", { name: /Walk/ }));
+    expect(sheet.getByRole("status")).toHaveTextContent("Working out the walk…");
+    expect(sheet.queryByText(/can't be worked out/)).not.toBeInTheDocument();
+    answer();
+    expect(await sheet.findByText(/^12.0 km on foot/)).toBeInTheDocument();
+  });
+
+  it("shows that it's trying again", async () => {
+    services({ trouble: true });
+    await show(trip(toAsakusa()));
+    const sheet = await openSheet();
+    const retry = await sheet.findByRole("button", { name: "Try again" });
+    let answer = () => {};
+    services({ wait: new Promise<void>((go) => (answer = go)) });
+    fireEvent.click(retry);
+    expect(await sheet.findByText(/Looking up trains and buses/)).toBeInTheDocument();
+    answer();
+    expect(await sheet.findByRole("tab", { name: /Public transport 50 min/ })).toBeInTheDocument();
+  });
+
+  it("asks again for the day's own times after an outage, showing older ones meanwhile", async () => {
+    // Saved weeks ago, when the day was too far off to have its own timetable.
+    const ask = { from: journey.from, to: journey.to, time: "10:00", arrive: false };
+    const typical = await getTimetable({ ...ask, date: "2027-01-12", zone: "Asia/Tokyo" });
+    expect(typical).toMatchObject({ exact: false });
+    __resetTransitForTests();
+    services({ trouble: true });
+    await show(trip(toAsakusa()));
+    expect(await screen.findByText("Train · about 50 min")).toBeInTheDocument();
+    const sheet = await openSheet();
+    expect(await sheet.findByText(/so this is an older answer/)).toBeInTheDocument();
+    services();
+    act(() => void window.dispatchEvent(new Event("online")));
+    expect(await sheet.findByText(/Timetable for Tue 29 Dec/)).toBeInTheDocument();
+    expect(sheet.queryByText(/older answer/)).not.toBeInTheDocument();
+  });
+
+  it("looks up a time after midnight on the next day", async () => {
+    const stops = toAsakusa().map((s) => (s.id === "s1" ? { ...s, time: "22:30" } : s));
+    await show(trip(stops));
+    const sheet = await openSheet();
+    fireEvent.change(sheet.getByLabelText("Time"), { target: { value: "00:30" } });
+    await waitFor(
+      () =>
+        expect(transitAsks().at(-1)!.searchParams.get("time")).toBe(
+          // Half past midnight on the 30th in Tokyo.
+          "2026-12-29T15:30:00Z",
+        ),
+      { timeout: 2000 },
+    );
+  });
+
+  it("gives no clock times over a border where the clocks differ", async () => {
+    const destinations = [
+      destination("dest-1", "TH", "Hat Yai"),
+      destination("my", "MY", "Alor Setar"),
+    ];
+    const places = [
+      place("p1", "Hat Yai", 7.0, 100.47),
+      place("p2", "Alor Setar", 6.12, 100.37, { destinationId: "my" }),
+    ];
+    await show(trip(toAsakusa({ time: "09:55" }), { destinations, places }));
+    const sheet = await openSheet();
+    fireEvent.click(sheet.getByRole("tab", { name: /Public transport/ }));
+    await sheet.findByRole("list", { name: "Routes" });
+    expect(sheet.getByText(/^The clocks differ between these two places/)).toBeInTheDocument();
+    expect(sheet.queryByText(/Leave by|There about/)).not.toBeInTheDocument();
+    expect(sheet.queryByText(/\d\d:\d\d–\d\d:\d\d/)).not.toBeInTheDocument();
+    // Leaving at ten is by the clocks in Thailand.
+    fireEvent.change(sheet.getByLabelText(/Leave at a time/), { target: { value: "leave" } });
+    fireEvent.change(sheet.getByLabelText("Time"), { target: { value: "10:00" } });
+    await waitFor(
+      () => expect(transitAsks().at(-1)!.searchParams.get("time")).toBe("2026-12-29T03:00:00Z"),
+      { timeout: 2000 },
+    );
+    expect(sheet.queryByRole("button", { name: /Plan to be/ })).not.toBeInTheDocument();
+  });
+
+  it("returns to the hop it was opened from", async () => {
+    await show(trip(toAsakusa()));
+    const opener = await row();
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(async () => expect(await row()).toHaveFocus());
+  });
+
+  it("stops asking for the last person once they sign out", async () => {
+    let answer = () => {};
+    services({ wait: new Promise<void>((go) => (answer = go)) });
+    const hop = {
+      from: { coords: journey.from, label: "Shibuya" },
+      to: { coords: journey.to, label: "Asakusa" },
+      when: { time: "10:00", arrive: false },
+      date: "2026-12-29",
+      zone: "Asia/Tokyo",
+      timetabled: true,
+    } as Hop;
+    const loading = loadHop(hop, {}, { limitKm: 1.2, ride: null }, () => {});
+    await waitFor(() => expect(asked).toHaveLength(1));
+    clearTripCopies();
+    answer();
+    await loading;
+    expect(transitAsks()).toEqual([]);
+    expect(localStorage.getItem("wayfare:transit")).toBeNull();
+  });
+
+  it("offers a road trip's other towns the same car", async () => {
+    const destinations = [
+      destination("dest-1", "NZ", "Queenstown"),
+      destination("anau", "NZ", "Te Anau"),
+      destination("sydney", "AU", "Sydney"),
+    ];
+    const days = [
+      day("d1", 0, { ride: "drive" }),
+      day("d2", 1),
+      day("d3", 2, { destinationId: "anau" }),
+      day("d4", 3, { destinationId: "sydney" }),
+    ];
+    const { actions } = await show(trip(toAsakusa(), { days, destinations }));
+    fireEvent.change(await screen.findByLabelText(/If it's far/), { target: { value: "" } });
+    expect(
+      screen.getByRole("button", { name: "Do the same on the other day in Queenstown" }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Do the same on the other 2 days in New Zealand" }),
+    );
+    const changed = vi.mocked(actions.updateDay).mock.calls.slice(1);
+    expect(changed).toEqual([
+      ["d2", { ride: "drive" }],
+      ["d3", { ride: "drive" }],
+    ]);
   });
 
   it("draws the picked route on a map when asked", async () => {

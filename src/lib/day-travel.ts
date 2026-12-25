@@ -1,11 +1,18 @@
 /** A plan day's legs as hops to travel, and what they add up to. */
 import type { ChainLeg } from "@/lib/day-route";
-import { addDays } from "@/lib/calendar";
 import { hoursBetween } from "@/lib/countries";
 import type { Coordinates, Day, Destination, Place, Slot, Stop } from "@/lib/model";
 import { coordsOf, distanceKm, GRAB_COUNTRIES } from "@/lib/places";
 import { gapAt, hasTimetable } from "@/lib/transit";
-import { choiceFor, pastMidnight, type Hop, type Range, type Way } from "@/lib/travel";
+import {
+  choiceFor,
+  dateAt,
+  FLIGHT_KM,
+  pastMidnight,
+  type Hop,
+  type Range,
+  type Way,
+} from "@/lib/travel";
 import { dateIn } from "@/lib/weather";
 import { zoneAt } from "@/lib/zoned-time";
 
@@ -18,6 +25,8 @@ const USUAL: Record<Slot, string> = {
   night: "21:30",
 };
 const MORNING = "10:00";
+/** A day is over some hours after midnight: people are still on their way home (ours). */
+const NIGHT_HOURS = 4 * 3_600_000;
 
 export const carWord = (countryCode: string | undefined) =>
   countryCode && GRAB_COUNTRIES.has(countryCode) ? "Grab" : "taxi";
@@ -48,13 +57,15 @@ export function hopsOf(
   };
   const zoneOf = (destination: Destination | undefined, at: Coordinates) =>
     zoneAt(destination?.countryCode, destination ? coordsOf(destination) : null, at);
-  // A night out: from the first stop after midnight on, it's really the next day.
-  const nextDay = new Set<string>();
-  let last: string | null = null;
+  // The last time planned before each stop. A night out: past midnight, it's really the next day.
+  const sinceBefore = new Map<string, Hop["since"]>();
+  let since: Hop["since"] = null;
   for (const { id, time } of stops) {
-    if (nextDay.size || (time && last && pastMidnight(last, time))) nextDay.add(id);
-    last = time ?? last;
+    sinceBefore.set(id, since);
+    if (time)
+      since = { time, nextDay: !!since && (since.nextDay || pastMidnight(since.time, time)) };
   }
+  const indexOf = new Map(stops.map((s, i) => [s.id, i]));
   return legs.flatMap((leg): Hop[] => {
     const stop = stopById.get(leg.toStopId);
     if (!("from" in leg) || !stop) return [];
@@ -63,7 +74,13 @@ export function hopsOf(
     const { zone, guessed } = zoneOf(destination, leg.to.coords);
     const before = leg.fromStopId ? stopById.get(leg.fromStopId) : undefined;
     const cityBefore = destinationOf(before);
+    const zoneBefore = before ? zoneOf(cityBefore, leg.from.coords).zone : zone;
     const fromHere = fromDevice && !leg.fromStopId;
+    const since = sinceBefore.get(stop.id) ?? null;
+    const plan = { dayDate: day.date, since, time: stop.time };
+    const when = whenOf(stop, before?.time ?? null, since);
+    const date = dateAt(plan, when.time);
+    const early = new Date(now.getTime() - NIGHT_HOURS);
     return [
       {
         toStopId: leg.toStopId,
@@ -72,27 +89,56 @@ export function hopsOf(
         to: leg.to,
         fromHere,
         choice: fromHere ? null : choiceFor(stop.travel, leg.from.coords, leg.to.coords),
-        time: stop.time,
+        ...plan,
         timeBefore: before?.time ?? null,
-        date:
-          day.date && nextDay.has((stop.time ? stop : (before ?? stop)).id)
-            ? addDays(day.date, 1)
-            : day.date,
-        when: stop.time
-          ? { time: stop.time, arrive: true }
-          : { time: before?.time ?? (stop.slot ? USUAL[stop.slot] : MORNING), arrive: false },
+        date,
+        when,
+        noted: indexOf.get(stop.id)! - (before ? indexOf.get(before.id)! : -1) > 1,
         zone,
+        zoneBefore,
         zoneGuessed: guessed,
         city: destination ? coordsOf(destination) : null,
-        clocksDiffer:
-          !!before && !!hoursBetween(zoneOf(cityBefore, leg.from.coords).zone, zone, now),
-        past: day.date !== null && day.date < dateIn(zone, now),
+        clocksDiffer: !!hoursBetween(zoneBefore, zone, date ? new Date(`${date}T12:00Z`) : now),
+        past: date !== null && date < dateIn(zone, early),
         countryCode,
         timetabled: hasTimetable(countryCode),
         gap: gapAt(leg.to.coords),
       },
     ];
   });
+}
+
+/** Without a time on either stop: about when they're out, never earlier than what came before. */
+function whenOf(stop: Stop, before: string | null, since: Hop["since"]): Hop["when"] {
+  if (stop.time) return { time: stop.time, arrive: true };
+  if (before) return { time: before, arrive: false };
+  const usual = stop.slot ? USUAL[stop.slot] : null;
+  const later = usual && !(since && (since.nextDay || since.time > usual)) ? usual : null;
+  return { time: later ?? since?.time ?? MORNING, arrive: false, guess: true };
+}
+
+/**
+ * The quickest travel, in minutes, between the last planned time and each stop before a hop: what
+ * is gone by then even without looking at anything.
+ */
+export function spentBefore(
+  hops: Hop[],
+  stops: Stop[],
+  wayOf: (hop: Hop) => Way,
+): Map<string, number> {
+  const hopTo = new Map(hops.map((hop) => [hop.toStopId, hop]));
+  const spent = new Map<string, number>();
+  let sum = 0;
+  for (const { id, time } of stops) {
+    const hop = hopTo.get(id);
+    if (hop) {
+      spent.set(id, sum);
+      // Over a border the two clock times can't be compared, so nothing counts until the next one.
+      sum += hop.clocksDiffer ? -Infinity : (wayOf(hop).time?.low ?? 0);
+    }
+    if (time) sum = 0;
+  }
+  return spent;
 }
 
 export interface DayTotals {
@@ -132,8 +178,8 @@ export function dayTotals(hops: Hop[], wayOf: (hop: Hop) => Way): DayTotals {
       totals.walkKm += ((way.route?.walkMinutes ?? 0) / 60) * 4.5;
       if (!way.route) totals.moreWalking = true;
     } else if (way.mode === "drive") totals.drives += 1;
-    // Nobody has to choose any more on a day that's over.
-    else if (!hop.past) totals.open += 1;
+    // Nobody has to choose any more on a day that's over, nor between ways to fly.
+    else if (!hop.past && distanceKm(hop.from.coords, hop.to.coords) <= FLIGHT_KM) totals.open += 1;
     if (way.time) {
       totals.time.low += way.time.low;
       totals.time.high += way.time.high;

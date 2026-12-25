@@ -25,10 +25,11 @@ import {
 import { TransitCredit, TravelSheet } from "@/components/plan/TravelSheet";
 import { useHopTimes } from "@/hooks/use-hop-times";
 import { buildDayChain, type ChainLeg, type RoutePoint } from "@/lib/day-route";
-import { carWord, dayTotals, hopsOf } from "@/lib/day-travel";
+import { countryName } from "@/lib/countries";
+import { carWord, dayTotals, hopsOf, spentBefore } from "@/lib/day-travel";
 import { requestDeviceLocation, useDeviceLocation } from "@/lib/device-location";
 import { mapLinks } from "@/lib/map-links";
-import type { Day, Place, Ride, Stop } from "@/lib/model";
+import type { Day, Destination, Place, Ride, Stop } from "@/lib/model";
 import { formatKm, nearestLocation } from "@/lib/places";
 import { minutesText, wayFor, type Hop } from "@/lib/travel";
 import { dateIn, savedForecast } from "@/lib/weather";
@@ -114,9 +115,12 @@ export function DayView({
   const { timesOf, load, attempt } = useHopTimes(hops, prefs);
   const wayOf = (hop: Hop) => wayFor(hop, timesOf(hop), prefs);
   const totals = dayTotals(hops, wayOf);
+  const spent = spentBefore(hops, stops, wayOf);
   const [openStopId, setOpenStopId] = useState<string | null>(null);
   const openHop = (openStopId && hopByStop.get(openStopId)) || null;
-  const isToday = (hop: Hop) => day.date !== null && day.date === dateIn(hop.zone);
+  // Also on the way home after midnight, when the day in the plan was yesterday.
+  const isToday = (hop: Hop) =>
+    hop.dayDate !== null && !hop.past && hop.dayDate <= dateIn(hop.zone);
 
   // Never another city's weather: a day without a city shows none, unless there's only one.
   const weatherAt =
@@ -213,9 +217,7 @@ export function DayView({
             value={day.ride ?? null}
             canEdit={canEdit}
             city={dayCity(day, trip.destinations)}
-            others={trip.days.filter(
-              (d) => d.id !== day.id && d.destinationId === day.destinationId,
-            )}
+            wider={sameCountry(day, trip.days, trip.destinations)}
             onChange={(ride, days) => days.forEach((d) => actions.updateDay(d.id, { ride }))}
             day={day}
           />
@@ -302,6 +304,7 @@ export function DayView({
                           done: stop.done,
                           limitKm: prefs.limitKm,
                           canSave: canEdit && !hop.fromHere,
+                          spent: spent.get(stop.id) ?? 0,
                         })}
                         mode={way.mode}
                         loading={way.loading}
@@ -382,26 +385,45 @@ export function DayView({
   );
 }
 
+/** The trip's other days in the same country, and what to call them: a rental car covers them all. */
+function sameCountry(day: Day, days: Day[], destinations: Destination[]) {
+  const countries = new Set(destinations.map((d) => d.countryCode));
+  const countryOf = (d: Day) =>
+    destinations.find(({ id }) => id === d.destinationId)?.countryCode ??
+    (countries.size === 1 ? [...countries][0] : undefined);
+  const country = countryOf(day);
+  return {
+    days: days.filter((d) => d.id !== day.id && !!country && countryOf(d) === country),
+    name: country && countries.size > 1 ? countryName(country) : null,
+  };
+}
+
 /** What the day takes when it's too far to walk, for a rental car or a rail pass. */
 function RidePicker({
   day,
   value,
   canEdit,
   city,
-  others,
+  wider,
   onChange,
 }: {
   day: Day;
   value: Ride | null;
   canEdit: boolean;
   city: string | null;
-  /** The other days in the same city. */
-  others: Day[];
+  /** The other days in the same country. */
+  wider: { days: Day[]; name: string | null };
   onChange: (ride: Ride | null, days: Day[]) => void;
 }) {
   // Offered right after a change, not for good: days may differ on purpose.
   const [changed, setChanged] = useState(false);
-  const differ = others.filter((d) => (d.ride ?? null) !== value);
+  const differ = wider.days.filter((d) => (d.ride ?? null) !== value);
+  const here = differ.filter((d) => d.destinationId === day.destinationId);
+  const offers = [
+    { days: city ? here : [], place: city },
+    // Nothing more to offer when the country's other days are all in this city.
+    { days: !city || differ.length > here.length ? differ : [], place: wider.name },
+  ].filter((offer) => offer.days.length > 0);
   return (
     <div className="mt-2">
       <label className="flex flex-wrap items-center gap-2 text-sm">
@@ -422,15 +444,20 @@ function RidePicker({
           <option value="drive">Go by car or taxi</option>
         </select>
       </label>
-      {changed && differ.length > 0 && (
-        <button
-          type="button"
-          onClick={() => onChange(value, differ)}
-          className="min-h-11 text-sm font-semibold text-primary underline underline-offset-4"
-        >
-          Do the same on {differ.length === 1 ? "the other day" : `the other ${differ.length} days`}
-          {city ? ` in ${city}` : ""}
-        </button>
+      {changed && offers.length > 0 && (
+        <div className="flex flex-col items-start">
+          {offers.map(({ days, place }) => (
+            <button
+              key={days.length}
+              type="button"
+              onClick={() => onChange(value, days)}
+              className="min-h-11 text-left text-sm font-semibold text-primary underline underline-offset-4"
+            >
+              Do the same on {days.length === 1 ? "the other day" : `the other ${days.length} days`}
+              {place ? ` in ${place}` : " of the trip"}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );
