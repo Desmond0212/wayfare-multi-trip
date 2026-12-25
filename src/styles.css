@@ -352,6 +352,13 @@
   stroke-opacity: 0.35;
   stroke-width: 1;
 }
+/* The walking parts of a route: dots, so they aren't taken for a line. */
+.trip-route-walk {
+  stroke: #3f4a45;
+  stroke-width: 4;
+  stroke-dasharray: 0.1 8;
+  stroke-linecap: round;
+}
 .trip-cluster {
   display: grid;
   place-items: center;

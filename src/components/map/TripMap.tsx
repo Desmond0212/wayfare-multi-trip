@@ -6,6 +6,7 @@ import { clusterPoints, isActivationKey, pinLabel } from "@/lib/cluster";
 import type { MapPoint } from "@/components/map/map-points";
 import type { Coordinates } from "@/lib/model";
 import { distanceKm, formatKm } from "@/lib/places";
+import { isRide, type TransitRoute } from "@/lib/transit";
 
 const CLUSTER_RADIUS_PX = 44;
 const LABEL_ZOOM = 16;
@@ -476,5 +477,103 @@ export function PinPickerMap({
         Pin the middle (+)
       </button>
     </div>
+  );
+}
+
+/**
+ * One public transport route: each ride in its line's colour from stop to stop, walks dotted.
+ * The timetable gives stops, not tracks, so lines run straight between them.
+ */
+export function RouteMap({
+  route,
+  from,
+  to,
+  label,
+}: {
+  route: TransitRoute;
+  from: Coordinates;
+  to: Coordinates;
+  label: string;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const layerRef = useRef<L.LayerGroup | null>(null);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    // The sheet around it scrolls, so the wheel mustn't zoom.
+    const map = L.map(container, { center: [0, 0], zoom: 12, scrollWheelZoom: false });
+    addBaseTiles(map);
+    mapRef.current = map;
+    layerRef.current = L.layerGroup().addTo(map);
+    return () => {
+      map.remove();
+      mapRef.current = null;
+      layerRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const layer = layerRef.current;
+    if (!map || !layer) return;
+    layer.clearLayers();
+    let here: L.LatLngTuple = [from.lat, from.lng];
+    const end: L.LatLngTuple = [to.lat, to.lng];
+    const all: L.LatLngTuple[] = [here, end];
+    const walk = (a: L.LatLngTuple, b: L.LatLngTuple) =>
+      L.polyline([a, b], { className: "trip-route-walk", interactive: false }).addTo(layer);
+    for (const step of route.steps.filter(isRide)) {
+      const first = step.path[0]!;
+      walk(here, first);
+      // A pale edge keeps any line's colour readable on the map.
+      L.polyline(step.path, { color: "#ffffff", weight: 8, interactive: false }).addTo(layer);
+      L.polyline(step.path, {
+        color: step.colour ?? "#1f5c45",
+        weight: 5,
+        interactive: false,
+      }).addTo(layer);
+      here = step.path.at(-1)!;
+      all.push(...step.path);
+      for (const at of [first, here])
+        L.circleMarker(at, {
+          radius: 5,
+          color: "#1b1b1b",
+          weight: 2,
+          fillColor: "#ffffff",
+          fillOpacity: 1,
+          interactive: false,
+        }).addTo(layer);
+    }
+    walk(here, end);
+    L.marker(end, {
+      interactive: false,
+      keyboard: false,
+      icon: L.divIcon({
+        className: "",
+        html: '<span class="trip-pin-wrap"><span class="trip-pin" data-selected="true"></span></span>',
+        iconSize: [36, 36],
+        iconAnchor: [18, 36],
+      }),
+    }).addTo(layer);
+    const fit = () => {
+      map.invalidateSize();
+      map.fitBounds(L.latLngBounds(all), { padding: [30, 30], maxZoom: 16 });
+    };
+    fit();
+    // The sheet may still be opening, or the phone unfolding.
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    if (containerRef.current) observer?.observe(containerRef.current);
+    return () => observer?.disconnect();
+  }, [route, from.lat, from.lng, to.lat, to.lng]);
+
+  return (
+    <div
+      ref={containerRef}
+      role="application"
+      aria-label={label}
+      className="isolate z-0 size-full"
+    />
   );
 }

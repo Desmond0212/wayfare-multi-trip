@@ -12,6 +12,7 @@ const day = (id: string, position: number) => ({
   destinationId: null,
   label: null,
   startPlaceId: null,
+  ride: null,
   position,
 });
 

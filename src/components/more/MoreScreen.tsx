@@ -326,12 +326,12 @@ function About() {
         </li>
         <li>
           Walking and driving routes by{" "}
-          <ExternalLink href="https://project-osrm.org/" variant="plain">
-            OSRM
+          <ExternalLink href="https://routing.openstreetmap.de/about.html" variant="plain">
+            FOSSGIS and OSRM
           </ExternalLink>
         </li>
         <li>
-          Weather and seasons:{" "}
+          Weather, seasons, trains and buses:{" "}
           <Link
             to="/sources"
             className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4"

@@ -1,0 +1,765 @@
+{
+  "tokyo": [
+    {
+      "startTime": "2026-12-29T01:02:00Z",
+      "endTime": "2026-12-29T01:52:00Z",
+      "legs": [
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T01:02:00Z",
+          "endTime": "2026-12-29T01:07:00Z",
+          "from": { "name": "START", "lat": 35.659, "lon": 139.7016 },
+          "to": { "name": "Shibuya", "lat": 35.659, "lon": 139.70244 }
+        },
+        {
+          "mode": "SUBWAY",
+          "startTime": "2026-12-29T01:07:00Z",
+          "endTime": "2026-12-29T01:39:00Z",
+          "displayName": "G",
+          "routeShortName": "G",
+          "routeLongName": "Tokyo Metro Ginza Line",
+          "routeColor": "ff9500",
+          "headsign": "(Local) Asakusa",
+          "agencyName": "Tokyo Metro",
+          "from": { "name": "Shibuya", "lat": 35.659, "lon": 139.70244 },
+          "to": { "name": "Tawaramachi", "lat": 35.70984, "lon": 139.79077 },
+          "intermediateStops": [
+            { "name": "Omote-sando", "lat": 35.66504, "lon": 139.71248 },
+            { "name": "Gaiemmae", "lat": 35.67038, "lon": 139.71782 },
+            { "name": "Aoyama-itchome", "lat": 35.67279, "lon": 139.72415 },
+            { "name": "Akasaka-mitsuke", "lat": 35.67685, "lon": 139.73735 },
+            { "name": "Tameike-sanno", "lat": 35.67151, "lon": 139.74194 },
+            { "name": "Toranomon", "lat": 35.67016, "lon": 139.75012 },
+            { "name": "Shimbashi", "lat": 35.66738, "lon": 139.75851 },
+            { "name": "Ginza", "lat": 35.6715, "lon": 139.76537 },
+            { "name": "Kyobashi", "lat": 35.6767, "lon": 139.77011 },
+            { "name": "Nihombashi", "lat": 35.68188, "lon": 139.77333 },
+            { "name": "Mitsukoshimae", "lat": 35.68717, "lon": 139.77357 },
+            { "name": "Kanda", "lat": 35.69371, "lon": 139.77089 },
+            { "name": "Suehirocho", "lat": 35.70278, "lon": 139.77176 },
+            { "name": "Ueno-hirokoji", "lat": 35.70776, "lon": 139.77301 },
+            { "name": "Ueno", "lat": 35.7118, "lon": 139.77608 },
+            { "name": "Inaricho", "lat": 35.71135, "lon": 139.78267 }
+          ]
+        },
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T01:39:00Z",
+          "endTime": "2026-12-29T01:52:00Z",
+          "from": { "name": "Tawaramachi", "lat": 35.70984, "lon": 139.79077 },
+          "to": { "name": "END", "lat": 35.7126, "lon": 139.7966 }
+        }
+      ]
+    },
+    {
+      "startTime": "2026-12-29T01:05:00Z",
+      "endTime": "2026-12-29T01:50:00Z",
+      "legs": [
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T01:05:00Z",
+          "endTime": "2026-12-29T01:10:00Z",
+          "from": { "name": "START", "lat": 35.659, "lon": 139.7016 },
+          "to": { "name": "Shibuya", "lat": 35.659, "lon": 139.70244 }
+        },
+        {
+          "mode": "SUBWAY",
+          "startTime": "2026-12-29T01:10:00Z",
+          "endTime": "2026-12-29T01:44:00Z",
+          "displayName": "G",
+          "routeShortName": "G",
+          "routeLongName": "Tokyo Metro Ginza Line",
+          "routeColor": "ff9500",
+          "headsign": "(Local) Asakusa",
+          "agencyName": "Tokyo Metro",
+          "from": { "name": "Shibuya", "lat": 35.659, "lon": 139.70244 },
+          "to": { "name": "Asakusa", "lat": 35.71075, "lon": 139.79778 },
+          "intermediateStops": [
+            { "name": "Omote-sando", "lat": 35.66504, "lon": 139.71248 },
+            { "name": "Gaiemmae", "lat": 35.67038, "lon": 139.71782 },
+            { "name": "Aoyama-itchome", "lat": 35.67279, "lon": 139.72415 },
+            { "name": "Akasaka-mitsuke", "lat": 35.67685, "lon": 139.73735 },
+            { "name": "Tameike-sanno", "lat": 35.67151, "lon": 139.74194 },
+            { "name": "Toranomon", "lat": 35.67016, "lon": 139.75012 },
+            { "name": "Shimbashi", "lat": 35.66738, "lon": 139.75851 },
+            { "name": "Ginza", "lat": 35.6715, "lon": 139.76537 },
+            { "name": "Kyobashi", "lat": 35.6767, "lon": 139.77011 },
+            { "name": "Nihombashi", "lat": 35.68188, "lon": 139.77333 },
+            { "name": "Mitsukoshimae", "lat": 35.68717, "lon": 139.77357 },
+            { "name": "Kanda", "lat": 35.69371, "lon": 139.77089 },
+            { "name": "Suehirocho", "lat": 35.70278, "lon": 139.77176 },
+            { "name": "Ueno-hirokoji", "lat": 35.70776, "lon": 139.77301 },
+            { "name": "Ueno", "lat": 35.7118, "lon": 139.77608 },
+            { "name": "Inaricho", "lat": 35.71135, "lon": 139.78267 },
+            { "name": "Tawaramachi", "lat": 35.70984, "lon": 139.79077 }
+          ]
+        },
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T01:44:00Z",
+          "endTime": "2026-12-29T01:46:00Z",
+          "from": { "name": "Asakusa", "lat": 35.71075, "lon": 139.79778 },
+          "to": { "name": "浅草雷門南", "lat": 35.70956, "lon": 139.79623 }
+        },
+        {
+          "mode": "BUS",
+          "startTime": "2026-12-29T01:46:00Z",
+          "endTime": "2026-12-29T01:48:00Z",
+          "displayName": "草６４",
+          "routeShortName": "草６４",
+          "routeLongName": "",
+          "routeColor": "3d83cf",
+          "headsign": "Ikebukuro Sta. Higashiguchi (East Exit)",
+          "agencyName": "都営バス",
+          "from": { "name": "浅草雷門南", "lat": 35.70956, "lon": 139.79623 },
+          "to": { "name": "東武浅草駅前", "lat": 35.71221, "lon": 139.79773 }
+        },
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T01:48:00Z",
+          "endTime": "2026-12-29T01:50:00Z",
+          "from": { "name": "東武浅草駅前", "lat": 35.71221, "lon": 139.79773 },
+          "to": { "name": "END", "lat": 35.7126, "lon": 139.7966 }
+        }
+      ]
+    },
+    {
+      "startTime": "2026-12-29T01:02:00Z",
+      "endTime": "2026-12-29T01:49:00Z",
+      "legs": [
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T01:02:00Z",
+          "endTime": "2026-12-29T01:07:00Z",
+          "from": { "name": "START", "lat": 35.659, "lon": 139.7016 },
+          "to": { "name": "Shibuya", "lat": 35.659, "lon": 139.70244 }
+        },
+        {
+          "mode": "SUBWAY",
+          "startTime": "2026-12-29T01:07:00Z",
+          "endTime": "2026-12-29T01:39:00Z",
+          "displayName": "G",
+          "routeShortName": "G",
+          "routeLongName": "Tokyo Metro Ginza Line",
+          "routeColor": "ff9500",
+          "headsign": "(Local) Asakusa",
+          "agencyName": "Tokyo Metro",
+          "from": { "name": "Shibuya", "lat": 35.659, "lon": 139.70244 },
+          "to": { "name": "Tawaramachi", "lat": 35.70984, "lon": 139.79077 },
+          "intermediateStops": [
+            { "name": "Omote-sando", "lat": 35.66504, "lon": 139.71248 },
+            { "name": "Gaiemmae", "lat": 35.67038, "lon": 139.71782 },
+            { "name": "Aoyama-itchome", "lat": 35.67279, "lon": 139.72415 },
+            { "name": "Akasaka-mitsuke", "lat": 35.67685, "lon": 139.73735 },
+            { "name": "Tameike-sanno", "lat": 35.67151, "lon": 139.74194 },
+            { "name": "Toranomon", "lat": 35.67016, "lon": 139.75012 },
+            { "name": "Shimbashi", "lat": 35.66738, "lon": 139.75851 },
+            { "name": "Ginza", "lat": 35.6715, "lon": 139.76537 },
+            { "name": "Kyobashi", "lat": 35.6767, "lon": 139.77011 },
+            { "name": "Nihombashi", "lat": 35.68188, "lon": 139.77333 },
+            { "name": "Mitsukoshimae", "lat": 35.68717, "lon": 139.77357 },
+            { "name": "Kanda", "lat": 35.69371, "lon": 139.77089 },
+            { "name": "Suehirocho", "lat": 35.70278, "lon": 139.77176 },
+            { "name": "Ueno-hirokoji", "lat": 35.70776, "lon": 139.77301 },
+            { "name": "Ueno", "lat": 35.7118, "lon": 139.77608 },
+            { "name": "Inaricho", "lat": 35.71135, "lon": 139.78267 }
+          ]
+        },
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T01:39:00Z",
+          "endTime": "2026-12-29T01:41:00Z",
+          "from": { "name": "Tawaramachi", "lat": 35.70984, "lon": 139.79077 },
+          "to": { "name": "浅草寿町", "lat": 35.71031, "lon": 139.79146 }
+        },
+        {
+          "mode": "BUS",
+          "startTime": "2026-12-29T01:42:00Z",
+          "endTime": "2026-12-29T01:45:00Z",
+          "displayName": "上２３",
+          "routeShortName": "上２３",
+          "routeLongName": "",
+          "routeColor": "99b1dd",
+          "headsign": "Hirai Sta.",
+          "agencyName": "都営バス",
+          "from": { "name": "浅草寿町", "lat": 35.71031, "lon": 139.79146 },
+          "to": { "name": "浅草雷門", "lat": 35.71111, "lon": 139.79535 },
+          "intermediateStops": [{ "name": "浅草一丁目", "lat": 35.71144, "lon": 139.7926 }]
+        },
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T01:45:00Z",
+          "endTime": "2026-12-29T01:49:00Z",
+          "from": { "name": "浅草雷門", "lat": 35.71111, "lon": 139.79535 },
+          "to": { "name": "END", "lat": 35.7126, "lon": 139.7966 }
+        }
+      ]
+    },
+    {
+      "startTime": "2026-12-29T01:08:00Z",
+      "endTime": "2026-12-29T01:56:00Z",
+      "legs": [
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T01:08:00Z",
+          "endTime": "2026-12-29T01:13:00Z",
+          "from": { "name": "START", "lat": 35.659, "lon": 139.7016 },
+          "to": { "name": "Shibuya", "lat": 35.659, "lon": 139.70244 }
+        },
+        {
+          "mode": "SUBWAY",
+          "startTime": "2026-12-29T01:13:00Z",
+          "endTime": "2026-12-29T01:47:00Z",
+          "displayName": "G",
+          "routeShortName": "G",
+          "routeLongName": "Tokyo Metro Ginza Line",
+          "routeColor": "ff9500",
+          "headsign": "(Local) Asakusa",
+          "agencyName": "Tokyo Metro",
+          "from": { "name": "Shibuya", "lat": 35.659, "lon": 139.70244 },
+          "to": { "name": "Asakusa", "lat": 35.71075, "lon": 139.79778 },
+          "intermediateStops": [
+            { "name": "Omote-sando", "lat": 35.66504, "lon": 139.71248 },
+            { "name": "Gaiemmae", "lat": 35.67038, "lon": 139.71782 },
+            { "name": "Aoyama-itchome", "lat": 35.67279, "lon": 139.72415 },
+            { "name": "Akasaka-mitsuke", "lat": 35.67685, "lon": 139.73735 },
+            { "name": "Tameike-sanno", "lat": 35.67151, "lon": 139.74194 },
+            { "name": "Toranomon", "lat": 35.67016, "lon": 139.75012 },
+            { "name": "Shimbashi", "lat": 35.66738, "lon": 139.75851 },
+            { "name": "Ginza", "lat": 35.6715, "lon": 139.76537 },
+            { "name": "Kyobashi", "lat": 35.6767, "lon": 139.77011 },
+            { "name": "Nihombashi", "lat": 35.68188, "lon": 139.77333 },
+            { "name": "Mitsukoshimae", "lat": 35.68717, "lon": 139.77357 },
+            { "name": "Kanda", "lat": 35.69371, "lon": 139.77089 },
+            { "name": "Suehirocho", "lat": 35.70278, "lon": 139.77176 },
+            { "name": "Ueno-hirokoji", "lat": 35.70776, "lon": 139.77301 },
+            { "name": "Ueno", "lat": 35.7118, "lon": 139.77608 },
+            { "name": "Inaricho", "lat": 35.71135, "lon": 139.78267 },
+            { "name": "Tawaramachi", "lat": 35.70984, "lon": 139.79077 }
+          ]
+        },
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T01:47:00Z",
+          "endTime": "2026-12-29T01:49:00Z",
+          "from": { "name": "Asakusa", "lat": 35.71075, "lon": 139.79778 },
+          "to": { "name": "東武浅草駅前", "lat": 35.71137, "lon": 139.79765 }
+        },
+        {
+          "mode": "BUS",
+          "startTime": "2026-12-29T01:50:00Z",
+          "endTime": "2026-12-29T01:51:00Z",
+          "displayName": "都０８（Ｔ０８）",
+          "routeShortName": "都０８（Ｔ０８）",
+          "routeLongName": "",
+          "routeColor": "006ab5",
+          "headsign": "Nippori Sta.",
+          "agencyName": "都営バス",
+          "from": { "name": "東武浅草駅前", "lat": 35.71137, "lon": 139.79765 },
+          "to": { "name": "二天門", "lat": 35.71448, "lon": 139.79819 }
+        },
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T01:51:00Z",
+          "endTime": "2026-12-29T01:56:00Z",
+          "from": { "name": "二天門", "lat": 35.71448, "lon": 139.79819 },
+          "to": { "name": "END", "lat": 35.7126, "lon": 139.7966 }
+        }
+      ]
+    }
+  ],
+  "hongKong": [
+    {
+      "startTime": "2026-12-29T02:07:00Z",
+      "endTime": "2026-12-29T02:28:00Z",
+      "legs": [
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T02:07:00Z",
+          "endTime": "2026-12-29T02:08:00Z",
+          "from": { "name": "START", "lat": 22.2976, "lon": 114.1722 },
+          "to": { "name": "Tsim Sha Tsui", "lat": 22.29762, "lon": 114.17213 }
+        },
+        {
+          "mode": "SUBWAY",
+          "startTime": "2026-12-29T02:08:00Z",
+          "endTime": "2026-12-29T02:11:00Z",
+          "displayName": "TWL",
+          "routeShortName": "TWL",
+          "routeLongName": "Tsuen Wan Line (Tsuen Wan - Central)",
+          "routeColor": "ed1d24",
+          "headsign": "Tsuen Wan",
+          "agencyName": "MTR Rail",
+          "from": { "name": "Tsim Sha Tsui", "lat": 22.29762, "lon": 114.17213 },
+          "to": { "name": "Yau Ma Tei", "lat": 22.31264, "lon": 114.17068 },
+          "intermediateStops": [{ "name": "Jordan", "lat": 22.30503, "lon": 114.1716 }]
+        },
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T02:11:00Z",
+          "endTime": "2026-12-29T02:13:00Z",
+          "from": { "name": "Yau Ma Tei", "lat": 22.31264, "lon": 114.17068 },
+          "to": { "name": "Yau Ma Tei", "lat": 22.31267, "lon": 114.17078 }
+        },
+        {
+          "mode": "SUBWAY",
+          "startTime": "2026-12-29T02:13:00Z",
+          "endTime": "2026-12-29T02:24:00Z",
+          "displayName": "KTL",
+          "routeShortName": "KTL",
+          "routeLongName": "Kwun Tong Line (Tiu Keng Leng - Whampoa)",
+          "routeColor": "00ab4e",
+          "headsign": "Tiu Keng Leng",
+          "agencyName": "MTR Rail",
+          "from": { "name": "Yau Ma Tei", "lat": 22.31267, "lon": 114.17078 },
+          "to": { "name": "Wong Tai Sin", "lat": 22.34178, "lon": 114.19426 },
+          "intermediateStops": [
+            { "name": "Mong Kok", "lat": 22.31952, "lon": 114.16936 },
+            { "name": "Prince Edward", "lat": 22.32465, "lon": 114.16832 },
+            { "name": "Shek Kip Mei", "lat": 22.33173, "lon": 114.16881 },
+            { "name": "Kowloon Tong", "lat": 22.33688, "lon": 114.17719 },
+            { "name": "Lok Fu", "lat": 22.33789, "lon": 114.18662 }
+          ]
+        },
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T02:24:00Z",
+          "endTime": "2026-12-29T02:28:00Z",
+          "from": { "name": "Wong Tai Sin", "lat": 22.34178, "lon": 114.19426 },
+          "to": { "name": "END", "lat": 22.3427, "lon": 114.1936 }
+        }
+      ]
+    },
+    {
+      "startTime": "2026-12-29T02:01:00Z",
+      "endTime": "2026-12-29T02:23:00Z",
+      "legs": [
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T02:01:00Z",
+          "endTime": "2026-12-29T02:02:00Z",
+          "from": { "name": "START", "lat": 22.2976, "lon": 114.1722 },
+          "to": { "name": "Tsim Sha Tsui", "lat": 22.29762, "lon": 114.17213 }
+        },
+        {
+          "mode": "SUBWAY",
+          "startTime": "2026-12-29T02:02:00Z",
+          "endTime": "2026-12-29T02:05:00Z",
+          "displayName": "TWL",
+          "routeShortName": "TWL",
+          "routeLongName": "Tsuen Wan Line (Tsuen Wan - Central)",
+          "routeColor": "ed1d24",
+          "headsign": "Tsuen Wan",
+          "agencyName": "MTR Rail",
+          "from": { "name": "Tsim Sha Tsui", "lat": 22.29762, "lon": 114.17213 },
+          "to": { "name": "Yau Ma Tei", "lat": 22.31264, "lon": 114.17068 },
+          "intermediateStops": [{ "name": "Jordan", "lat": 22.30503, "lon": 114.1716 }]
+        },
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T02:05:00Z",
+          "endTime": "2026-12-29T02:07:00Z",
+          "from": { "name": "Yau Ma Tei", "lat": 22.31264, "lon": 114.17068 },
+          "to": { "name": "Yau Ma Tei", "lat": 22.31267, "lon": 114.17078 }
+        },
+        {
+          "mode": "SUBWAY",
+          "startTime": "2026-12-29T02:08:00Z",
+          "endTime": "2026-12-29T02:19:00Z",
+          "displayName": "KTL",
+          "routeShortName": "KTL",
+          "routeLongName": "Kwun Tong Line (Tiu Keng Leng - Whampoa)",
+          "routeColor": "00ab4e",
+          "headsign": "Tiu Keng Leng",
+          "agencyName": "MTR Rail",
+          "from": { "name": "Yau Ma Tei", "lat": 22.31267, "lon": 114.17078 },
+          "to": { "name": "Wong Tai Sin", "lat": 22.34178, "lon": 114.19426 },
+          "intermediateStops": [
+            { "name": "Mong Kok", "lat": 22.31952, "lon": 114.16936 },
+            { "name": "Prince Edward", "lat": 22.32465, "lon": 114.16832 },
+            { "name": "Shek Kip Mei", "lat": 22.33173, "lon": 114.16881 },
+            { "name": "Kowloon Tong", "lat": 22.33688, "lon": 114.17719 },
+            { "name": "Lok Fu", "lat": 22.33789, "lon": 114.18662 }
+          ]
+        },
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T02:19:00Z",
+          "endTime": "2026-12-29T02:23:00Z",
+          "from": { "name": "Wong Tai Sin", "lat": 22.34178, "lon": 114.19426 },
+          "to": { "name": "END", "lat": 22.3427, "lon": 114.1936 }
+        }
+      ]
+    }
+  ],
+  "seoul": [
+    {
+      "startTime": "2026-12-29T01:11:00Z",
+      "endTime": "2026-12-29T01:53:00Z",
+      "legs": [
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T01:11:00Z",
+          "endTime": "2026-12-29T01:17:00Z",
+          "from": { "name": "START", "lat": 37.5759, "lon": 126.9768 },
+          "to": { "name": "경복궁(정부서울청사)", "lat": 37.57576, "lon": 126.97353 }
+        },
+        {
+          "mode": "SUBWAY",
+          "startTime": "2026-12-29T01:17:00Z",
+          "endTime": "2026-12-29T01:28:00Z",
+          "displayName": "서울3호선",
+          "routeShortName": "서울3호선",
+          "routeLongName": "서울3호선<하행>",
+          "headsign": "오금",
+          "agencyName": "KTDB",
+          "from": { "name": "경복궁(정부서울청사)", "lat": 37.57576, "lon": 126.97353 },
+          "to": { "name": "금호", "lat": 37.54803, "lon": 127.01587 },
+          "intermediateStops": [
+            { "name": "안국", "lat": 37.57648, "lon": 126.98544 },
+            { "name": "종로3가", "lat": 37.57148, "lon": 126.99185 },
+            { "name": "을지로3가", "lat": 37.56634, "lon": 126.9926 },
+            { "name": "충무로", "lat": 37.56144, "lon": 126.99406 },
+            { "name": "동대입구", "lat": 37.55905, "lon": 127.0056 },
+            { "name": "약수", "lat": 37.55432, "lon": 127.01096 }
+          ]
+        },
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T01:28:00Z",
+          "endTime": "2026-12-29T01:30:00Z",
+          "from": { "name": "금호", "lat": 37.54803, "lon": 127.01587 },
+          "to": { "name": "금호역", "lat": 37.5485, "lon": 127.01551 }
+        },
+        {
+          "mode": "TRAM",
+          "startTime": "2026-12-29T01:31:00Z",
+          "endTime": "2026-12-29T01:46:00Z",
+          "displayName": "301",
+          "routeShortName": "301",
+          "routeLongName": "-",
+          "headsign": "서울버스종점",
+          "agencyName": "KTDB",
+          "from": { "name": "금호역", "lat": 37.5485, "lon": 127.01551 },
+          "to": { "name": "봉은사.삼성1파출소앞", "lat": 37.51497, "lon": 127.05944 },
+          "intermediateStops": [
+            { "name": "현대아파트", "lat": 37.5283, "lon": 127.03112 },
+            { "name": "압구정파출소", "lat": 37.52875, "lon": 127.03606 },
+            { "name": "한양아파트.압구정로데오역", "lat": 37.52793, "lon": 127.03926 },
+            { "name": "일지아트홀", "lat": 37.52499, "lon": 127.03961 },
+            { "name": "영동고등학교현대아파트", "lat": 37.52135, "lon": 127.03953 },
+            { "name": "강남구청역", "lat": 37.51847, "lon": 127.04064 },
+            { "name": "삼성동서광아파트", "lat": 37.51724, "lon": 127.04261 },
+            { "name": "강남구청.강남세무서", "lat": 37.51819, "lon": 127.04786 },
+            { "name": "진흥아파트청담역", "lat": 37.51898, "lon": 127.05235 },
+            { "name": "청담역.경기고교", "lat": 37.51975, "lon": 127.05654 }
+          ]
+        },
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T01:46:00Z",
+          "endTime": "2026-12-29T01:53:00Z",
+          "from": { "name": "봉은사.삼성1파출소앞", "lat": 37.51497, "lon": 127.05944 },
+          "to": { "name": "END", "lat": 37.5118, "lon": 127.0592 }
+        }
+      ]
+    },
+    {
+      "startTime": "2026-12-29T01:05:00Z",
+      "endTime": "2026-12-29T01:48:00Z",
+      "legs": [
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T01:05:00Z",
+          "endTime": "2026-12-29T01:09:00Z",
+          "from": { "name": "START", "lat": 37.5759, "lon": 126.9768 },
+          "to": { "name": "세종문화회관", "lat": 37.57359, "lon": 126.97686 }
+        },
+        {
+          "mode": "TRAM",
+          "startTime": "2026-12-29T01:09:00Z",
+          "endTime": "2026-12-29T01:31:00Z",
+          "displayName": "401",
+          "routeShortName": "401",
+          "routeLongName": "-",
+          "headsign": "서울버스종점",
+          "agencyName": "KTDB",
+          "from": { "name": "세종문화회관", "lat": 37.57359, "lon": 126.97686 },
+          "to": { "name": "고속터미널", "lat": 37.50574, "lon": 127.00379 },
+          "intermediateStops": [
+            { "name": "시청앞.덕수궁", "lat": 37.56621, "lon": 126.97684 },
+            { "name": "시청앞", "lat": 37.56276, "lon": 126.97615 },
+            { "name": "서울역버스환승센터", "lat": 37.55539, "lon": 126.97276 },
+            { "name": "숭례문", "lat": 37.55842, "lon": 126.97404 },
+            { "name": "남대문시장", "lat": 37.56119, "lon": 126.98006 },
+            { "name": "남산3호터널", "lat": 37.55846, "lon": 126.98267 },
+            { "name": "용산한신아파트", "lat": 37.53981, "lon": 126.98711 },
+            { "name": "해방촌", "lat": 37.53771, "lon": 126.98646 },
+            { "name": "용산구청.크라운호텔", "lat": 37.52961, "lon": 126.99111 },
+            { "name": "한강중학교앞", "lat": 37.5245, "lon": 126.99243 },
+            { "name": "반포대교남단.한강시민공원입구", "lat": 37.50761, "lon": 126.99959 }
+          ]
+        },
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T01:31:00Z",
+          "endTime": "2026-12-29T01:33:00Z",
+          "from": { "name": "고속터미널", "lat": 37.50574, "lon": 127.00379 },
+          "to": { "name": "고속터미널", "lat": 37.50602, "lon": 127.00439 }
+        },
+        {
+          "mode": "SUBWAY",
+          "startTime": "2026-12-29T01:33:00Z",
+          "endTime": "2026-12-29T01:42:00Z",
+          "displayName": "서울9호선",
+          "routeShortName": "서울9호선",
+          "routeLongName": "서울9호선(급행)<하행>",
+          "headsign": "중앙보훈병원",
+          "agencyName": "KTDB",
+          "from": { "name": "고속터미널", "lat": 37.50602, "lon": 127.00439 },
+          "to": { "name": "봉은사", "lat": 37.51422, "lon": 127.06025 },
+          "intermediateStops": [
+            { "name": "신논현", "lat": 37.5046, "lon": 127.02506 },
+            { "name": "선정릉", "lat": 37.51029, "lon": 127.04397 }
+          ]
+        },
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T01:42:00Z",
+          "endTime": "2026-12-29T01:48:00Z",
+          "from": { "name": "봉은사", "lat": 37.51422, "lon": 127.06025 },
+          "to": { "name": "END", "lat": 37.5118, "lon": 127.0592 }
+        }
+      ]
+    }
+  ],
+  "bangkok": [
+    {
+      "startTime": "2026-12-29T03:00:00Z",
+      "endTime": "2026-12-29T03:25:00Z",
+      "legs": [
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T03:00:00Z",
+          "endTime": "2026-12-29T03:01:00Z",
+          "from": { "name": "START", "lat": 13.7456, "lon": 100.5341 },
+          "to": { "name": "BTS สยาม;BTS Siam", "lat": 13.74561, "lon": 100.5342 }
+        },
+        {
+          "mode": "SUBURBAN",
+          "startTime": "2026-12-29T03:01:00Z",
+          "endTime": "2026-12-29T03:16:00Z",
+          "displayName": "Sukhumvit",
+          "routeShortName": "Sukhumvit",
+          "routeLongName": "สายสุขุมวิท (สายสีเขียวอ่อน);Sukhumvit (Light green Line)",
+          "routeColor": "65b724",
+          "headsign": "BTS คูคต;BTS Khu Khot",
+          "agencyName": "บริษัท ระบบขนส่งมวลชนกรุงเทพ จำกัด;Bangkok Mass Transit System Public Company Limited",
+          "from": { "name": "BTS สยาม;BTS Siam", "lat": 13.74561, "lon": 100.5342 },
+          "to": { "name": "BTS หมอชิต;BTS Mo Chit", "lat": 13.80239, "lon": 100.55373 },
+          "intermediateStops": [
+            { "name": "BTS ราชเทวี;BTS Ratchathewi", "lat": 13.7519, "lon": 100.53154 },
+            { "name": "BTS พญาไท;BTS Phaya Thai", "lat": 13.75691, "lon": 100.53381 },
+            {
+              "name": "BTS อนุสาวรีย์ชัยสมรภูมิ;BTS Victory Monument",
+              "lat": 13.76275,
+              "lon": 100.53709
+            },
+            { "name": "BTS สนามเป้า;BTS Sanam Pao", "lat": 13.77262, "lon": 100.5421 },
+            { "name": "BTS อารีย์;BTS Ari", "lat": 13.77972, "lon": 100.54465 },
+            { "name": "BTS สะพานควาย;BTS Saphan Khwai", "lat": 13.79376, "lon": 100.54973 }
+          ]
+        },
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T03:16:00Z",
+          "endTime": "2026-12-29T03:25:00Z",
+          "from": { "name": "BTS หมอชิต;BTS Mo Chit", "lat": 13.80239, "lon": 100.55373 },
+          "to": { "name": "END", "lat": 13.7999, "lon": 100.5503 }
+        }
+      ]
+    }
+  ],
+  "osaka": [
+    {
+      "startTime": "2026-12-29T01:12:00Z",
+      "endTime": "2026-12-29T01:36:00Z",
+      "legs": [
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T01:12:00Z",
+          "endTime": "2026-12-29T01:13:00Z",
+          "from": { "name": "START", "lat": 34.7025, "lon": 135.4959 },
+          "to": { "name": "OSAKA", "lat": 34.70221, "lon": 135.49557 }
+        },
+        {
+          "mode": "REGIONAL_RAIL",
+          "startTime": "2026-12-29T01:13:00Z",
+          "endTime": "2026-12-29T01:26:00Z",
+          "displayName": "Ｑ大和路快速342号",
+          "routeShortName": "Ｑ大和路快速342号",
+          "routeLongName": "",
+          "routeColor": "e80000",
+          "headsign": "NARA",
+          "agencyName": "JR",
+          "from": { "name": "OSAKA", "lat": 34.70221, "lon": 135.49557 },
+          "to": { "name": "SHIN-IMAMIYA", "lat": 34.64985, "lon": 135.5022 },
+          "intermediateStops": [
+            { "name": "FUKUSHIMA", "lat": 34.69577, "lon": 135.48766 },
+            { "name": "NISHIKUJO", "lat": 34.68227, "lon": 135.46631 },
+            { "name": "BENTENCHO", "lat": 34.66843, "lon": 135.4621 },
+            { "name": "TAISHO", "lat": 34.66544, "lon": 135.48033 }
+          ]
+        },
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-29T01:26:00Z",
+          "endTime": "2026-12-29T01:36:00Z",
+          "from": { "name": "SHIN-IMAMIYA", "lat": 34.64985, "lon": 135.5022 },
+          "to": { "name": "END", "lat": 34.6525, "lon": 135.5063 }
+        }
+      ]
+    }
+  ],
+  "taipei": [
+    {
+      "startTime": "2026-12-08T02:03:00Z",
+      "endTime": "2026-12-08T02:18:00Z",
+      "legs": [
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-08T02:03:00Z",
+          "endTime": "2026-12-08T02:07:00Z",
+          "from": { "name": "START", "lat": 25.0478, "lon": 121.517 },
+          "to": { "name": "臺北車站(鄭州)", "lat": 25.0485, "lon": 121.5172 }
+        },
+        {
+          "mode": "BUS",
+          "startTime": "2026-12-08T02:07:00Z",
+          "endTime": "2026-12-08T02:11:00Z",
+          "displayName": "260往陽明山",
+          "routeShortName": "260往陽明山",
+          "routeLongName": "",
+          "headsign": "陽明山總站",
+          "agencyName": "大都會客運",
+          "from": { "name": "臺北車站(鄭州)", "lat": 25.0485, "lon": 121.5172 },
+          "to": { "name": "銘傳大學", "lat": 25.08697, "lon": 121.52663 },
+          "intermediateStops": [
+            { "name": "中山市場", "lat": 25.05052, "lon": 121.52208 },
+            { "name": "國賓飯店", "lat": 25.05624, "lon": 121.52297 },
+            { "name": "台泥大樓(馬偕醫院)", "lat": 25.06158, "lon": 121.52303 },
+            { "name": "大同公司(晴光市場)", "lat": 25.06429, "lon": 121.52247 },
+            { "name": "大同大學", "lat": 25.0677, "lon": 121.52282 },
+            { "name": "臺北市立美術館", "lat": 25.07214, "lon": 121.52396 },
+            { "name": "劍潭", "lat": 25.08059, "lon": 121.52438 }
+          ]
+        },
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-08T02:11:00Z",
+          "endTime": "2026-12-08T02:18:00Z",
+          "from": { "name": "銘傳大學", "lat": 25.08697, "lon": 121.52663 },
+          "to": { "name": "END", "lat": 25.0881, "lon": 121.5242 }
+        }
+      ]
+    },
+    {
+      "startTime": "2026-12-08T02:14:00Z",
+      "endTime": "2026-12-08T02:30:00Z",
+      "legs": [
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-08T02:14:00Z",
+          "endTime": "2026-12-08T02:18:00Z",
+          "from": { "name": "START", "lat": 25.0478, "lon": 121.517 },
+          "to": { "name": "臺北車站(鄭州)", "lat": 25.0485, "lon": 121.5172 }
+        },
+        {
+          "mode": "BUS",
+          "startTime": "2026-12-08T02:18:00Z",
+          "endTime": "2026-12-08T02:23:00Z",
+          "displayName": "310",
+          "routeShortName": "310",
+          "routeLongName": "",
+          "headsign": "捷運芝山站(福國)",
+          "agencyName": "臺北客運",
+          "from": { "name": "臺北車站(鄭州)", "lat": 25.0485, "lon": 121.5172 },
+          "to": { "name": "銘傳大學", "lat": 25.08697, "lon": 121.52663 },
+          "intermediateStops": [
+            { "name": "中山市場", "lat": 25.05052, "lon": 121.52208 },
+            { "name": "國賓飯店", "lat": 25.05624, "lon": 121.52297 },
+            { "name": "台泥大樓(馬偕醫院)", "lat": 25.06158, "lon": 121.52303 },
+            { "name": "大同公司(晴光市場)", "lat": 25.06429, "lon": 121.52247 },
+            { "name": "大同大學", "lat": 25.0677, "lon": 121.52282 },
+            { "name": "臺北市立美術館", "lat": 25.07214, "lon": 121.52396 },
+            { "name": "劍潭", "lat": 25.08059, "lon": 121.52438 }
+          ]
+        },
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-08T02:23:00Z",
+          "endTime": "2026-12-08T02:30:00Z",
+          "from": { "name": "銘傳大學", "lat": 25.08697, "lon": 121.52663 },
+          "to": { "name": "END", "lat": 25.0881, "lon": 121.5242 }
+        }
+      ]
+    },
+    {
+      "startTime": "2026-12-08T02:05:00Z",
+      "endTime": "2026-12-08T02:29:00Z",
+      "legs": [
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-08T02:05:00Z",
+          "endTime": "2026-12-08T02:12:00Z",
+          "from": { "name": "START", "lat": 25.0478, "lon": 121.517 },
+          "to": { "name": "台北車站", "lat": 25.04631, "lon": 121.51742 }
+        },
+        {
+          "mode": "SUBWAY",
+          "startTime": "2026-12-08T02:12:00Z",
+          "endTime": "2026-12-08T02:21:00Z",
+          "displayName": "大安－北投",
+          "routeShortName": "大安－北投",
+          "routeLongName": "",
+          "headsign": "北投",
+          "agencyName": "臺北大眾捷運股份有限公司",
+          "from": { "name": "台北車站", "lat": 25.04631, "lon": 121.51742 },
+          "to": { "name": "劍潭", "lat": 25.0842, "lon": 121.52496 },
+          "intermediateStops": [
+            { "name": "中山", "lat": 25.05262, "lon": 121.52036 },
+            { "name": "雙連", "lat": 25.05758, "lon": 121.52068 },
+            { "name": "民權西路", "lat": 25.06235, "lon": 121.51959 },
+            { "name": "圓山", "lat": 25.07141, "lon": 121.52007 }
+          ]
+        },
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-08T02:21:00Z",
+          "endTime": "2026-12-08T02:25:00Z",
+          "from": { "name": "劍潭", "lat": 25.0842, "lon": 121.52496 },
+          "to": { "name": "捷運劍潭站(北藝中心)", "lat": 25.08516, "lon": 121.52505 }
+        },
+        {
+          "mode": "BUS",
+          "startTime": "2026-12-08T02:25:00Z",
+          "endTime": "2026-12-08T02:27:00Z",
+          "displayName": "2022",
+          "routeShortName": "2022",
+          "routeLongName": "",
+          "headsign": "士林區行政中心(基河)",
+          "agencyName": "中興大業巴士",
+          "from": { "name": "捷運劍潭站(北藝中心)", "lat": 25.08516, "lon": 121.52505 },
+          "to": { "name": "士林市場(銘傳會館)", "lat": 25.08873, "lon": 121.52356 }
+        },
+        {
+          "mode": "WALK",
+          "startTime": "2026-12-08T02:27:00Z",
+          "endTime": "2026-12-08T02:29:00Z",
+          "from": { "name": "士林市場(銘傳會館)", "lat": 25.08873, "lon": 121.52356 },
+          "to": { "name": "END", "lat": 25.0881, "lon": 121.5242 }
+        }
+      ]
+    }
+  ]
+}

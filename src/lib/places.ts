@@ -85,13 +85,6 @@ export function googleMapsSearchUrl(place: { name: string; address?: string | nu
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
-export function googleDirectionsUrl(
-  to: Coordinates,
-  mode: "walking" | "driving" | "transit",
-): string {
-  return `https://www.google.com/maps/dir/?api=1&destination=${to.lat}%2C${to.lng}&travelmode=${mode}`;
-}
-
 export function openStreetMapUrl(ref: string | null, coords: Coordinates | null): string | null {
   const match = ref ? /^([NWR])(\d+)$/.exec(ref) : null;
   if (match) {

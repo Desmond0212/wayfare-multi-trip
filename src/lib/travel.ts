@@ -1,0 +1,359 @@
+/**
+ * How to get from one stop to the next: what each way costs in time, and which one the plan
+ * suggests. The numbers marked "ours" are judgement, not facts; they live here to be tuned.
+ */
+import type { Coordinates, Ride, TravelChoice, TravelMode } from "@/lib/model";
+import { distanceKm, GRAB_COUNTRIES } from "@/lib/places";
+import type { CachedRoute } from "@/lib/routing";
+import {
+  effort,
+  isRide,
+  missingFrom,
+  rideName,
+  walkingMinutes,
+  type Gap,
+  type Timetable,
+  type TransitRoute,
+} from "@/lib/transit";
+
+export interface Range {
+  low: number;
+  high: number;
+}
+
+export const middle = ({ low, high }: Range) => (low + high) / 2;
+
+/** Beyond this it's a journey between cities: nobody takes a taxi there without meaning to. */
+export const JOURNEY_KM = 100;
+/** Beyond this it's a flight; no service is asked. */
+export const FLIGHT_KM = 1000;
+
+const between = (t: number, from: number, to: number) => from + (to - from) * t;
+const nearest5 = (minutes: number) => Math.max(5, Math.round(minutes / 5) * 5);
+
+/**
+ * A drive in ordinary traffic, from the empty-road time. City streets take about 1.3 to 2.2 times
+ * as long, a motorway less, so the factor falls with distance and never jumps. By day the slow end
+ * is no faster than a big city's usual pace, however empty the service thinks its motorway is. A
+ * few minutes are for getting a taxi or parking. Ours, checked against published averages in Asia.
+ */
+export function driveRange({ km, minutes }: CachedRoute, time: string | null = null): Range {
+  const far = Math.min(1, Math.max(0, (km - 5) / 45));
+  const night = time !== null && (time >= "22:00" || time < "06:00");
+  const slow = between(far, night ? 1.6 : 2.2, night ? 1.3 : 1.5);
+  const low = nearest5(minutes * between(far, 1.3, 1.1) + 3);
+  const cityPace = night ? 0 : (km / (18 + 0.6 * km)) * 60;
+  return { low, high: Math.max(low + 5, nearest5(Math.max(minutes * slow, cityPace) + 8)) };
+}
+
+/** What the services said about one hop. Undefined: still asking. Null: couldn't be reached. */
+export interface HopTimes {
+  walk?: CachedRoute | null;
+  drive?: CachedRoute | null;
+  timetable?: Timetable | null;
+}
+
+export interface Hop {
+  /** The stop it leads to. */
+  toStopId: string;
+  /** The stop before, or null from the day's starting point. */
+  fromStopId: string | null;
+  from: { coords: Coordinates; label: string };
+  to: { coords: Coordinates; label: string };
+  /** It starts from where this phone is: that is nobody else's business, so nothing is saved. */
+  fromHere: boolean;
+  choice: TravelChoice | null;
+  /** When to be at the next stop, "HH:MM". */
+  time: string | null;
+  /** When they reach the stop before. */
+  timeBefore: string | null;
+  date: string | null;
+  /** What to ask a timetable: be there by the stop's time, or leave in the usual hours. */
+  when: { time: string; arrive: boolean };
+  zone: string;
+  /** The clocks differ between the two, so their times can't simply be subtracted. */
+  clocksDiffer: boolean;
+  /** The day is over: show what was planned, ask for nothing new. */
+  past: boolean;
+  countryCode: string | undefined;
+  /** False where Wayfare knows no timetable, so none is asked for. */
+  timetabled: boolean;
+  /** What the timetable often leaves out here, such as the metro. */
+  gap: Gap | null;
+}
+
+/** Points this close are the same place: a pin moved a little, not another branch. */
+const SAME_PLACE_KM = 0.25;
+
+/** The choice saved for exactly this journey, if there is one. */
+export function choiceFor(
+  travel: TravelChoice | null | undefined,
+  from: Coordinates,
+  to: Coordinates,
+): TravelChoice | null {
+  if (!travel) return null;
+  const same = (a: Coordinates, b: Coordinates) => distanceKm(a, b) <= SAME_PLACE_KM;
+  return same(travel.from, from) && same(travel.to, to) ? travel : null;
+}
+
+export interface Way {
+  /** Null while nothing can be suggested: the traveller has to pick. */
+  mode: TravelMode | null;
+  /** Who says so: somebody on the trip, the day's setting, or the plan. */
+  by: "traveller" | "day" | "plan";
+  reason: string | null;
+  /** Door to door; null when nobody knows. */
+  time: Range | null;
+  km: number | null;
+  /** The public transport route, when its timetable is known. */
+  route: TransitRoute | null;
+  /** Lines from the saved choice, for when the route itself isn't at hand: "Z>G". */
+  lines: string | null;
+  /** The minutes were typed by a traveller. */
+  typed: boolean;
+  /** Still waiting for an answer that matters. */
+  loading: boolean;
+}
+
+/**
+ * How many minutes slower than a car public transport may be and still be suggested (ours). Most
+ * people take a train that's twenty minutes slower over a taxi across Tokyo or Paris. Where rides
+ * are cheap and ordered by phone, they don't.
+ */
+const patience = (countryCode: string | undefined) =>
+  countryCode && GRAB_COUNTRIES.has(countryCode) ? 10 : 25;
+/** Not worth going to a station to save less than this over walking (ours). */
+const WORTH_RIDING = 10;
+/** Finding the platform and the way out, which timetables leave out. Only for comparing (ours). */
+const STATIONS = 5;
+
+/** The longest public transport may take and still be suggested over the car. */
+export const transitLimit = (car: Range, countryCode: string | undefined) =>
+  Math.max(middle(car) + patience(countryCode), middle(car) * 1.3) - STATIONS;
+
+const exactly = (minutes: number): Range => ({ low: minutes, high: minutes });
+
+/** The way with walks this person would do first, then the least bother. */
+export function bestRoute(timetable: Timetable | null | undefined, limitKm: number) {
+  const limit = (limitKm / 4.5) * 60;
+  const cost = (r: TransitRoute) => effort(r) + Math.max(0, r.longestWalk - limit);
+  return (timetable?.routes ?? []).reduce<TransitRoute | null>(
+    (best, r) => (!best || cost(r) < cost(best) ? r : best),
+    null,
+  );
+}
+
+/** How one mode would do on this hop, with what's known so far. */
+export function wayBy(
+  mode: TravelMode,
+  hop: Hop,
+  times: HopTimes,
+  limitKm: number,
+): Pick<Way, "time" | "km" | "route" | "loading"> {
+  const none = { time: null, km: null, route: null };
+  if (mode === "transit") {
+    const route = bestRoute(times.timetable, limitKm);
+    return {
+      ...none,
+      route,
+      time: route && exactly(route.minutes),
+      loading: hop.timetabled && times.timetable === undefined,
+    };
+  }
+  const found = mode === "walk" ? times.walk : times.drive;
+  if (!found) return { ...none, loading: found === undefined };
+  return {
+    ...none,
+    km: found.km,
+    time: mode === "walk" ? exactly(found.minutes) : driveRange(found, hop.when.time),
+    loading: false,
+  };
+}
+
+/** What the plan takes for a hop, and why. */
+export function wayFor(
+  hop: Hop,
+  times: HopTimes,
+  { limitKm, ride }: { limitKm: number; ride: Ride | null },
+): Way {
+  const way = (
+    mode: TravelMode | null,
+    by: Way["by"],
+    reason: string | null = null,
+    extra: Partial<Way> = {},
+  ): Way => {
+    const found = mode
+      ? wayBy(mode, hop, times, limitKm)
+      : { time: null, km: null, route: null, loading: false };
+    return { mode, by, reason, lines: null, typed: false, ...found, ...extra };
+  };
+
+  const { choice } = hop;
+  if (choice) {
+    const route =
+      choice.mode === "transit" && choice.route
+        ? (times.timetable?.routes.find((r) => r.key === choice.route) ?? null)
+        : null;
+    const extra: Partial<Way> = {};
+    if (choice.route) Object.assign(extra, { lines: choice.route, route });
+    if (choice.minutes !== undefined)
+      Object.assign(extra, {
+        time: exactly(choice.minutes),
+        typed: !choice.route,
+        loading: false,
+      });
+    return way(choice.mode, "traveller", null, extra);
+  }
+
+  const straight = distanceKm(hop.from.coords, hop.to.coords);
+  if (straight <= limitKm) {
+    // The street route decides; until it's known the straight line says it's probably walkable.
+    if (!times.walk || times.walk.km <= limitKm) return way("walk", "plan");
+  }
+  if (ride) return way(ride, "day");
+
+  const open = way(null, "plan");
+  if (straight > FLIGHT_KM) return open;
+  const waiting = times.drive === undefined || (hop.timetabled && times.timetable === undefined);
+  if (waiting) return { ...open, loading: true };
+
+  const car = times.drive ? driveRange(times.drive, hop.when.time) : null;
+  const journey = straight > JOURNEY_KM;
+  const route = bestRoute(times.timetable, limitKm);
+  const missing = missingFrom(hop.gap, times.timetable?.routes ?? []);
+  if (route) {
+    const onFoot = times.walk?.minutes ?? walkingMinutes(straight);
+    const worthIt = onFoot - route.minutes >= WORTH_RIDING;
+    if (worthIt && (!car || route.minutes <= transitLimit(car, hop.countryCode)))
+      return way("transit", "plan", car && compared(middle(car) - route.minutes));
+    // Known to be slow, unless its timetable leaves out the metro. Then nobody knows.
+    if (car && !missing && !journey)
+      return way("drive", "plan", faster(route.minutes - middle(car), "public transport"));
+  }
+  if (car && !journey && !missing && times.timetable?.why)
+    return way(
+      "drive",
+      "plan",
+      times.timetable.why === "late"
+        ? "No trains or buses around then"
+        : "Quicker than public transport here",
+    );
+  return open;
+}
+
+function faster(by: number, than: string): string {
+  return by >= 8 ? `About ${nearest5(by)} min faster than ${than}` : `Quicker than ${than}`;
+}
+
+function compared(saved: number): string {
+  if (saved >= 8) return faster(saved, "a car");
+  return saved > -8
+    ? "About as quick as a car"
+    : `About ${nearest5(-saved)} min longer than a car, without the taxi fare`;
+}
+
+// ---------- which answers a hop needs ----------
+
+/** What to ask for before anybody opens the hop. Every service is free and shared: ask little. */
+export function needsFor(
+  hop: Hop,
+  times: HopTimes,
+  { limitKm, ride }: { limitKm: number; ride: Ride | null },
+): (keyof HopTimes)[] {
+  const straight = distanceKm(hop.from.coords, hop.to.coords);
+  if (straight > FLIGHT_KM) return [];
+  const { choice } = hop;
+  if (choice) {
+    if (choice.minutes !== undefined) return [];
+    return choice.mode === "transit" ? ["timetable"] : [choice.mode];
+  }
+  if (straight <= limitKm) {
+    if (times.walk === undefined) return ["walk"];
+    if (!times.walk || times.walk.km <= limitKm) return ["walk"];
+  }
+  if (ride) return [ride === "transit" ? "timetable" : "drive"];
+  // The car first: how long it takes tells whether a slow timetable is worth a second look.
+  return hop.timetabled && times.drive !== undefined ? ["drive", "timetable"] : ["drive"];
+}
+
+// ---------- when to leave ----------
+
+const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+
+export function addMinutes(time: string, minutes: number): string {
+  const total = (((toMinutes(time) + Math.round(minutes)) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
+
+/** Time in hand on top of the trip itself (ours). */
+const SPARE: Record<TravelMode, number> = { walk: 5, transit: 10, drive: 5 };
+
+/** When to set off to be there by `time`, with a little in hand: on the last five minutes before. */
+export function leaveBy(time: string, mode: TravelMode, needs: Range): string {
+  const exact = toMinutes(addMinutes(time, -(needs.high + SPARE[mode])));
+  return addMinutes("00:00", Math.floor(exact / 5) * 5);
+}
+
+/** About when they'd be there, leaving at `time`: the next five minutes after. */
+export function arriveAt(time: string, needs: Range): string {
+  return addMinutes("00:00", Math.ceil((toMinutes(time) + needs.high) / 5) * 5);
+}
+
+/** Minutes from one planned time to the next, or null when they're not in that order. */
+export function minutesBetween(before: string, time: string): number | null {
+  const gap = toMinutes(time) - toMinutes(before);
+  // 23:30, then 00:15.
+  if (gap < -720) return gap + 1440;
+  return gap >= 0 ? gap : null;
+}
+
+/**
+ * Whether a way fits between two planned times. "tight" only when even its quickest doesn't, so
+ * the plan never cries wolf over a rough estimate; "close" leaves nothing for the stop before.
+ */
+export function fits(gap: number, mode: TravelMode, needs: Range): "fits" | "close" | "tight" {
+  if (needs.low > gap) return "tight";
+  return needs.high + SPARE[mode] > gap ? "close" : "fits";
+}
+
+// ---------- words ----------
+
+/** "35 min", "2 h 5 min", "20–40 min", "1 h 10 min to 2 h" */
+export function minutesText(time: Range): string {
+  const one = (minutes: number) => {
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    return [hours && `${hours} h`, (rest || !hours) && `${rest} min`].filter(Boolean).join(" ");
+  };
+  if (time.low === time.high) return one(time.low);
+  return time.high < 60 ? `${time.low}–${time.high} min` : `${one(time.low)} to ${one(time.high)}`;
+}
+
+/** "Z>G" → "Z, G" */
+export const linesText = (key: string) => key.split(">").join(", ");
+
+/** "Ginza Line", "Putrajaya Line, bus 173" */
+export function routeLines(route: TransitRoute): string {
+  return route.steps
+    .filter(isRide)
+    .map((ride, i) => {
+      const name = rideName(ride);
+      return i > 0 && /^(Bus|Train|Metro|Tram|Ferry) /.test(name)
+        ? name[0]!.toLowerCase() + name.slice(1)
+        : name;
+    })
+    .join(", ");
+}
+
+export const changesText = (changes: number) =>
+  changes === 0 ? "no changes" : changes === 1 ? "1 change" : `${changes} changes`;
+
+/** "Train", "Bus", "Ferry", or both kinds: what a route is, in a word. */
+export function vehicleText(route: TransitRoute): string {
+  const [first, second, third] = new Set(
+    route.steps.filter(isRide).map(({ vehicle }) => (vehicle === "metro" ? "train" : vehicle)),
+  );
+  if (!first || third) return "Public transport";
+  const word = first[0]!.toUpperCase() + first.slice(1);
+  return second ? `${word} and ${second}` : word;
+}

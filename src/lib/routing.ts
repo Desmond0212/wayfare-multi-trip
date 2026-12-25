@@ -1,23 +1,11 @@
 import type { Coordinates } from "@/lib/model";
-import { distanceKm } from "@/lib/places";
 
 /**
- * Route legs between two points, using the free OpenStreetMap routing service.
- * When the service is unreachable the leg falls back to the straight-line distance,
- * which is labelled as such and never given a travel time.
+ * Walking and driving between two points, from the free OpenStreetMap routing service
+ * (routing.openstreetmap.de, run by FOSSGIS). It allows one request a second and no heavy use, so
+ * requests go one by one, a second apart, and every answer is kept on the device. Its driving
+ * times know nothing about traffic: show them only through `driveRange` in `travel.ts`.
  */
-
-export type Verdict = "walk" | "ride" | "likely-walk" | "likely-ride";
-
-export interface Leg {
-  straightKm: number;
-  routeKm?: number;
-  minutes?: number;
-  /** Driving time, fetched only when the leg is too long to walk. */
-  carMinutes?: number;
-  source: "route" | "straight-line";
-  verdict: Verdict;
-}
 
 export interface CachedRoute {
   km: number;
@@ -28,21 +16,9 @@ type Profile = "foot" | "car";
 
 const ROUTING_BASE = "https://routing.openstreetmap.de";
 const TIMEOUT_MS = 10_000;
+const SPACING_MS = 1_000;
 const CACHE_KEY = "wayfare:routes";
 const CACHE_LIMIT = 300;
-
-export function classifyLeg({
-  straightKm,
-  routeKm,
-  limitKm,
-}: {
-  straightKm: number;
-  routeKm?: number;
-  limitKm: number;
-}): Verdict {
-  if (routeKm !== undefined) return routeKm <= limitKm ? "walk" : "ride";
-  return straightKm > limitKm ? "likely-ride" : "likely-walk";
-}
 
 export async function fetchRoute(
   from: Coordinates,
@@ -115,11 +91,19 @@ export function cacheKey(profile: Profile, from: Coordinates, to: Coordinates): 
   return `${profile}:${point(from)}>${point(to)}`;
 }
 
-// One request at a time, so a day with many legs never bursts the free service.
+// One request at a time and a second apart, so a day with many legs keeps to the service's rule.
 let queue: Promise<unknown> = Promise.resolve();
+let lastStart = -Infinity;
+let spacing = SPACING_MS;
 
 function enqueue<T>(task: () => Promise<T>): Promise<T> {
-  const run = queue.then(task, task);
+  const inTurn = async () => {
+    const wait = lastStart + spacing - Date.now();
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    lastStart = Date.now();
+    return task();
+  };
+  const run = queue.then(inTurn, inTurn);
   queue = run.catch(() => undefined);
   return run;
 }
@@ -138,6 +122,9 @@ function routeFor(
   if (cached) return Promise.resolve(cached);
   const pending = inFlight.get(key);
   if (pending) return pending;
+  // Known to be offline: say so at once instead of taking a turn for each leg.
+  if (typeof navigator !== "undefined" && navigator.onLine === false)
+    return Promise.reject(new TypeError("offline"));
   const request = enqueue(() => {
     const filled = readCache()[key];
     return filled ? Promise.resolve(filled) : fetchRoute(from, to, profile, fetchImpl);
@@ -151,37 +138,31 @@ function routeFor(
   return request;
 }
 
-export async function getLeg(
+/** The walk or the drive, or null when the service can't be reached or knows no way. */
+async function routeOrNull(
   from: Coordinates,
   to: Coordinates,
-  limitKm: number,
-  fetchImpl: typeof fetch = fetch,
-): Promise<Leg> {
-  const straightKm = distanceKm(from, to);
+  profile: Profile,
+  fetchImpl: typeof fetch,
+): Promise<CachedRoute | null> {
   try {
-    const foot = await routeFor(from, to, "foot", fetchImpl);
-    const leg: Leg = {
-      straightKm,
-      routeKm: foot.km,
-      minutes: foot.minutes,
-      source: "route",
-      verdict: classifyLeg({ straightKm, routeKm: foot.km, limitKm }),
-    };
-    if (leg.verdict === "ride") {
-      try {
-        leg.carMinutes = (await routeFor(from, to, "car", fetchImpl)).minutes;
-      } catch {
-        // The walking route is still useful without a driving time.
-      }
-    }
-    return leg;
+    return await routeFor(from, to, profile, fetchImpl);
   } catch {
-    return { straightKm, source: "straight-line", verdict: classifyLeg({ straightKm, limitKm }) };
+    return null;
   }
 }
 
-export function __resetRoutingForTests() {
+export const getWalk = (from: Coordinates, to: Coordinates, fetchImpl: typeof fetch = fetch) =>
+  routeOrNull(from, to, "foot", fetchImpl);
+
+export const getDrive = (from: Coordinates, to: Coordinates, fetchImpl: typeof fetch = fetch) =>
+  routeOrNull(from, to, "car", fetchImpl);
+
+/** Starts afresh, as a new page would. Tests don't wait a second between requests. */
+export function __resetRoutingForTests(gap = 0) {
   queue = Promise.resolve();
+  lastStart = -Infinity;
+  spacing = gap;
   inFlight.clear();
   memoryCache = null;
 }

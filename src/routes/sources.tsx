@@ -1,4 +1,4 @@
-/** Where the weather and seasons come from. Kept off the weather card, which only has room for figures. */
+/** Where the weather, seasons, routes and timetables come from. Kept off the weather card, which only has room for figures. */
 import {
   createFileRoute,
   Link,
@@ -13,10 +13,11 @@ import { CLIMATE_URL } from "@/lib/climate";
 import { countryName, flagEmoji } from "@/lib/countries";
 import { SEASONS_CHECKED, STORMS, ZONES } from "@/lib/season-data";
 import type { Source } from "@/lib/seasons";
+import { TRANSIT_SOURCES_URL } from "@/lib/transit";
 import { WEATHER_URL } from "@/lib/weather";
 
 export const Route = createFileRoute("/sources")({
-  head: () => ({ meta: [{ title: "Weather sources · Wayfare" }] }),
+  head: () => ({ meta: [{ title: "Sources · Wayfare" }] }),
   component: Sources,
 });
 
@@ -69,9 +70,9 @@ function Sources() {
           <ArrowLeft className="size-4" aria-hidden /> Wayfare
         </Link>
       )}
-      <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight">Weather sources</h1>
+      <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight">Sources</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Where the forecast, the usual weather and the season dates come from.
+        Where the weather, the seasons and the travel times come from.
       </p>
 
       <div className="mt-6 space-y-6 text-[15px] leading-relaxed">
@@ -121,6 +122,39 @@ function Sources() {
           <p>
             <strong>Estimated averages</strong> are worked out from Open-Meteo&apos;s records of the
             last ten years, for places without an official city nearby at about the same height.
+          </p>
+        </Part>
+
+        <Part title="Getting around">
+          <p>
+            <strong>Trains and buses:</strong>{" "}
+            <ExternalLink href={TRANSIT_SOURCES_URL} variant="plain" className={link}>
+              Transitous
+            </ExternalLink>
+            , run by volunteers from the timetables that operators publish. Its page lists every
+            one, with its licence. Timetables come out only a few weeks ahead, so for a later day
+            Wayfare shows the same weekday soon, and says so. In mainland China, Singapore, Vietnam,
+            the Philippines, India and the United Arab Emirates there is none good enough to show.
+          </p>
+          <p>
+            <strong>Walking and driving:</strong>{" "}
+            <ExternalLink
+              href="https://routing.openstreetmap.de/about.html"
+              variant="plain"
+              className={link}
+            >
+              routing.openstreetmap.de
+            </ExternalLink>
+            , run by FOSSGIS with OSRM on OpenStreetMap data. It knows no traffic, so Wayfare turns
+            its driving times into a rough range of its own. A path missing or wrong? You can{" "}
+            <ExternalLink
+              href="https://www.openstreetmap.org/fixthemap"
+              variant="plain"
+              className={link}
+            >
+              help fix the map
+            </ExternalLink>
+            .
           </p>
         </Part>
 

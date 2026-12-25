@@ -24,9 +24,28 @@ export type Slot = (typeof SLOTS)[number];
 export const STOP_KINDS = ["place", "note"] as const;
 export type StopKind = (typeof STOP_KINDS)[number];
 
+/** Ways to get from one stop to the next. */
+export const TRAVEL_MODES = ["walk", "transit", "drive"] as const;
+export type TravelMode = (typeof TRAVEL_MODES)[number];
+/** What a day prefers for hops that are too far to walk. */
+export const RIDES = ["transit", "drive"] as const;
+export type Ride = (typeof RIDES)[number];
+
 export interface Coordinates {
   lat: number;
   lng: number;
+}
+
+/** How to get to a stop, once somebody has chosen. Without it the plan suggests a way. */
+export interface TravelChoice {
+  mode: TravelMode;
+  /** The journey it was chosen for. From or to somewhere else it's another journey: ask again. */
+  from: Coordinates;
+  to: Coordinates;
+  /** The lines of the chosen public transport route, such as "G" or "Z>G". */
+  route?: string;
+  /** With a route, its minutes when it was chosen. Without one, minutes a traveller typed. */
+  minutes?: number;
 }
 
 /** A separately listed branch of one brand (kept as JSON on the place). */
@@ -80,6 +99,8 @@ export interface Day extends Synced {
   label: string | null;
   /** A place (usually a stay or a transport hub) the day's route starts from. */
   startPlaceId: string | null;
+  /** What to take when it's too far to walk; null lets the plan suggest. */
+  ride: Ride | null;
   position: number;
 }
 
@@ -93,6 +114,8 @@ export interface Stop extends Synced {
   time: string | null;
   notes: string | null;
   done: boolean;
+  /** How to get here from the stop before. */
+  travel: TravelChoice | null;
   position: number;
 }
 
@@ -238,7 +261,8 @@ type Kind =
   | { kind: "bool" }
   | { kind: "enum"; values: readonly string[] }
   | { kind: "url" }
-  | { kind: "branches" };
+  | { kind: "branches" }
+  | { kind: "travel" };
 
 export interface FieldRule {
   column: string;
@@ -300,6 +324,7 @@ export const TABLES: Record<EntityType, TableRule> = {
       destinationId: id("destination_id"),
       label: text("label", 80),
       startPlaceId: id("start_place_id"),
+      ride: { column: "ride", type: { kind: "enum", values: RIDES }, nullable: true },
       position: position(),
     },
     required: [],
@@ -316,6 +341,7 @@ export const TABLES: Record<EntityType, TableRule> = {
       time: { column: "time", type: { kind: "time" }, nullable: true },
       notes: text("notes", 2000),
       done: bool("done"),
+      travel: { column: "travel", type: { kind: "travel" }, nullable: true },
       position: position(),
     },
     required: ["dayId", "kind"],
@@ -440,6 +466,36 @@ function cleanBranches(value: unknown): PlaceBranch[] | undefined {
   return out;
 }
 
+/** Within about 10 metres, which is all a journey needs. */
+export function roundPoint({ lat, lng }: Coordinates): Coordinates {
+  return { lat: Number(lat.toFixed(4)), lng: Number(lng.toFixed(4)) };
+}
+
+function cleanPoint(value: unknown): Coordinates | null {
+  const { lat, lng } = (value ?? {}) as Record<string, unknown>;
+  const within = (n: unknown, max: number): n is number =>
+    typeof n === "number" && Number.isFinite(n) && Math.abs(n) <= max;
+  return within(lat, 90) && within(lng, 180) ? roundPoint({ lat, lng }) : null;
+}
+
+function cleanTravel(value: unknown): TravelChoice | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const { mode, from, to, route, minutes } = value as Record<string, unknown>;
+  const [start, end] = [cleanPoint(from), cleanPoint(to)];
+  if (!TRAVEL_MODES.includes(mode as TravelMode) || !start || !end) return undefined;
+  const travel: TravelChoice = { mode: mode as TravelMode, from: start, to: end };
+  if (route !== undefined) {
+    if (typeof route !== "string" || !route || route.length > 200) return undefined;
+    travel.route = route;
+  }
+  if (minutes !== undefined) {
+    if (!Number.isInteger(minutes) || (minutes as number) < 1 || (minutes as number) > 1440)
+      return undefined;
+    travel.minutes = minutes as number;
+  }
+  return travel;
+}
+
 /**
  * Checks one field value. Returns `{ ok: true, value }` with the cleaned value, or `{ ok: false }`.
  * Strings are trimmed; empty optional strings become null.
@@ -489,6 +545,10 @@ export function checkField(
     case "branches": {
       const branches = cleanBranches(value);
       return branches ? { ok: true, value: branches } : { ok: false };
+    }
+    case "travel": {
+      const travel = cleanTravel(value);
+      return travel ? { ok: true, value: travel } : { ok: false };
     }
   }
 }

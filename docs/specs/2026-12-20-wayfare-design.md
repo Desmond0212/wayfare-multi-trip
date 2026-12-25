@@ -32,6 +32,7 @@ one city on one device.
 | User photos     | Resized on device to ≈150 KB WebP, stored as BLOBs in a separate D1 (`PHOTOS_DB`) | R2 would need a card; each D1 holds 500 MB (≈3,300 photos)                                                              |
 | Maps            | Leaflet + OpenStreetMap tiles                                                     | per OSM tile policy                                                                                                     |
 | Routes          | `routing.openstreetmap.de` (as Saigon)                                            | public, rate-limited, cached                                                                                            |
+| Trains, buses   | Transitous from the browser                                                       | no key; open-source, non-commercial apps, light use; credit link needed                                                 |
 | Place auto-fill | Nominatim + Wikidata/Wikimedia Commons; Google Places later                       | 1 req/s to Nominatim                                                                                                    |
 | Money           | ExchangeRate-API Open Access (as Saigon), any home currency                       | daily rate                                                                                                              |
 | Country facts   | Bundled dataset with a source per field                                           | no network                                                                                                              |
@@ -52,7 +53,7 @@ own. Invites are links the traveller shares themselves (WhatsApp, Telegram…).
    - **Who:** title and number of travellers.
    - You can also start by copying an existing trip.
 4. **Trip home:** hero with countdown and members, "Next up", and destination essentials: money in your home currency, plug and voltage, emergency numbers, time difference, which side of the road traffic drives on.
-5. **Plan:** day chips labelled with their city. Stops can be a place, a note, the lodging or a transport point, each with an optional slot (meal, coffee, night). Walk/taxi legs as in Saigon. Also: "X is editing" and comments on stops.
+5. **Plan:** day chips labelled with their city. Stops can be a place, a note, the lodging or a transport point, each with an optional slot (meal, coffee, night). Between stops, how to get there: see "Getting around". Also: "X is editing" and comments on stops.
 6. **Map & Places:** pins, "my location", clustering, filters and search kept in the URL. Each place records who added it and its source.
 7. **Share:** members with roles, and an invite link per role (view or edit) that can be copied or made new (which turns off the old one).
 8. **Accept invite:** sign in if needed, see the trip and the role, then Join or Not now.
@@ -135,9 +136,10 @@ trip              id, title, start_date, end_date, travellers, cover_photo_id?, 
 trip_destination  id, trip_id, country_code, city, lat, lng, osm_ref?, position
 trip_member       trip_id, user_id, role(owner|editor|viewer), joined_at   PK(trip_id,user_id)
 invite_link       id, trip_id, role(editor|viewer), token_hash, created_by, created_at, revoked_at?
-day               id, trip_id, date, destination_id?, start(lodging|device|transport), label?, position
+day               id, trip_id, date, destination_id?, start(lodging|device|transport), label?,
+                  ride(transit|drive)?, position
 stop              id, day_id, kind(place|note|lodging|transport), place_id?, branch_id?, text?,
-                  slot?, time?, notes?, done, position, updated_at, updated_by
+                  slot?, time?, notes?, done, travel JSON?, position, updated_at, updated_by
 place             id, trip_id, destination_id?, name, alt_name?, category, note?, source_url?,
                   added_by, provider(osm|google|manual), provider_ref?,
                   -- storable facts, each with *_source and fetched_on:
@@ -157,6 +159,30 @@ trip_change       trip_id, version INTEGER   -- bumped on every write, for cheap
 
 Google content (rating, review count, hours and photos from Google) is never stored. Only the
 Google `place_id` goes in `provider_ref`, as Google's terms allow.
+
+## Getting around
+
+One line between two stops: the way, the time and one more thing (the lines, why it's suggested, or
+when to leave). A tap compares all three ways. Who decides, in this order:
+
+1. **A choice somebody made** (`stop.travel`), for everyone. It holds the two points it was made
+   for, so it stops counting when either changes (another order, hotel or branch) and comes back
+   when they do. A hop from "my location" is never saved.
+2. **This person's walking limit.** Within it, walk.
+3. **The day's setting** (`day.ride`), for a rental car or a rail pass.
+4. **The suggestion** (`src/lib/travel.ts`): public transport unless it's much slower than a car
+   (25 minutes, or 10 where rides are cheap), or hardly quicker than walking. Without a timetable
+   nothing is suggested: the line says it's too far to walk and what a car takes. It never falls
+   back to a taxi, which would be wrong exactly where the metro is best.
+
+**Times.** Walks are the routing service's. Drives are a range, as that service knows no traffic.
+Trains and buses come from Transitous: the day itself in its last week, before that the same weekday
+next week, compared with one three weeks back when next week looks poor, because timetables end
+without notice. Those are labelled "a typical Wednesday". Nothing is ever estimated: where no
+timetable is known, the traveller opens the local map app and types the minutes.
+
+**Light use.** A day asks for one walk or drive per hop, and for trains only beyond the walking
+limit. The other ways are asked for when a hop is opened. Answers stay on the device.
 
 ## Sync
 

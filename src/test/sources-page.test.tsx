@@ -16,7 +16,7 @@ import { renderInTrip, snapshot } from "./plan-fixtures";
 
 afterEach(cleanup);
 
-describe("Weather sources", () => {
+describe("Sources", () => {
   it("credits everything the weather card shows", async () => {
     const rootRoute = createRootRoute();
     const page = createRoute({
@@ -29,7 +29,7 @@ describe("Weather sources", () => {
       history: createMemoryHistory({ initialEntries: ["/sources"] }),
     });
     render(<RouterProvider router={router as never} />);
-    expect(await screen.findByRole("heading", { name: "Weather sources" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Sources" })).toBeVisible();
     // Not by role: on a page this long that takes seconds.
     const links = (part: Element) =>
       [...part.querySelectorAll("a")].map((a) => a.getAttribute("href"));

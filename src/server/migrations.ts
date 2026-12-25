@@ -254,6 +254,15 @@ export const MIGRATIONS: { id: string; statements: string[] }[] = [
       `CREATE INDEX arrival_card_user ON arrival_card(user_id)`,
     ],
   },
+  {
+    id: "0006_ways_to_travel",
+    statements: [
+      // How to get to a stop, as chosen, in JSON: TravelChoice in src/lib/model.ts.
+      `ALTER TABLE stop ADD COLUMN travel TEXT`,
+      // "transit" or "drive": what a day takes when it's too far to walk.
+      `ALTER TABLE day ADD COLUMN ride TEXT`,
+    ],
+  },
 ];
 
 /** Tables in the photos database (PHOTOS_DB): the image bytes only. */

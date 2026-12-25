@@ -69,6 +69,7 @@ export function stop(id: string, dayId: string, position: number, extra: Partial
     time: null,
     notes: null,
     done: false,
+    travel: null,
     position,
     ...extra,
   };
@@ -81,6 +82,7 @@ export function day(id: string, position: number, extra: Partial<Day> = {}): Day
     destinationId: "dest-1",
     label: null,
     startPlaceId: null,
+    ride: null,
     position,
     ...extra,
   };

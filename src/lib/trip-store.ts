@@ -574,6 +574,7 @@ function defaults(type: EntityType): Record<string, unknown> {
         time: null,
         notes: null,
         done: false,
+        travel: null,
         position: 0,
       };
     case "day":
@@ -583,6 +584,7 @@ function defaults(type: EntityType): Record<string, unknown> {
         destinationId: null,
         label: null,
         startPlaceId: null,
+        ride: null,
         position: 0,
       };
     case "destination":

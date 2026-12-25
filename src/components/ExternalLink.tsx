@@ -6,6 +6,8 @@ const styles = {
   solid: "bg-primary text-primary-foreground hover:bg-primary/90",
   outline: "border border-input bg-card text-foreground hover:bg-accent",
   plain: "text-primary underline underline-offset-4",
+  /** Only a picture, so it needs a `label`. */
+  icon: "size-11 shrink-0 text-primary hover:bg-muted",
 };
 
 /** Every outside link opens in a new tab without handing over the opener. */
@@ -14,12 +16,27 @@ export function ExternalLink({
   children,
   variant = "outline",
   className,
+  label,
 }: {
   href: string;
   children: ReactNode;
   variant?: keyof typeof styles;
   className?: string;
+  /** What a screen reader says instead of the children. */
+  label?: string;
 }) {
+  if (variant === "icon")
+    return (
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`${label} (opens in a new tab)`}
+        className={cn("grid place-items-center rounded-full", styles.icon, className)}
+      >
+        {children}
+      </a>
+    );
   return (
     <a
       href={href}
