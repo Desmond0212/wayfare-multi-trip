@@ -30,8 +30,10 @@ Cloudflare Pages + D1, built to cost $0.
 - **Plan.** Days with stops (places, notes), times and meal slots, a start point per day,
   walking or taxi legs with distance and time (Grab in countries that have it), drag stops to
   reorder them (mouse, touch or keyboard), or drop one on another day to move it there.
-- **Places.** Paste a Google Maps link, any web link or a name; Wayfare fills in the name,
+- **Places.** Paste a Google Maps link (short, app, desktop or `share.google` links), any web
+  link, a name or coordinates; Wayfare reads the place's name from the link and fills in the
   coordinates, address, hours, website and a Wikimedia photo from OpenStreetMap and Wikidata.
+  Places missing from OpenStreetMap are added by hand, pre-filled with the name it read.
   Filters by city and category, "Mine" stars, visited ticks, your own photos, comments.
 - **Map.** All places with clusters, filters and your location; the list sits beside the map on
   wide and unfolded screens.
@@ -103,13 +105,28 @@ Cloudflare dashboard → **Workers & Pages → Create → Pages → Connect to G
 4. In Cloudflare: Pages project → **Settings → Variables and secrets** → add, as **Secret**,
    `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, then redeploy.
 
+### 4. Place search backup (optional, recommended)
+
+Place search uses OpenStreetMap's free Nominatim service, which sometimes refuses busy cloud
+servers such as Cloudflare's. A free Geoapify key lets search carry on when that happens:
+
+1. Sign up at [myprojects.geoapify.com](https://myprojects.geoapify.com/) (free plan: 3,000
+   searches a day, no card), create a project and copy its API key.
+2. In Cloudflare: Pages project → **Settings → Variables and secrets** → add, as **Secret**,
+   `GEOAPIFY_API_KEY`, then redeploy.
+
+Without it, Wayfare still works; when OpenStreetMap is busy it says so and offers to add the
+place by hand. When Geoapify answers, results are credited "Search by Geoapify".
+
 ## Free-tier limits
 
-| Service        | Free limit                                              | Notes                                                      |
-| -------------- | ------------------------------------------------------- | ---------------------------------------------------------- |
-| D1             | 5M rows read, 100k written per day; 500 MB per database | Over the limit, queries fail until 00:00 UTC; never billed |
-| Pages          | 500 builds per month                                    |                                                            |
-| Google sign-in | Free                                                    | No billing account needed                                  |
+| Service        | Free limit                                                 | Notes                                                      |
+| -------------- | ---------------------------------------------------------- | ---------------------------------------------------------- |
+| D1             | 5M rows read, 100k written per day; 500 MB per database    | Over the limit, queries fail until 00:00 UTC; never billed |
+| Pages          | 500 builds per month                                       |                                                            |
+| Google sign-in | Free                                                       | No billing account needed                                  |
+| Nominatim      | 1 search a second for the whole app; no search-as-you-type | Results cached a week in D1; busy answers pause it a while |
+| Geoapify       | 3,000 searches a day                                       | Optional backup; no card; must be credited                 |
 
 ## How it fits together
 
@@ -119,8 +136,10 @@ Cloudflare dashboard → **Workers & Pages → Create → Pages → Connect to G
 - `src/server/migrations.ts`: database tables, applied automatically in order.
 - `src/server/trips.ts`: trips, members, invite links, photos and the sync operations; every
   write checks the caller's role.
-- `src/server/geo.ts`: place lookup (OpenStreetMap Nominatim, Wikidata, Wikimedia Commons) and
-  Google Maps link parsing.
+- `src/server/geo.ts`: place lookup (OpenStreetMap Nominatim with a D1 cache, optional
+  Geoapify backup, Wikidata, Wikimedia Commons).
+- `src/server/google-links.ts`: reads the place name and pin from Google links and their
+  redirects, never Google's pages.
 - `src/lib/trip-store.ts`: the phone's copy of a trip. Edits apply at once, are queued and sent
   in batches; other people's changes arrive by polling `GET /state?since=<version>`.
 - `src/lib/trip-actions.ts`: every edit a screen can make to a trip.

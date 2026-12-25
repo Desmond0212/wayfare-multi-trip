@@ -225,7 +225,11 @@ export function storageUsage() {
 
 // ---- place lookup (OpenStreetMap / Wikimedia, through our server) ----
 
+/** Who answered a search: OpenStreetMap itself, or Geoapify (serving OpenStreetMap data). */
+export type GeoSource = "openstreetmap" | "geoapify";
+
 export interface PlaceCandidate {
+  /** "N123" / "W456" / "R789" for OpenStreetMap; "G:…" for a Geoapify result without one. */
   ref: string;
   name: string;
   displayName: string;
@@ -264,7 +268,7 @@ export function geoSearch(params: {
     search.set("lng", String(params.near.lng));
   }
   if (params.kind) search.set("kind", params.kind);
-  return apiFetch<{ results: PlaceCandidate[] }>(`/api/geo/search?${search}`);
+  return apiFetch<{ results: PlaceCandidate[]; source: GeoSource }>(`/api/geo/search?${search}`);
 }
 
 export function geoResolve(body: {
@@ -280,6 +284,7 @@ export function geoResolve(body: {
       lng: number | null;
     };
     candidates: PlaceCandidate[];
+    source: GeoSource;
   }>("/api/geo/resolve", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -287,8 +292,11 @@ export function geoResolve(body: {
   });
 }
 
-export function geoLookup(ref: string) {
-  return apiFetch<{ candidate: PlaceCandidate; image: PlaceImage | null }>(
-    `/api/geo/lookup?ref=${encodeURIComponent(ref)}`,
+/** Details and a photo for a picked result. `candidate` is null when the map couldn't be asked. */
+export function geoLookup(ref: string, wikidata: string | null = null) {
+  const search = new URLSearchParams({ ref });
+  if (wikidata) search.set("wikidata", wikidata);
+  return apiFetch<{ candidate: PlaceCandidate | null; image: PlaceImage | null }>(
+    `/api/geo/lookup?${search}`,
   );
 }

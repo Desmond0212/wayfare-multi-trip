@@ -148,17 +148,40 @@ interface PlaceProvider {
 
 **Input parsing:**
 
-- **Google Maps URLs:** `maps.app.goo.gl` / `goo.gl/maps` short links are followed server-side
-  with redirects, at most 5 hops and to Google hosts only. The name comes from `/place/<name>/`;
-  coordinates come from `!3d…!4d…` or `@lat,lng`.
+- **Google links** (`src/server/google-links.ts`): only Google's short-link hosts
+  (`maps.app.goo.gl`, `goo.gl`, `share.google`, `g.co`, `g.page`) and the `share.google` step on
+  www.google.com are fetched, over https, one redirect at a time (at most 6, no loops), reading
+  only each redirect's address, never a page. Reading stops as soon as an address names the
+  place. The name comes from `/maps/place/<name>`, `/maps/search/<name>`, the last stop of
+  `/maps/dir/`, or `q=` on Maps and Search addresses (never the `share.google` or `/sorry` token,
+  nor `place_id:`/`cid:` ids); consent and anti-bot pages are read through their `continue`
+  address. App links add the address ("Name, street, city"): the name before the first comma is
+  searched first, then the whole text, then a shorter form of the name (kept only within 50 km).
+  `!3d…!4d…` (or `!1d…!2d…` for directions, `loc:` and shared points) is an exact pin: results
+  are kept within 3 km, else 50 km, and if none, the place at the pin is looked up. `@lat,lng` is
+  only the map's centre (results sorted by distance). A link pasted with words around it is read
+  as the link, with the words as a fallback name. Another link that redirects into Google is read
+  as a Google link.
 - **Other URLs:** the server reads `og:title` or `<title>` to suggest a name. Their images are
   not used, because they belong to the poster.
-- **Plain text:** searched near the trip city's centre.
+- **Plain text:** searched near the trip city's centre; places in the trip's countries come
+  first. Typed coordinates are looked up by location.
+- **Nothing found:** the traveller adds it by hand, pre-filled with the name read.
 
 **OSM provider (default):**
 
-- Nominatim search with `extratags=1&namedetails=1`, limited to the city's area. Requests from
-  the server go one per second per isolate, with an app User-Agent.
+- Nominatim search with `extratags=1&namedetails=1`, preferring the city's area. Requests from
+  the server go one per second per isolate (turns handed out as times, never as a promise shared
+  between requests; more than 6 s in line gives up as busy), with an app User-Agent, and only
+  when the traveller asks (city search has a Search button; Nominatim forbids search-as-you-type). Results are
+  cached in D1 (`geo_cache`) for a week, or a day when empty.
+- Refusals: 403/418 → "isn't answering" and a 10-minute pause; 429, 503, 509 and the CDN's 629
+  → "busy" and a pause (Retry-After, else a minute). The pause is checked again when a waiting
+  request's turn comes. Each refusal is logged with its status.
+- Backup: with a `GEOAPIFY_API_KEY` secret (free plan, no card), a refused search goes to
+  Geoapify instead. Only its OpenStreetMap results are kept; it is credited "Search by
+  Geoapify". Its answers are cached an hour (not at all when empty), so OpenStreetMap is asked
+  again soon.
 - Image: the Wikidata `P18` image from Wikimedia Commons, with author and licence as the credit.
 - Stored facts: name, address, pin, opening hours, website, phone, cuisine/category, Wikidata ID.
   Each fact is marked "OpenStreetMap, fetched <date>", and the page shows "© OpenStreetMap

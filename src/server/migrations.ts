@@ -220,6 +220,18 @@ export const MIGRATIONS: { id: string; statements: string[] }[] = [
          AND EXISTS (SELECT 1 FROM trip_destination d WHERE d.trip_id = trip.id AND d.deleted = 0)`,
     ],
   },
+  {
+    id: "0004_geo_cache",
+    statements: [
+      // Place-search results (public map data, no user), kept for a week as Nominatim asks.
+      `CREATE TABLE geo_cache (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
+      )`,
+      `CREATE INDEX geo_cache_expires ON geo_cache (expires_at)`,
+    ],
+  },
 ];
 
 /** Tables in the photos database (PHOTOS_DB): the image bytes only. */

@@ -1,6 +1,7 @@
 import { ArrowLeft, Check, Link2, Loader2, MapPin, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ExternalLink } from "@/components/ExternalLink";
 import { PlaceForm, emptyPlaceValues, type PlaceFormValues } from "@/components/places/PlaceForm";
 import { useTrip } from "@/components/trip/TripContext";
 import {
@@ -15,6 +16,7 @@ import {
   HttpError,
   geoLookup,
   geoResolve,
+  type GeoSource,
   type PlaceCandidate,
   type PlaceImage,
 } from "@/lib/api-client";
@@ -27,18 +29,59 @@ import { cn } from "@/lib/utils";
 type Step =
   | { kind: "input" }
   | { kind: "searching" }
-  | { kind: "choose"; understood: string | null; candidates: PlaceCandidate[] }
-  | { kind: "preview"; picked: PlaceCandidate[]; image: PlaceImage | null; loading: boolean }
-  | { kind: "manual"; name: string };
+  | {
+      kind: "choose";
+      understood: string | null;
+      candidates: PlaceCandidate[];
+      source: GeoSource;
+      from: "google-link" | "link-title" | "text";
+      /** Typed coordinates, which the traveller may keep for a place they add by hand. */
+      point: { lat: number; lng: number } | null;
+    }
+  | {
+      kind: "preview";
+      picked: PlaceCandidate[];
+      image: PlaceImage | null;
+      loading: boolean;
+      source: GeoSource;
+    }
+  | { kind: "manual"; name: string; point?: { lat: number; lng: number } | null };
+
+/** The first web address in the text, if any ("Cafe X https://…" counts too). */
+export function linkIn(text: string): string | null {
+  const match = /https?:\/\/[^\s<>"']+/i.exec(text);
+  if (!match) return null;
+  let url = match[0].replace(/[.,;!?\]]+$/, "");
+  while (url.endsWith(")") && (url.match(/\(/g)?.length ?? 0) < (url.match(/\)/g)?.length ?? 0)) {
+    url = url.slice(0, -1);
+  }
+  return url;
+}
 
 export function isLink(text: string): boolean {
-  return /^https?:\/\/\S+$/i.test(text.trim());
+  return linkIn(text) !== null;
+}
+
+/** The words typed beside a link, or the whole text when there is no link. */
+function wordsBesideLink(text: string): string {
+  const link = linkIn(text);
+  return (link ? text.replace(link, " ") : text)
+    .replace(/\s+/g, " ")
+    .replace(/^[\s\-–—:|,]+|[\s\-–—:|,]+$/g, "")
+    .trim();
+}
+
+/** An OpenStreetMap id ("N123"); Geoapify results without one are saved without a map id. */
+function osmRef(ref: string): string | null {
+  return /^[NWR]\d+$/.test(ref) ? ref : null;
 }
 
 export function lookupErrorMessage(error: unknown): string {
   if (error instanceof HttpError) {
+    if (error.code === "lookup-blocked")
+      return "OpenStreetMap's free search isn't answering Wayfare right now. Add the place yourself, or try again later.";
     if (error.code === "lookup-busy" || error.status === 503)
-      return "The free map lookup is busy right now. Wait a minute and try again, or enter the place yourself.";
+      return "OpenStreetMap's free search is busy right now. Try again in a minute, or add the place yourself.";
     if (error.code === "bad-link")
       return "That link couldn't be read. Try pasting the place's name instead.";
     if (error.code === "empty-input") return "Paste a link or type a place name first.";
@@ -92,8 +135,9 @@ export function placeFromCandidates(
             id: newRowId(),
             lat: c.lat,
             lng: c.lng,
-            providerRef: c.ref,
           };
+          const ref = osmRef(c.ref);
+          if (ref) branch.providerRef = ref;
           if (c.name) branch.name = c.name;
           if (c.address) branch.address = c.address;
           if (c.openingHours) branch.openingHours = c.openingHours;
@@ -105,9 +149,9 @@ export function placeFromCandidates(
     category: options.category,
     destinationId: options.destinationId,
     note: options.note.trim() || null,
-    sourceUrl: isLink(options.input) ? options.input.trim() : null,
+    sourceUrl: linkIn(options.input),
     provider: "osm" as const,
-    providerRef: first.ref,
+    providerRef: osmRef(first.ref),
     lat: first.lat,
     lng: first.lng,
     coordinatesApproximate: false,
@@ -124,6 +168,69 @@ export function placeFromCandidates(
     fetchedOn: options.today,
     branches,
   };
+}
+
+/** What to say when the search found nothing, by what was pasted. */
+function emptyState(step: {
+  understood: string | null;
+  from: "google-link" | "link-title" | "text";
+  point: { lat: number; lng: number } | null;
+}) {
+  const fromLink = step.from !== "text";
+  if (step.from === "link-title") {
+    return (
+      <>
+        <p className="font-semibold">No matching place on OpenStreetMap.</p>
+        <p className="text-muted-foreground">
+          {step.understood
+            ? `We read “${step.understood}” from the page, but it doesn't name a place we could find.`
+            : "We couldn't find a place name on that page."}{" "}
+          Type the place&apos;s name, or add it yourself and we&apos;ll keep your link with it.
+        </p>
+      </>
+    );
+  }
+  if (step.understood) {
+    return (
+      <>
+        <p className="font-semibold">“{step.understood}” isn&apos;t on OpenStreetMap yet.</p>
+        <p className="text-muted-foreground">
+          Small shops and new places are often missing from the free map. Add it yourself
+          {fromLink ? " and we'll keep your link with it" : ""}.
+        </p>
+      </>
+    );
+  }
+  if (step.point) {
+    return (
+      <>
+        <p className="font-semibold">Nothing on the map at that point.</p>
+        <p className="text-muted-foreground">Add the place yourself at that point.</p>
+      </>
+    );
+  }
+  return (
+    <>
+      <p className="font-semibold">We couldn&apos;t read a place from that link.</p>
+      <p className="text-muted-foreground">
+        Type the place&apos;s name instead, or add it yourself.
+      </p>
+    </>
+  );
+}
+
+/** Geoapify's free plan must be credited wherever its results are shown. */
+function SearchCredit({ source }: { source: GeoSource }) {
+  if (source !== "geoapify") return null;
+  return (
+    <p className="text-xs text-muted-foreground">
+      Search by{" "}
+      <ExternalLink href="https://www.geoapify.com/" variant="plain" className="min-h-0 text-xs">
+        Geoapify
+      </ExternalLink>{" "}
+      · © OpenStreetMap contributors
+    </p>
+  );
 }
 
 function SourceBadge() {
@@ -175,7 +282,7 @@ export function AddPlaceDialog({
 
   const destinations = trip.destinations;
   const countryCodes = useMemo(
-    () => [...new Set(destinations.map((d) => d.countryCode.toLowerCase()))],
+    () => [...new Set(destinations.map((d) => d.countryCode.toUpperCase()))],
     [destinations],
   );
 
@@ -208,6 +315,14 @@ export function AddPlaceDialog({
         kind: "choose",
         understood: result.understood.name,
         candidates: result.candidates,
+        source: result.source,
+        from: result.understood.from,
+        point:
+          result.understood.from === "text" &&
+          result.understood.lat !== null &&
+          result.understood.lng !== null
+            ? { lat: result.understood.lat, lng: result.understood.lng }
+            : null,
       });
     } catch (err) {
       if (id !== request.current) return;
@@ -216,27 +331,29 @@ export function AddPlaceDialog({
     }
   }
 
-  async function preview(candidates: PlaceCandidate[]) {
+  async function preview(candidates: PlaceCandidate[], source: GeoSource) {
     const picked = candidates.filter((c) => selected.includes(c.ref));
     if (!picked.length) return;
     const first = picked[0]!;
     setCategory(first.category);
     setDestinationId(destinationFor(first, destinations) ?? destinationId);
     const id = ++request.current;
-    setStep({ kind: "preview", picked, image: null, loading: true });
+    setStep({ kind: "preview", picked, image: null, loading: true, source });
     try {
-      const looked = await geoLookup(first.ref);
+      const looked = await geoLookup(first.ref, first.wikidata);
       if (id !== request.current) return;
       setStep({
         kind: "preview",
-        picked: [looked.candidate, ...picked.slice(1)],
+        // Without fresh details, the search result's facts stand.
+        picked: looked.candidate ? [looked.candidate, ...picked.slice(1)] : picked,
         image: looked.image,
         loading: false,
+        source,
       });
     } catch {
       // The search result already has the facts; only the photo is missing.
       if (id !== request.current) return;
-      setStep({ kind: "preview", picked, image: null, loading: false });
+      setStep({ kind: "preview", picked, image: null, loading: false, source });
     }
   }
 
@@ -283,13 +400,15 @@ export function AddPlaceDialog({
     </button>
   );
 
-  const manualButton = (name: string) => (
+  const manualButton = (name: string, label = "None of these: enter it myself") => (
     <button
       type="button"
-      onClick={() => setStep({ kind: "manual", name })}
+      onClick={() =>
+        setStep({ kind: "manual", name, point: step.kind === "choose" ? step.point : null })
+      }
       className="min-h-11 text-sm font-semibold text-primary underline underline-offset-4"
     >
-      None of these: enter it myself
+      {label}
     </button>
   );
 
@@ -368,7 +487,7 @@ export function AddPlaceDialog({
                     {isLink(input) ? "Reading the link" : "Reading the name"}
                   </li>
                   <li className="flex items-center gap-2">
-                    <Loader2 className="size-4 animate-spin" aria-hidden /> Searching OpenStreetMap
+                    <Loader2 className="size-4 animate-spin" aria-hidden /> Searching the map
                   </li>
                 </ol>
               ) : (
@@ -380,7 +499,9 @@ export function AddPlaceDialog({
                 </button>
               )}
               {step.kind === "input" && (
-                <div className="text-center">{manualButton(isLink(input) ? "" : input.trim())}</div>
+                <div className="text-center">
+                  {manualButton(wordsBesideLink(input), "Enter it myself")}
+                </div>
               )}
             </form>
           )}
@@ -389,13 +510,23 @@ export function AddPlaceDialog({
             <div className="space-y-3">
               {back({ kind: "input" })}
               {step.candidates.length === 0 ? (
-                <div className="space-y-2 rounded-2xl bg-muted/50 p-4 text-sm">
-                  <p className="font-semibold">Nothing found on OpenStreetMap.</p>
-                  <p className="text-muted-foreground">
-                    {step.understood
-                      ? `We read “${step.understood}” but couldn't find it on the map.`
-                      : "Try the place's name, or add it yourself."}
-                  </p>
+                <div className="space-y-3 rounded-2xl bg-muted/50 p-4 text-sm">
+                  {emptyState(step)}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setStep({
+                        kind: "manual",
+                        name: step.from === "link-title" ? "" : (step.understood ?? ""),
+                        point: step.point,
+                      })
+                    }
+                    className="h-12 w-full rounded-2xl bg-primary font-semibold text-primary-foreground"
+                  >
+                    {step.understood && step.from !== "link-title"
+                      ? `Add “${step.understood}” myself`
+                      : "Add it myself"}
+                  </button>
                 </div>
               ) : (
                 <>
@@ -439,7 +570,9 @@ export function AddPlaceDialog({
                                 {CATEGORY_META[c.category].label}
                                 {c.cuisine && ` · ${c.cuisine.replace(/;/g, ", ")}`}
                                 {c.distanceFromLinkM !== undefined &&
-                                  ` · ${formatKm(c.distanceFromLinkM / 1000)} from the link's pin`}
+                                  ` · ${formatKm(c.distanceFromLinkM / 1000)} ${
+                                    step.from === "text" ? "from that point" : "from the link's pin"
+                                  }`}
                               </span>
                               <span className="mt-0.5 block text-xs break-words text-muted-foreground">
                                 {c.address ?? c.displayName}
@@ -453,16 +586,19 @@ export function AddPlaceDialog({
                   <button
                     type="button"
                     disabled={!selected.length}
-                    onClick={() => void preview(step.candidates)}
+                    onClick={() => void preview(step.candidates, step.source)}
                     className="h-12 w-full rounded-2xl bg-primary font-semibold text-primary-foreground disabled:opacity-50"
                   >
                     {selected.length > 1 ? `Continue with ${selected.length} branches` : "Continue"}
                   </button>
+                  <SearchCredit source={step.source} />
+                  <div className="text-center">
+                    {manualButton(
+                      step.from === "link-title" ? "" : (step.understood ?? wordsBesideLink(input)),
+                    )}
+                  </div>
                 </>
               )}
-              <div className="text-center">
-                {manualButton(step.understood ?? (isLink(input) ? "" : input.trim()))}
-              </div>
             </div>
           )}
 
@@ -568,6 +704,7 @@ export function AddPlaceDialog({
                   <p className="text-xs text-muted-foreground">
                     Facts from OpenStreetMap, {todayIsoDate()}. © OpenStreetMap contributors.
                   </p>
+                  <SearchCredit source={step.source} />
                   <button
                     type="button"
                     onClick={() => save(step.picked, step.image)}
@@ -587,7 +724,9 @@ export function AddPlaceDialog({
                 initial={{
                   ...emptyPlaceValues(destinationId),
                   name: step.name,
-                  sourceUrl: isLink(input) ? input.trim() : null,
+                  sourceUrl: linkIn(input),
+                  lat: step.point?.lat ?? null,
+                  lng: step.point?.lng ?? null,
                 }}
                 destinations={destinations}
                 submitLabel="Save place"
