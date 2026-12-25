@@ -82,6 +82,8 @@ export interface ResolveResult {
     name: string | null;
     lat: number | null;
     lng: number | null;
+    /** True for a dropped pin or typed coordinates; false when it's only where a map was looking. */
+    exact: boolean;
   };
   candidates: PlaceCandidate[];
   source: GeoSource;
@@ -965,7 +967,13 @@ export async function resolveInput(
       };
     }
     return {
-      understood: { from: "google-link", name, lat: read.lat, lng: read.lng },
+      understood: {
+        from: "google-link",
+        name,
+        lat: read.lat,
+        lng: read.lng,
+        exact: pin?.exact ?? false,
+      },
       candidates: found.results,
       source: found.source,
     };
@@ -986,7 +994,7 @@ export async function resolveInput(
         )
       : { results: [], source: "openstreetmap" as const };
     return {
-      understood: { from: "link-title", name: title, lat: null, lng: null },
+      understood: { from: "link-title", name: title, lat: null, lng: null, exact: false },
       candidates: found.results,
       source: found.source,
     };
@@ -996,7 +1004,7 @@ export async function resolveInput(
   if (point) {
     const found = await placeAt(point, ctx);
     return {
-      understood: { from: "text", name: null, ...point },
+      understood: { from: "text", name: null, ...point, exact: true },
       candidates: byDistance(found.results, point, false),
       source: found.source,
     };
@@ -1008,7 +1016,7 @@ export async function resolveInput(
     ctx,
   );
   return {
-    understood: { from: "text", name: input, lat: null, lng: null },
+    understood: { from: "text", name: input, lat: null, lng: null, exact: false },
     candidates: found.results,
     source: found.source,
   };

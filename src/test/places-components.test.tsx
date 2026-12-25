@@ -46,6 +46,17 @@ beforeEach(() => {
 });
 
 describe("PlaceDetails", () => {
+  it("editing a fact keeps an approximate pin marked approximate", () => {
+    const rough = makePlace({ lat: 10.77, lng: 106.69, coordinatesApproximate: true });
+    const { actions } = renderInTrip(<PlaceDetails place={rough} />, { places: [rough] });
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Phone"), { target: { value: "+84 28 1234 5678" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const patch = actions.updatePlace.mock.calls[0]![1] as Record<string, unknown>;
+    expect(patch).toMatchObject({ phone: "+84 28 1234 5678", factsSource: "traveller" });
+    expect(patch).not.toHaveProperty("coordinatesApproximate");
+  });
+
   const place = makePlace({
     lat: 10.771,
     lng: 106.692,
@@ -93,7 +104,7 @@ describe("PlaceDetails", () => {
 describe("AddPlaceDialog", () => {
   it("looks a name up, previews it and saves it with its source", async () => {
     geoResolve.mockResolvedValue({
-      understood: { from: "text", name: "banh mi huynh hoa", lat: null, lng: null },
+      understood: { from: "text", name: "banh mi huynh hoa", lat: null, lng: null, exact: false },
       candidates: [candidate(), candidate({ ref: "N2", name: "Other Bánh Mì", address: null })],
       source: "openstreetmap",
     });
@@ -179,7 +190,13 @@ describe("AddPlaceDialog", () => {
 describe("AddPlaceDialog when nothing is found", () => {
   it("offers to add the place it read, keeping the link", async () => {
     geoResolve.mockResolvedValue({
-      understood: { from: "google-link", name: "Whose Studio", lat: 10.78, lng: 106.7 },
+      understood: {
+        from: "google-link",
+        name: "Whose Studio",
+        lat: 10.78,
+        lng: 106.7,
+        exact: true,
+      },
       candidates: [],
       source: "openstreetmap",
     });
@@ -213,7 +230,7 @@ describe("AddPlaceDialog when nothing is found", () => {
 
   it("says when a link couldn't be read", async () => {
     geoResolve.mockResolvedValue({
-      understood: { from: "google-link", name: null, lat: null, lng: null },
+      understood: { from: "google-link", name: null, lat: null, lng: null, exact: false },
       candidates: [],
       source: "openstreetmap",
     });
@@ -235,7 +252,7 @@ describe("AddPlaceDialog when nothing is found", () => {
 
   it("credits Geoapify when it answered, and keeps the details when the lookup can't", async () => {
     geoResolve.mockResolvedValue({
-      understood: { from: "text", name: "ben thanh", lat: null, lng: null },
+      understood: { from: "text", name: "ben thanh", lat: null, lng: null, exact: false },
       candidates: [candidate({ ref: "G:51abc", wikidata: "Q1" })],
       source: "geoapify",
     });
@@ -290,6 +307,7 @@ describe("AddPlaceDialog review fixes", () => {
         name: "10 Best Cafés in Da Lat (2026 Guide)",
         lat: null,
         lng: null,
+        exact: false,
       },
       candidates: [],
       source: "openstreetmap",
@@ -307,7 +325,7 @@ describe("AddPlaceDialog review fixes", () => {
 
   it("speaks of a point, not a link, for typed coordinates", async () => {
     geoResolve.mockResolvedValue({
-      understood: { from: "text", name: null, lat: 0, lng: 0 },
+      understood: { from: "text", name: null, lat: 0, lng: 0, exact: true },
       candidates: [],
       source: "openstreetmap",
     });
@@ -322,7 +340,7 @@ describe("AddPlaceDialog review fixes", () => {
 
   it("measures typed coordinates' results 'from that point'", async () => {
     geoResolve.mockResolvedValue({
-      understood: { from: "text", name: null, lat: 10.7769, lng: 106.7009 },
+      understood: { from: "text", name: null, lat: 10.7769, lng: 106.7009, exact: true },
       candidates: [candidate({ distanceFromLinkM: 12 })],
       source: "openstreetmap",
     });
@@ -336,7 +354,13 @@ describe("AddPlaceDialog review fixes", () => {
 
   it("keeps the link, not the whole text, when words come with it", async () => {
     geoResolve.mockResolvedValue({
-      understood: { from: "google-link", name: "Win Villa Coffee", lat: null, lng: null },
+      understood: {
+        from: "google-link",
+        name: "Win Villa Coffee",
+        lat: null,
+        lng: null,
+        exact: false,
+      },
       candidates: [],
       source: "openstreetmap",
     });

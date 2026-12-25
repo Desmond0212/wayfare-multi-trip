@@ -5,7 +5,7 @@ import { ExternalLink } from "@/components/ExternalLink";
 
 /** Where people can reach whoever runs this copy of Wayfare. */
 const CONTACT_URL = "https://github.com/Desmond0212/wayfare-multi-trip/issues";
-const UPDATED = "21 December 2026";
+const UPDATED = "25 December 2026";
 
 export const Route = createFileRoute("/privacy")({
   head: () => ({ meta: [{ title: "Privacy · Wayfare" }] }),
@@ -87,7 +87,9 @@ function Privacy() {
             </li>
             <li>
               Your location is used only when you ask for it (for example &quot;sort by
-              distance&quot; or starting a day from where you are) and is never saved on the server.
+              distance&quot; or starting a day from where you are) and is not saved on the server,
+              with one exception: if you tap &quot;pin where I am&quot; while adding or editing a
+              place, that spot is saved as the place&apos;s pin, which everyone on the trip can see.
               When a day starts from your location, it is sent to the routing service to measure the
               first leg.
             </li>

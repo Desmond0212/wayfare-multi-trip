@@ -62,7 +62,10 @@ function supported(): boolean {
   return typeof navigator !== "undefined" && Boolean(navigator.geolocation);
 }
 
-export function requestDeviceLocation(): Promise<Coordinates | null> {
+/** Ask for the phone's position once. `fresh` refuses an older cached fix (for pinning a place). */
+export function requestDeviceLocation({
+  fresh = false,
+}: { fresh?: boolean } = {}): Promise<Coordinates | null> {
   if (!supported()) {
     set({ ...current, status: "unavailable" });
     return Promise.resolve(null);
@@ -78,7 +81,7 @@ export function requestDeviceLocation(): Promise<Coordinates | null> {
         onError(error);
         resolve(null);
       },
-      OPTIONS,
+      fresh ? { ...OPTIONS, maximumAge: 0 } : OPTIONS,
     );
   });
 }

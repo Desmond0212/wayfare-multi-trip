@@ -33,7 +33,8 @@ Cloudflare Pages + D1, built to cost $0.
 - **Places.** Paste a Google Maps link (short, app, desktop or `share.google` links), any web
   link, a name or coordinates; Wayfare reads the place's name from the link and fills in the
   coordinates, address, hours, website and a Wikimedia photo from OpenStreetMap and Wikidata.
-  Places missing from OpenStreetMap are added by hand, pre-filled with the name it read.
+  Places missing from OpenStreetMap are added by hand, pre-filled with the name it read, and
+  pinned on a map: tap the spot, drag the pin, search a street nearby, or pin where you stand.
   Filters by city and category, "Mine" stars, visited ticks, your own photos, comments.
 - **Map.** All places with clusters, filters and your location; the list sits beside the map on
   wide and unfolded screens.
