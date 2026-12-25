@@ -1,13 +1,12 @@
 /**
  * The trip's weather, one part per place still to come: the season (and whether it's changing or
- * rainy), the live forecast once the dates are near enough, what's usual for the dates, and what
- * to pack. A forecast and an average never share a heading: which one it is always shows. Where
- * averages and seasons come from is on the /sources page.
+ * rainy), the live forecast once the dates are near enough, and what's usual for the dates. A
+ * forecast and an average never share a heading: which one it is always shows. Where averages and
+ * seasons come from is on the /sources page; what to bring is on the checklist.
  */
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Check, ChevronDown, CloudSun, Luggage, Plus, Tornado } from "lucide-react";
+import { ArrowRight, ChevronDown, CloudSun, Tornado } from "lucide-react";
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { toast } from "sonner";
 import { useTrip } from "@/components/trip/TripContext";
 import { WeatherCredit } from "@/components/weather/DayWeather";
 import { SeasonIcon, SkyIcon } from "@/components/weather/icons";
@@ -17,14 +16,9 @@ import { usePlaceWeather, type PlaceWeather } from "@/components/weather/use-wea
 import { addDays, dayMonth, longDate, monthName, shortRange } from "@/lib/calendar";
 import { daysInMonth, type Normals } from "@/lib/climate";
 import { countryName } from "@/lib/countries";
-import { packingFor, type PackingItem } from "@/lib/packing";
 import {
   rainExtremes,
-  rainyAnswer,
-  seasonsFor,
   spellTiming,
-  staySeason,
-  usualMonths,
   type PlaceSeasons,
   type RainyAnswer,
   type SeasonChange,
@@ -33,12 +27,11 @@ import {
   type StormZone,
   type UsualMonth,
 } from "@/lib/seasons";
+import { stayWeather } from "@/lib/stay-weather";
 import { cn } from "@/lib/utils";
 import {
   FORECAST_DAYS,
   chanceText,
-  dateIn,
-  forecastFor,
   placeStays,
   savedText,
   skyLabel,
@@ -83,10 +76,10 @@ export function WeatherCard({ today }: { today: string }) {
               >
                 Add your trip dates
               </Link>{" "}
-              to see the season, the weather and what to pack.
+              to see the season and the weather.
             </>
           ) : (
-            "The season, the weather and what to pack show here once the trip has dates."
+            "The season and the weather show here once the trip has dates."
           )}
         </p>
       ) : (
@@ -151,31 +144,21 @@ function StayWeather({
     lat: destination.lat,
     lng: destination.lng,
   };
-  // Days already gone don't matter any more.
-  const cityToday = forecast ? dateIn(forecast.timeZone) : today;
-  const from = stay.from > cityToday ? stay.from : cityToday;
-  const to = stay.to;
-  // Already tomorrow there: the phone's date alone still counts this stay.
-  if (cityToday > to)
+  const { cityToday, from, to, over, place, season, rainy, storms, days, months, covered } =
+    stayWeather(stay, spot, today, weather);
+  if (over)
     return (
       <div className="py-3">
         <h3 className="font-semibold">{name}</h3>
         <p className="mt-1 text-sm text-muted-foreground">This stay is over.</p>
       </div>
     );
-  const place = seasonsFor(spot, normals);
-  const season = place && staySeason(place.seasons, from, to, stay.from);
-  const days = forecast ? forecastFor(forecast, from, to, cityToday) : [];
-  const months = normals ? usualMonths(normals, from, to) : [];
-  const covered = days.length > 0 && days[0]!.date <= from && days.at(-1)!.date >= to;
   // A day or two of forecast doesn't speak for the whole stay; without averages it says how far.
   const live = covered || !months.length;
   const reach = covered ? "forecast" : `forecast to ${shortDate(days.at(-1)?.date ?? to)}`;
   const highs = live ? days.map((d) => d.high) : months.map((m) => m.high);
   const lows = live ? days.map((d) => d.low) : months.map((m) => m.low);
   const change = season?.change ?? null;
-  const rainy = place && rainyAnswer(place, from, to, normals?.rain ?? null);
-  const storms = place ? stormsDuring(place, from, to) : [];
   // For the closed row, where the season's name alone would hide it: "Summer, in the rainy season".
   const named = [...(season?.seasons ?? []), change?.before, change?.after];
   const alsoRainy = named.some((s) => s?.kind === "rainy")
@@ -281,17 +264,6 @@ function StayWeather({
                 {normals && <UsualPart normals={normals} months={months} />}
               </Fetched>
             )}
-            <PackingPart
-              items={packingFor({
-                forecast: days,
-                covered,
-                months,
-                rainy,
-                storms: place
-                  ? (stormsDuring(place, from, to)[0]?.name.toLowerCase() ?? null)
-                  : null,
-              })}
-            />
           </div>
         )}
       </div>
@@ -320,10 +292,6 @@ function SeasonBadge({ season, rainy }: { season: StaySeason; rainy: boolean }) 
       />
     </span>
   );
-}
-
-function stormsDuring(place: PlaceSeasons, from: string, to: string) {
-  return place.storms.filter((s) => ["all", "part"].includes(spellTiming(s, from, to).state));
 }
 
 function Fact({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
@@ -594,7 +562,7 @@ function ForecastPart({
   name: string;
   from: string;
   to: string;
-  days: ReturnType<typeof forecastFor>;
+  days: ReturnType<typeof stayWeather>["days"];
   forecast: Forecast;
   cityToday: string;
 }) {
@@ -608,20 +576,27 @@ function ForecastPart({
     <>
       <Heading aside={updatedText(forecast)}>{fresh ? "Live forecast" : "Saved forecast"}</Heading>
       {now && fresh && (
-        <div className="wx-rise mt-2">
+        // On its own: the days below are read with the banner out of sight.
+        <OnScreen className="wx-rise mt-2">
           <SkyScene sky={now.sky} day={now.day}>
             {/* The place is read first but stands under the picture, where a long name has room. */}
             <p className="flex min-h-40 flex-col p-4 text-sm">
-              <span className="order-2 mt-auto break-words font-semibold">
+              <span
+                className="wx-foot wx-rise order-2 mt-auto break-words font-semibold"
+                style={turn(6)}
+              >
                 Now in {name}
                 <span className="sr-only">: </span>
               </span>
-              <span className="order-1 min-h-[5.6rem] font-display text-5xl font-semibold leading-tight tabular-nums">
+              <span
+                className="wx-rise order-1 min-h-[5.6rem] font-display text-5xl font-semibold leading-tight tabular-nums"
+                style={turn(3)}
+              >
                 {degrees(now.temperature)}
                 <span className="text-2xl">C</span>
                 <span className="sr-only">, </span>
               </span>
-              <span className="order-3">
+              <span className="wx-rise order-3" style={turn(9)}>
                 {skyLabel(now.sky, now.day)}
                 {now.feels !== null &&
                   Math.abs(now.feels - now.temperature) >= 2 &&
@@ -629,7 +604,7 @@ function ForecastPart({
               </span>
             </p>
           </SkyScene>
-        </div>
+        </OnScreen>
       )}
       {days.length === 0 ? (
         <p className="mt-1.5 text-sm text-muted-foreground">
@@ -745,71 +720,4 @@ function rainText(m: UsualMonth): string {
   const days = Math.round(m.rainDays);
   if (days < 1) return `hardly any ${water} (${amount})`;
   return `${water} on ${days} of ${Math.floor(daysInMonth(m.month))} days (${amount})`;
-}
-
-function PackingPart({ items }: { items: PackingItem[] }) {
-  const { trip, tripId, actions, me } = useTrip();
-  // The button goes away once used, so its focus moves on to the link that replaces it.
-  const used = useRef(false);
-  if (!items.length) return null;
-  // Already on a list this person sees, whoever added it.
-  const labels = (which: typeof trip.checklist) =>
-    new Set(which.map((i) => i.label.trim().toLowerCase()));
-  const own = labels(
-    trip.checklist.filter((i) => i.ownerUserId === me.user.id || i.ownerUserId === "me"),
-  );
-  const shared = labels(trip.checklist.filter((i) => i.ownerUserId === null));
-  const isOwn = (i: PackingItem) => own.has(i.label.toLowerCase());
-  const missing = items.filter((i) => !isOwn(i) && !shared.has(i.label.toLowerCase()));
-  const onOwn = items.some(isOwn);
-  const addAll = () => {
-    used.current = true;
-    for (const item of missing)
-      actions.addChecklistItem(item.label, { personal: true, category: item.category });
-    toast.success(
-      `Added ${missing.length} thing${missing.length === 1 ? "" : "s"} to your own checklist`,
-    );
-  };
-  return (
-    <OnScreen>
-      <Heading>What to bring</Heading>
-      <ul className="mt-1.5 space-y-1.5 text-sm">
-        {items.map((item, index) => (
-          <li key={item.label} style={turn(index)} className="wx-rise flex gap-2">
-            <Luggage className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-            <span>
-              {item.label} <span className="text-muted-foreground">· {lowerFirst(item.why)}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
-      {missing.length > 0 ? (
-        <button
-          type="button"
-          onClick={addAll}
-          className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary"
-        >
-          <Plus className="size-4" aria-hidden /> Add to my checklist
-        </button>
-      ) : (
-        <p className="mt-1 flex min-h-11 flex-wrap items-center gap-x-1.5 text-sm">
-          <Check className="wx-pop size-4 text-primary" aria-hidden />{" "}
-          {onOwn ? "On your checklist." : "On the trip's shared checklist."}
-          <Link
-            to="/trips/$tripId/checklist"
-            params={{ tripId }}
-            search={onOwn ? { list: "mine" } : {}}
-            ref={(link: HTMLAnchorElement | null) => {
-              if (!link || !used.current) return;
-              used.current = false;
-              link.focus({ preventScroll: true });
-            }}
-            className="font-semibold text-primary underline"
-          >
-            Open it
-          </Link>
-        </p>
-      )}
-    </OnScreen>
-  );
 }

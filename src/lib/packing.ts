@@ -1,6 +1,7 @@
 /**
- * What to bring, worked out from the weather shown on the card: the live forecast where there is
- * one, otherwise the usual figures for the dates. Every suggestion says which number it's from.
+ * What to bring, worked out from the same weather as the card on the trip's home: the live forecast
+ * where there is one, otherwise the usual figures for the dates. Every suggestion says which number
+ * it's from.
  */
 import { monthName } from "@/lib/calendar";
 import { daysInMonth } from "@/lib/climate";
@@ -39,7 +40,7 @@ export function packingFor(input: PackingInput): PackingItem[] {
   const highs = [...forecast.map((d) => d.high), ...months.map((m) => m.high)];
   const lows = [...forecast.map((d) => d.low), ...months.map((m) => m.low)];
   if (!highs.length) return [];
-  // Rounded, so the advice agrees with the numbers on the card.
+  // Rounded, so the advice agrees with the numbers on the weather card.
   const warmest = Math.round(Math.max(...highs));
   const coldest = Math.round(Math.min(...lows));
   const items: PackingItem[] = [];
@@ -122,4 +123,36 @@ export function packingFor(input: PackingInput): PackingItem[] {
   if (storms)
     add("To do", "Check storm warnings before flights and boats", `Your dates are in ${storms}`);
   return items;
+}
+
+export interface TripPackingItem {
+  label: string;
+  category: PackingItem["category"];
+  /** Why, and in which places. */
+  reasons: { why: string; places: string[] }[];
+}
+const ORDER: PackingItem["category"][] = ["Clothing", "Health", "To do"];
+/** What makes something else unnecessary. The warmest first: a coat that's left out covers nothing. */
+const COVERS: Record<string, string[]> = {
+  "Winter coat, thermal layers, hat and gloves": ["Warm coat, sweater and scarf"],
+  "Warm coat, sweater and scarf": ["Jacket and a sweater", "Thin sweater or light jacket"],
+  "Jacket and a sweater": ["Thin sweater or light jacket"],
+  "Umbrella and a light raincoat": ["Small umbrella"],
+  "Waterproof shoes with good grip": ["Shoes with good grip"],
+};
+
+/** One list for the whole trip: people pack once, however many places they go to. */
+export function packingForTrip(places: { name: string; items: PackingItem[] }[]) {
+  const all = new Map<string, TripPackingItem>();
+  for (const { name, items } of places)
+    for (const { label, category, why } of items) {
+      const item = all.get(label) ?? { label, category, reasons: [] };
+      all.set(label, item);
+      const same = item.reasons.find((r) => r.why === why);
+      if (!same) item.reasons.push({ why, places: [name] });
+      else if (!same.places.includes(name)) same.places.push(name);
+    }
+  for (const [one, others] of Object.entries(COVERS))
+    if (all.has(one)) for (const other of others) all.delete(other);
+  return [...all.values()].sort((a, b) => ORDER.indexOf(a.category) - ORDER.indexOf(b.category));
 }

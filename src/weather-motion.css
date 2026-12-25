@@ -39,24 +39,33 @@
   --wx-to: oklch(0.38 0.08 280);
 }
 
-/* The words stand under the picture, on a darker foot of the sky. */
-.wx-scene::before {
+/* The words stand under the picture, on a darker foot of the sky. It hangs on their first line, so
+   it grows with a name that needs two. */
+.wx-foot {
+  position: relative;
+}
+.wx-foot::before {
   content: "";
   position: absolute;
-  inset: auto 0 0;
+  inset: -1rem -1rem -100vh;
   z-index: -1;
-  height: 4.5rem;
-  background: linear-gradient(to top, var(--wx-from) 45%, transparent);
+  background: linear-gradient(to bottom, transparent, var(--wx-from) 2rem);
 }
 
-/* The picture. It shrinks on a narrow card, and fades out towards the temperature on the left. */
+/* The picture. It shrinks on a narrow card, also when the words are set larger, and fades out
+   towards the temperature on the left. */
 .wx-sky {
   position: absolute;
   inset: 0;
   z-index: -2;
-  font-size: clamp(0.72rem, 4.9cqw, 1rem);
-  -webkit-mask-image: linear-gradient(to right, rgb(0 0 0 / 0.2) 30%, black 65%);
-  mask-image: linear-gradient(to right, rgb(0 0 0 / 0.2) 30%, black 65%);
+  font-size: min(4.9cqw, 1rem);
+  --wx-fade: rgb(0 0 0 / 0.2);
+  -webkit-mask-image: linear-gradient(to right, var(--wx-fade) 30%, black 65%);
+  mask-image: linear-gradient(to right, var(--wx-fade) 30%, black 65%);
+}
+/* Rain and snow are thin enough to be seen behind the temperature too. */
+.wx-scene:is([data-look="wet"], [data-look="storm"], [data-look="snow"]) .wx-sky {
+  --wx-fade: rgb(0 0 0 / 0.45);
 }
 .wx-sky > * {
   position: absolute;
@@ -71,6 +80,17 @@
 .wx-sun > * {
   position: absolute;
   border-radius: 9999px;
+}
+/* Wide, faint beams that turn slowly over the whole sky. */
+.wx-sun-beams {
+  inset: -8em;
+  background: repeating-conic-gradient(
+    transparent 0 4deg,
+    oklch(0.95 0.1 92 / 0.24) 12deg,
+    transparent 20deg 30deg
+  );
+  -webkit-mask-image: radial-gradient(closest-side, transparent 18%, black 30%, transparent);
+  mask-image: radial-gradient(closest-side, transparent 18%, black 30%, transparent);
 }
 .wx-sun-glow {
   inset: -2.75em;
@@ -93,46 +113,114 @@
   width: 3.25em;
   height: 3.25em;
   color: oklch(0.94 0.05 95);
-  filter: drop-shadow(0 0 14px oklch(0.94 0.05 95 / 0.55));
+}
+.wx-moon > * {
+  position: absolute;
+}
+.wx-moon-glow {
+  inset: -3.5em;
+  border-radius: 9999px;
+  background: radial-gradient(closest-side, oklch(0.9 0.06 95 / 0.42), transparent);
 }
 .wx-star {
-  width: 3px;
-  height: 3px;
   border-radius: 9999px;
   background: white;
 }
+/* A picture and not a clip-path, which would be cut out again for every frame. */
+.wx-big {
+  border-radius: 0;
+  background: center / 100% 100% no-repeat
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='%23fff' d='M50 0 59 41 100 50 59 59 50 100 41 59 0 50 41 41z'/%3E%3C/svg%3E");
+}
+/* Shooting stars. Out of sight except for the moment they fall. */
+.wx-meteor {
+  top: 0.2em;
+  left: 78%;
+  width: 6em;
+  height: 2.5px;
+  border-radius: 2px;
+  opacity: 0;
+  background: linear-gradient(to right, white, transparent);
+  transform: rotate(-24deg);
+}
+.wx-meteor + .wx-meteor {
+  top: 1.1em;
+  left: 62%;
+  width: 4em;
+}
 
+/* A soft patch of light that wanders behind the clouds. */
+.wx-air {
+  inset: -40% -10%;
+  background: radial-gradient(closest-side, oklch(0.9 0.03 235 / 0.26), transparent);
+}
+[data-look="night"] .wx-air {
+  background: radial-gradient(closest-side, oklch(0.68 0.13 285 / 0.3), transparent);
+}
+[data-look="storm"] .wx-air {
+  background: radial-gradient(closest-side, oklch(0.8 0.1 290 / 0.26), transparent);
+}
+
+/* As wide as the sky, so that a cloud's way across is a share of it. */
+.wx-near,
+.wx-pass,
+.wx-flock {
+  inset: 0;
+}
+.wx-cloud,
+.wx-bird,
+.wx-bolt {
+  position: absolute;
+}
 .wx-cloud {
   fill: white;
   stroke: none;
 }
+.wx-flock {
+  left: 44%;
+}
+.wx-bird {
+  width: 1.1em;
+  height: 0.55em;
+  fill: none;
+  stroke: white;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.wx-bird + .wx-bird {
+  width: 0.85em;
+}
+
 [data-look="wet"] .wx-cloud {
   fill: oklch(0.87 0.02 240);
 }
 [data-look="storm"] .wx-cloud {
   fill: oklch(0.74 0.03 285);
 }
-.wx-drop {
-  top: -1.5rem;
-  width: 2px;
-  height: 1.1rem;
-  border-radius: 2px;
-  background: linear-gradient(to bottom, transparent, oklch(0.93 0.05 235 / 0.85));
+/* Rain falls almost straight; a shower's wind leans the whole sheet of it, so that's wider. */
+.wx-rain,
+.wx-snow {
+  inset: 0 -30%;
+  transform-origin: top;
 }
-.wx-scene[data-sky="drizzle"] .wx-drop {
-  height: 0.55rem;
+.wx-scene:is([data-sky="showers"], [data-sky="thunder"]) .wx-rain {
+  transform: skewX(-14deg);
 }
-.wx-flake {
-  top: -0.75rem;
-  border-radius: 9999px;
-  background: white;
+.wx-rain[data-near="false"],
+.wx-snow[data-near="false"] {
+  opacity: 0.6;
+}
+.wx-sheet {
+  position: absolute;
+  inset: calc(var(--wx-height) * -1) 0 0;
+  background-size: var(--wx-width) var(--wx-height);
 }
 .wx-mist {
   left: -20%;
   width: 140%;
   height: 1.6rem;
   border-radius: 9999px;
-  background: linear-gradient(to right, transparent, oklch(0.95 0.01 230 / 0.4) 50%, transparent);
+  background: linear-gradient(to right, transparent, oklch(0.95 0.01 230 / 0.44) 50%, transparent);
   filter: blur(5px);
 }
 .wx-bolt {
@@ -147,14 +235,6 @@
   inset: 0;
   opacity: 0;
   background: radial-gradient(circle at 80% 30%, oklch(0.95 0.04 290 / 0.55), transparent 65%);
-}
-
-/* Drops and flakes that stand still are spread over the sky instead of waiting above it. */
-@media (prefers-reduced-motion: reduce) {
-  .wx-drop,
-  .wx-flake {
-    top: calc(var(--wx-rest) * 1%);
-  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -173,40 +253,90 @@
     animation: wx-unfold 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
+  /* The sun and the moon come up as the banner does. */
+  .wx-sun,
+  .wx-moon {
+    animation: wx-dawn 1.5s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+  }
+  .wx-sun-beams {
+    animation: wx-spin 36s linear infinite;
+  }
   .wx-sun-glow {
-    animation: wx-glow 5s ease-in-out infinite alternate;
+    animation: wx-glow 3s ease-in-out infinite alternate;
   }
   .wx-sun-rays {
-    animation: wx-spin 40s linear infinite;
+    animation: wx-spin 16s linear infinite;
   }
-  .wx-moon {
-    animation: wx-rock 9s ease-in-out infinite alternate;
+  .wx-moon-glow {
+    animation: wx-glow 3.5s ease-in-out infinite alternate;
   }
+  .wx-moon > svg {
+    animation: wx-rock 5s ease-in-out infinite alternate;
+  }
+  /* Half a round apart, and the birds a whole one: the page wakes up each time a round ends, so
+     the many small parts end theirs together. */
   .wx-star {
-    animation: wx-twinkle 3s ease-in-out calc(var(--wx-i) * -0.7s) infinite alternate;
+    animation: wx-sparkle 1.4s ease-in-out calc(var(--wx-i) * -0.7s) infinite alternate;
   }
-  .wx-cloud {
-    animation: wx-drift 11s ease-in-out calc(var(--wx-i) * -4s) infinite alternate;
+  .wx-meteor {
+    animation: wx-meteor 6s linear -4.8s infinite;
   }
-  .wx-drop {
-    animation: wx-fall var(--wx-time) linear calc(var(--wx-rest) * -0.02s) infinite;
+  .wx-meteor + .wx-meteor {
+    animation-duration: 9.5s;
+    animation-delay: -5s;
   }
-  .wx-scene[data-sky="showers"] .wx-drop,
-  .wx-scene[data-sky="thunder"] .wx-drop {
-    animation-name: wx-fall-slant;
+  .wx-air {
+    animation: wx-air 7s ease-in-out infinite alternate;
   }
-  .wx-flake {
-    animation: wx-snow var(--wx-time) linear calc(var(--wx-rest) * -0.09s) infinite;
+  .wx-near {
+    animation: wx-drift 4.5s ease-in-out infinite alternate;
+  }
+  /* It starts from where the cloud stands when nothing moves: 70% of the 170% it goes. */
+  .wx-pass {
+    animation: wx-pass var(--wx-time) linear calc(var(--wx-time) * -0.412) infinite;
+  }
+  .wx-flock {
+    animation: wx-flock 22s linear -9s infinite;
+  }
+  .wx-bird {
+    animation: wx-flap 0.42s ease-in-out calc(var(--wx-i) * -0.42s) infinite alternate;
+  }
+  .wx-rain {
+    animation: wx-gust 5s ease-in-out infinite alternate;
+  }
+  .wx-scene:is([data-sky="showers"], [data-sky="thunder"]) .wx-rain {
+    animation: wx-gale 3.5s ease-in-out infinite alternate;
+  }
+  .wx-snow {
+    animation: wx-waft 3.2s ease-in-out infinite alternate;
+  }
+  .wx-snow[data-near="false"] {
+    animation-direction: alternate-reverse;
+  }
+  .wx-sheet {
+    animation: wx-fall 0.6s linear infinite;
+  }
+  [data-near="false"] > .wx-sheet {
+    animation-duration: 0.75s;
+  }
+  .wx-scene[data-sky="drizzle"] .wx-sheet {
+    animation-duration: 1.3s;
+  }
+  .wx-snow > .wx-sheet {
+    animation-duration: 4.5s;
+  }
+  .wx-snow[data-near="false"] > .wx-sheet {
+    animation-duration: 6s;
   }
   .wx-mist {
-    animation: wx-mist 13s ease-in-out calc(var(--wx-i) * -5s) infinite alternate;
+    animation: wx-mist 6.5s ease-in-out calc(var(--wx-i) * -4s) infinite alternate;
   }
-  /* One soft double blink every seven seconds, far below what can trouble anyone. */
+  /* Two blinks every five seconds. More than three in one second is unsafe (WCAG 2.3.1). */
   .wx-bolt {
-    animation: wx-bolt 7s linear infinite;
+    animation: wx-bolt 5s linear infinite;
   }
   .wx-flash {
-    animation: wx-flash 7s linear infinite;
+    animation: wx-flash 5s linear infinite;
   }
 
   /* Small icons: lucide's own shapes, moved part by part. */
@@ -312,21 +442,103 @@
     transform: rotate(1turn);
   }
 }
+@keyframes wx-dawn {
+  from {
+    opacity: 0;
+    transform: translate(-1em, 4.5em) scale(0.7);
+  }
+}
 @keyframes wx-glow {
   from {
-    opacity: 0.6;
-    transform: scale(0.92);
+    opacity: 0.55;
+    transform: scale(0.85);
   }
   to {
-    transform: scale(1.12);
+    transform: scale(1.2);
   }
 }
 @keyframes wx-rock {
   from {
-    transform: translateY(-3px) rotate(-6deg);
+    transform: translateY(-0.2em) rotate(-9deg);
   }
   to {
-    transform: translateY(3px) rotate(6deg);
+    transform: translateY(0.2em) rotate(9deg);
+  }
+}
+@keyframes wx-sparkle {
+  from {
+    opacity: 0.2;
+    transform: scale(0.7);
+  }
+  to {
+    transform: scale(1.35);
+  }
+}
+@keyframes wx-meteor {
+  0% {
+    opacity: 0;
+    transform: rotate(-24deg);
+  }
+  2% {
+    opacity: 1;
+  }
+  9% {
+    opacity: 1;
+  }
+  14%,
+  100% {
+    opacity: 0;
+    transform: rotate(-24deg) translateX(-11em);
+  }
+}
+@keyframes wx-air {
+  from {
+    transform: translate(-30%, -4%);
+  }
+  to {
+    transform: translate(30%, 6%);
+  }
+}
+/* From past the right edge to past the left one, on any width of card. The last cloud needs 14em. */
+@keyframes wx-pass {
+  from {
+    transform: translateX(max(70%, 14em));
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+/* The birds go the other way, also from out of sight to out of sight. */
+@keyframes wx-flock {
+  from {
+    transform: translate(-110%, 0.9em);
+  }
+  to {
+    transform: translate(105%, -0.7em);
+  }
+}
+@keyframes wx-flap {
+  from {
+    transform: scaleY(1.15);
+  }
+  to {
+    transform: scaleY(0.25);
+  }
+}
+@keyframes wx-gust {
+  from {
+    transform: skewX(3deg);
+  }
+  to {
+    transform: skewX(-9deg);
+  }
+}
+@keyframes wx-gale {
+  from {
+    transform: skewX(-9deg);
+  }
+  to {
+    transform: skewX(-22deg);
   }
 }
 @keyframes wx-sway {
@@ -342,44 +554,34 @@
     opacity: 0.35;
   }
 }
+/* Never lower than where it stands: the words are just below. */
 @keyframes wx-drift {
   from {
-    transform: translateX(-0.8em);
+    transform: translateX(-0.7em);
   }
   to {
-    transform: translateX(0.8em);
+    transform: translate(1em, -0.35em);
   }
 }
 @keyframes wx-mist {
   from {
-    transform: translateX(-12%);
+    transform: translateX(-26%);
   }
   to {
-    transform: translateX(12%);
+    transform: translateX(26%);
   }
 }
 @keyframes wx-fall {
   to {
-    transform: translateY(13rem);
+    transform: translateY(var(--wx-height));
   }
 }
-@keyframes wx-fall-slant {
+@keyframes wx-waft {
   from {
-    transform: rotate(14deg);
+    transform: translateX(-0.9em);
   }
   to {
-    transform: rotate(14deg) translateY(13.5rem);
-  }
-}
-@keyframes wx-snow {
-  25% {
-    transform: translate(0.5rem, 3rem);
-  }
-  75% {
-    transform: translate(-0.5rem, 9rem);
-  }
-  to {
-    transform: translate(0, 12rem);
+    transform: translateX(0.9em);
   }
 }
 @keyframes wx-bolt {
