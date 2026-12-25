@@ -12,7 +12,7 @@ export function DayWeather({ date, destination }: { date: string; destination: D
   const saved = savedText(forecast);
   return (
     <div className="mt-1">
-      <p className="flex items-center gap-1.5 text-sm">
+      <p className="flex flex-wrap items-center gap-x-1.5 text-sm">
         <SkyIcon sky={day.sky} className="size-4" />
         <span>
           {skyLabel(day.sky)}, {Math.round(day.low)}° to {Math.round(day.high)}°C
@@ -22,23 +22,21 @@ export function DayWeather({ date, destination }: { date: string; destination: D
             {saved && ` · ${saved.toLowerCase()}`}
           </span>
         </span>
+        <WeatherCredit />
       </p>
-      <WeatherCredit />
     </div>
   );
 }
 
-/** Open-Meteo's licence asks for this link next to its figures. */
-export function WeatherCredit({ className }: { className?: string }) {
+/** Open-Meteo's licence asks for a link next to its figures. The rest is on the /sources page. */
+export function WeatherCredit() {
   return (
-    <p className={className ?? "text-xs text-muted-foreground"}>
-      <ExternalLink
-        href={WEATHER_URL}
-        variant="plain"
-        className="inline min-h-0 text-xs underline [&>svg]:inline [&>svg]:size-3 [&>svg]:align-[-1px]"
-      >
-        Weather data by Open-Meteo.com
-      </ExternalLink>
-    </p>
+    <ExternalLink
+      href={WEATHER_URL}
+      variant="plain"
+      className="inline min-h-0 shrink-0 text-xs font-normal text-muted-foreground [&>svg]:hidden"
+    >
+      <span className="sr-only">Weather data by </span>Open-Meteo.com
+    </ExternalLink>
   );
 }

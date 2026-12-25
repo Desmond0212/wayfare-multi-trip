@@ -48,8 +48,8 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   `src/lib/trip-actions.ts`); screens never call the trip API directly. Why: one queue keeps
   offline edits, optimistic updates and sync in step.
 - Device-only storage keys start with `wayfare:`; sign-out removes them all
-  (`clearTripCopies`) except `wayfare:last-user`, a bare id that lets the next person's sign-in
-  clear anything a second tab or slow download put back. Why: a shared phone must not keep the last person's trips or invite links.
+  (`clearTripCopies`) except `wayfare:theme` and `wayfare:last-user`, a bare id that lets the next
+  person's sign-in clear anything a second tab or slow download put back. Why: a shared phone must not keep the last person's trips or invite links.
 - Saved arrival cards (`src/server/arrival-cards.ts`, `src/lib/arrival-cards.ts`) stay out of
   `trip-store`, trip copies and exports: they are one person's, private until shared, and only
   the person who saved one can change it. Why: they show passport details.
@@ -69,9 +69,16 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
 - Weather (`src/lib/weather.ts`, Open-Meteo) is asked for by the browser with a city's rounded
   coordinates, at most hourly, two requests at a time through `askOpenMeteo` (the free service
   refuses more than five at once). Its free tier is for apps without ads or paid plans, and its
-  licence needs the visible "Weather data by Open-Meteo.com" link on every screen that shows a
-  figure of theirs. A forecast never reaches past what the service gives, and an average is never
-  called a forecast.
+  licence needs a visible link to Open-Meteo.com next to its figures on every screen (`WeatherCredit`).
+  A forecast never reaches past what the service gives, and an average is never called a forecast.
+- Where averages and seasons come from is on `/sources` (linked from More), not on the weather card:
+  the owner wants the card free of source notes. The page lists `ZONES` and `STORMS` by itself; a
+  new kind of weather data needs its credit added there.
+- Weather motion lives in `src/weather-motion.css`. It only adds to what's there: everything must
+  show with "reduce motion" on, and parts off the screen hold still (`OnScreen`).
+- Light and dark: `src/lib/theme.ts` keeps the choice on the device (light unless chosen) and puts
+  the `dark` class on `<html>`. Use the colour tokens of `src/styles.css`, which have a value for
+  each; a fixed colour needs its own `dark:` one. `theme.test.ts` checks that text stays readable.
 - "What's usual" is official monthly averages: `public/climate/*.json`, written only by
   `scripts/build-climate.mjs` (run it about once a year), from the WMO's World Weather Information
   Service and, for Taiwan, its weather service's open data. Both ask for credit and unchanged

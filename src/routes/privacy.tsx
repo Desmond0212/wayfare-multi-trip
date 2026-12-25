@@ -57,7 +57,9 @@ function Privacy() {
           </ul>
           <p>
             Your phone or browser also keeps a copy of your trips and saved arrival cards so they
-            work offline. Signing out removes it.
+            work offline. Signing out removes it. What stays is your choice of light or dark mode,
+            and your Wayfare account&apos;s id, which lets the next person&apos;s sign-in clear
+            anything left behind.
           </p>
           <p>
             The passport, contact and travel details you type to prepare an arrival card are kept

@@ -15,6 +15,7 @@ import { Route as ImportRouteImport } from './routes/import'
 import { Route as InvitesRouteImport } from './routes/invites'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SigninRouteImport } from './routes/signin'
+import { Route as SourcesRouteImport } from './routes/sources'
 import { Route as JoinTokenRouteImport } from './routes/join.$token'
 import { Route as TripsTripIdRouteImport } from './routes/trips.$tripId'
 import { Route as TripsNewRouteImport } from './routes/trips.new'
@@ -56,6 +57,11 @@ const PrivacyRoute = PrivacyRouteImport.update({
 const SigninRoute = SigninRouteImport.update({
   id: '/signin',
   path: '/signin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SourcesRoute = SourcesRouteImport.update({
+  id: '/sources',
+  path: '/sources',
   getParentRoute: () => rootRouteImport,
 } as any)
 const JoinTokenRoute = JoinTokenRouteImport.update({
@@ -126,6 +132,7 @@ export interface FileRoutesByFullPath {
   '/invites': typeof InvitesRoute
   '/privacy': typeof PrivacyRoute
   '/signin': typeof SigninRoute
+  '/sources': typeof SourcesRoute
   '/join/$token': typeof JoinTokenRoute
   '/trips/$tripId': typeof TripsTripIdRouteWithChildren
   '/trips/new': typeof TripsNewRoute
@@ -146,6 +153,7 @@ export interface FileRoutesByTo {
   '/invites': typeof InvitesRoute
   '/privacy': typeof PrivacyRoute
   '/signin': typeof SigninRoute
+  '/sources': typeof SourcesRoute
   '/join/$token': typeof JoinTokenRoute
   '/trips/new': typeof TripsNewRoute
   '/trips/$tripId/arrival': typeof TripsTripIdArrivalRoute
@@ -166,6 +174,7 @@ export interface FileRoutesById {
   '/invites': typeof InvitesRoute
   '/privacy': typeof PrivacyRoute
   '/signin': typeof SigninRoute
+  '/sources': typeof SourcesRoute
   '/join/$token': typeof JoinTokenRoute
   '/trips/$tripId': typeof TripsTripIdRouteWithChildren
   '/trips/new': typeof TripsNewRoute
@@ -188,6 +197,7 @@ export interface FileRouteTypes {
     | '/invites'
     | '/privacy'
     | '/signin'
+    | '/sources'
     | '/join/$token'
     | '/trips/$tripId'
     | '/trips/new'
@@ -208,6 +218,7 @@ export interface FileRouteTypes {
     | '/invites'
     | '/privacy'
     | '/signin'
+    | '/sources'
     | '/join/$token'
     | '/trips/new'
     | '/trips/$tripId/arrival'
@@ -227,6 +238,7 @@ export interface FileRouteTypes {
     | '/invites'
     | '/privacy'
     | '/signin'
+    | '/sources'
     | '/join/$token'
     | '/trips/$tripId'
     | '/trips/new'
@@ -248,6 +260,7 @@ export interface RootRouteChildren {
   InvitesRoute: typeof InvitesRoute
   PrivacyRoute: typeof PrivacyRoute
   SigninRoute: typeof SigninRoute
+  SourcesRoute: typeof SourcesRoute
   JoinTokenRoute: typeof JoinTokenRoute
   TripsTripIdRoute: typeof TripsTripIdRouteWithChildren
   TripsNewRoute: typeof TripsNewRoute
@@ -295,6 +308,13 @@ declare module '@tanstack/react-router' {
       path: '/signin'
       fullPath: '/signin'
       preLoaderRoute: typeof SigninRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sources': {
+      id: '/sources'
+      path: '/sources'
+      fullPath: '/sources'
+      preLoaderRoute: typeof SourcesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/join/$token': {
@@ -419,6 +439,7 @@ const rootRouteChildren: RootRouteChildren = {
   InvitesRoute: InvitesRoute,
   PrivacyRoute: PrivacyRoute,
   SigninRoute: SigninRoute,
+  SourcesRoute: SourcesRoute,
   JoinTokenRoute: JoinTokenRoute,
   TripsTripIdRoute: TripsTripIdRouteWithChildren,
   TripsNewRoute: TripsNewRoute,

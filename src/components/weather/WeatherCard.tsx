@@ -1,22 +1,23 @@
 /**
  * The trip's weather, one part per place still to come: the season (and whether it's changing or
  * rainy), the live forecast once the dates are near enough, what's usual for the dates, and what
- * to pack. A forecast and an average never share a heading: which one it is always shows.
+ * to pack. A forecast and an average never share a heading: which one it is always shows. Where
+ * averages and seasons come from is on the /sources page.
  */
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Check, ChevronDown, CloudSun, Luggage, Plus, Tornado } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { toast } from "sonner";
-import { ExternalLink } from "@/components/ExternalLink";
 import { useTrip } from "@/components/trip/TripContext";
 import { WeatherCredit } from "@/components/weather/DayWeather";
 import { SeasonIcon, SkyIcon } from "@/components/weather/icons";
+import { OnScreen } from "@/components/weather/OnScreen";
+import { SkyScene } from "@/components/weather/SkyScene";
 import { usePlaceWeather, type PlaceWeather } from "@/components/weather/use-weather";
 import { addDays, dayMonth, longDate, monthName, shortRange } from "@/lib/calendar";
 import { daysInMonth, type Normals } from "@/lib/climate";
 import { countryName } from "@/lib/countries";
 import { packingFor, type PackingItem } from "@/lib/packing";
-import { SEASONS_CHECKED } from "@/lib/season-data";
 import {
   rainExtremes,
   rainyAnswer,
@@ -27,7 +28,6 @@ import {
   type PlaceSeasons,
   type RainyAnswer,
   type SeasonChange,
-  type Source,
   type Spell,
   type StaySeason,
   type StormZone,
@@ -47,6 +47,8 @@ import {
 } from "@/lib/weather";
 
 const degrees = (value: number) => `${Math.round(value)}°`;
+/** Its place in a row of things that come in one after the other. */
+const turn = (index: number) => ({ "--wx-i": index }) as CSSProperties;
 const list = new Intl.ListFormat("en-GB", { type: "conjunction" });
 const spellDates = (spell: Spell) => `${dayMonth(spell.from)} to ${dayMonth(spell.to)}`;
 
@@ -60,9 +62,16 @@ export function WeatherCard({ today }: { today: string }) {
       className="rounded-2xl border border-border bg-card p-4 shadow-card"
       aria-labelledby="weather-title"
     >
-      <h2 id="weather-title" className="flex items-center gap-2 font-display text-lg font-semibold">
-        <CloudSun className="size-4 text-primary" aria-hidden /> Weather and season
-      </h2>
+      <OnScreen className="flex flex-wrap items-center justify-between gap-x-3">
+        <h2
+          id="weather-title"
+          className="flex items-center gap-2 font-display text-base font-semibold min-[380px]:text-lg"
+        >
+          <CloudSun className="wx-icon size-4 shrink-0 text-primary" aria-hidden /> Weather and
+          season
+        </h2>
+        {ahead.some((stay) => stay.destination.lat !== null) && <WeatherCredit />}
+      </OnScreen>
       {stays.length === 0 ? (
         <p className="mt-2 text-sm text-muted-foreground">
           {trip.canEdit ? (
@@ -84,13 +93,12 @@ export function WeatherCard({ today }: { today: string }) {
         <ul className="mt-1 divide-y divide-border">
           {ahead.map((stay, index) => (
             <li key={`${stay.destination.id}-${stay.from}`}>
-              <StayWeather stay={stay} today={today} startOpen={index === 0} />
+              <OnScreen>
+                <StayWeather stay={stay} today={today} startOpen={index === 0} />
+              </OnScreen>
             </li>
           ))}
         </ul>
-      )}
-      {ahead.some((stay) => stay.destination.lat !== null) && (
-        <WeatherCredit className="border-t border-border pt-3 text-xs text-muted-foreground" />
       )}
     </section>
   );
@@ -109,6 +117,7 @@ function StayWeather({
   const { destination } = stay;
   const name = destination.city ?? countryName(destination.countryCode);
   const [open, setOpen] = useState(startOpen);
+  const [tapped, setTapped] = useState(false);
   const panel = useId();
   const weather = usePlaceWeather(destination);
   const { forecast, normals } = weather;
@@ -182,7 +191,10 @@ function StayWeather({
       <h3>
         <button
           type="button"
-          onClick={() => setOpen(!open)}
+          onClick={() => {
+            setOpen(!open);
+            setTapped(true);
+          }}
           aria-expanded={open}
           aria-controls={panel}
           className="flex min-h-16 w-full items-center gap-3 text-left"
@@ -220,14 +232,18 @@ function StayWeather({
             )}
           </span>
           <ChevronDown
-            className={cn("size-4 shrink-0 text-muted-foreground", open && "rotate-180")}
+            className={cn(
+              "size-4 shrink-0 text-muted-foreground motion-safe:transition-transform motion-safe:duration-300",
+              open && "rotate-180",
+            )}
             aria-hidden
           />
         </button>
       </h3>
-      <div id={panel} hidden={!open}>
+      <div id={panel} hidden={!open} className={cn(open && tapped && "wx-unfold")}>
         {open && (
-          <div className="space-y-5 pb-3 pt-1">
+          // The side padding keeps the day list and focus rings from being cut off as it unfolds.
+          <div className="-mx-5 min-h-0 space-y-5 overflow-hidden px-5 pb-3 pt-1">
             {stay.wholeTrip && (
               <p className="text-xs text-muted-foreground">
                 No days are linked to {name} yet, so this covers the whole trip.
@@ -276,7 +292,6 @@ function StayWeather({
                   : null,
               })}
             />
-            <Sources place={place} normals={normals} storms={storms} />
           </div>
         )}
       </div>
@@ -313,8 +328,8 @@ function stormsDuring(place: PlaceSeasons, from: string, to: string) {
 
 function Fact({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
   return (
-    <li className="flex gap-3">
-      {icon}
+    <li className="wx-rise flex gap-3">
+      <span className="wx-pop shrink-0 self-start">{icon}</span>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold">{title}</p>
         <div className="text-sm text-muted-foreground">{children}</div>
@@ -345,55 +360,59 @@ function SeasonPart({
   const seasons = change ? (change.when === "soon" ? [] : [change.after]) : season.seasons;
   const told = seasons.flatMap((s) => s.note ?? []);
   return (
-    <ul className="space-y-3">
-      {change ? (
-        <Fact
-          icon={
-            <span className="flex shrink-0 flex-col items-center gap-0.5">
-              <SeasonIcon kind={change.before.kind} className="size-8 [&>svg]:size-4" />
-              <ArrowRight className="size-3 rotate-90 text-muted-foreground" aria-hidden />
-              <SeasonIcon kind={change.after.kind} className="size-8 [&>svg]:size-4" />
-            </span>
-          }
-          title={`Changing season: ${lowerFirst(change.before.name)} to ${lowerFirst(change.after.name)}`}
-        >
-          <p>
-            The change usually comes around {dayMonth(change.date)}, {CHANGE_WHEN[change.when]}.
-          </p>
-          {change.after.note && told.includes(change.after.note) && (
+    <OnScreen>
+      <ul className="space-y-3">
+        {change ? (
+          <Fact
+            icon={
+              <span className="flex shrink-0 flex-col items-center gap-0.5">
+                <SeasonIcon kind={change.before.kind} className="size-8 [&>svg]:size-4" />
+                <span className="wx-bob" aria-hidden>
+                  <ArrowRight className="size-3 rotate-90 text-muted-foreground" />
+                </span>
+                <SeasonIcon kind={change.after.kind} className="size-8 [&>svg]:size-4" />
+              </span>
+            }
+            title={`Changing season: ${lowerFirst(change.before.name)} to ${lowerFirst(change.after.name)}`}
+          >
             <p>
-              {change.after.name}: {lowerFirst(change.after.note)}
+              The change usually comes around {dayMonth(change.date)}, {CHANGE_WHEN[change.when]}.
             </p>
-          )}
-        </Fact>
-      ) : (
-        season.seasons.map((s) => (
-          <Fact key={s.from} icon={<SeasonIcon kind={s.kind} />} title={s.name}>
-            {place.seasons.length > 1 && <p>{seasonDates(place, s.from)}</p>}
-            {s.note && <p>{s.note}</p>}
+            {change.after.note && told.includes(change.after.note) && (
+              <p>
+                {change.after.name}: {lowerFirst(change.after.note)}
+              </p>
+            )}
           </Fact>
-        ))
-      )}
-      {rainy && !isRainyAlready(rainy, season) && <RainyFact rainy={rainy} told={told} />}
-      {storms.map((storm) => (
-        <Fact
-          key={storm.name + storm.from}
-          icon={
-            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-clay-soft text-clay">
-              <Tornado className="size-5" aria-hidden />
-            </span>
-          }
-          title={storm.name}
-        >
-          <p>
-            Usually {spellDates(storm)}
-            {storm.peak && `, most often ${storm.peak}`}. Most days are fine, but a storm can stop
-            flights and boats.
-          </p>
-          {storm.note && <p>{storm.note}</p>}
-        </Fact>
-      ))}
-    </ul>
+        ) : (
+          season.seasons.map((s) => (
+            <Fact key={s.from} icon={<SeasonIcon kind={s.kind} />} title={s.name}>
+              {place.seasons.length > 1 && <p>{seasonDates(place, s.from)}</p>}
+              {s.note && <p>{s.note}</p>}
+            </Fact>
+          ))
+        )}
+        {rainy && !isRainyAlready(rainy, season) && <RainyFact rainy={rainy} told={told} />}
+        {storms.map((storm) => (
+          <Fact
+            key={storm.name + storm.from}
+            icon={
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-clay-soft text-clay">
+                <Tornado className="wx-icon size-5" aria-hidden />
+              </span>
+            }
+            title={storm.name}
+          >
+            <p>
+              Usually {spellDates(storm)}
+              {storm.peak && `, most often ${storm.peak}`}. Most days are fine, but a storm can stop
+              flights and boats.
+            </p>
+            {storm.note && <p>{storm.note}</p>}
+          </Fact>
+        ))}
+      </ul>
+    </OnScreen>
   );
 }
 
@@ -523,11 +542,15 @@ function Fetched({
     if (document.activeElement === document.body) part.current?.focus({ preventScroll: true });
   }, [here]);
   if (!here && loading && !retried)
-    return <p className="text-sm text-muted-foreground">{waiting}</p>;
+    return (
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <CloudSun className="wx-breathe size-5 shrink-0" aria-hidden /> {waiting}
+      </p>
+    );
   return (
     <div ref={part} role="group" aria-label={title} tabIndex={-1} className="outline-none">
       {here ? (
-        children
+        <OnScreen>{children}</OnScreen>
       ) : (
         <>
           <Heading>{title}</Heading>
@@ -585,16 +608,28 @@ function ForecastPart({
     <>
       <Heading aside={updatedText(forecast)}>{fresh ? "Live forecast" : "Saved forecast"}</Heading>
       {now && fresh && (
-        <p className="mt-1.5 flex items-center gap-2 text-sm">
-          <SkyIcon sky={now.sky} day={now.day} className="size-5" />
-          <span>
-            Now in {name}: <span className="font-semibold">{degrees(now.temperature)}C</span>,{" "}
-            {skyLabel(now.sky, now.day).toLowerCase()}
-            {now.feels !== null &&
-              Math.abs(now.feels - now.temperature) >= 2 &&
-              `, feels like ${degrees(now.feels)}`}
-          </span>
-        </p>
+        <div className="wx-rise mt-2">
+          <SkyScene sky={now.sky} day={now.day}>
+            {/* The place is read first but stands under the picture, where a long name has room. */}
+            <p className="flex min-h-40 flex-col p-4 text-sm">
+              <span className="order-2 mt-auto break-words font-semibold">
+                Now in {name}
+                <span className="sr-only">: </span>
+              </span>
+              <span className="order-1 min-h-[5.6rem] font-display text-5xl font-semibold leading-tight tabular-nums">
+                {degrees(now.temperature)}
+                <span className="text-2xl">C</span>
+                <span className="sr-only">, </span>
+              </span>
+              <span className="order-3">
+                {skyLabel(now.sky, now.day)}
+                {now.feels !== null &&
+                  Math.abs(now.feels - now.temperature) >= 2 &&
+                  `, feels like ${degrees(now.feels)}`}
+              </span>
+            </p>
+          </SkyScene>
+        </div>
       )}
       {days.length === 0 ? (
         <p className="mt-1.5 text-sm text-muted-foreground">
@@ -609,16 +644,19 @@ function ForecastPart({
             tabIndex={0}
             aria-label={`Forecast for ${name}, day by day`}
           >
-            {days.map((d) => (
+            {days.map((d, index) => (
               <li
                 key={d.date}
+                style={turn(index)}
                 className={cn(
-                  "w-[4.75rem] shrink-0 rounded-xl border px-1.5 py-2 text-center text-xs",
+                  "wx-rise w-[4.75rem] shrink-0 rounded-xl border px-1.5 py-2 text-center text-xs",
                   d.rough ? "border-dashed border-border" : "border-transparent bg-background",
                 )}
               >
                 <span className="block font-semibold">{shortDay(d.date)}</span>
-                <SkyIcon sky={d.sky} className="mx-auto my-1.5 size-6" />
+                <OnScreen>
+                  <SkyIcon sky={d.sky} className="mx-auto my-1.5 size-6" />
+                </OnScreen>
                 <span className="block min-h-8 leading-4">
                   {d.sky === "thunder" ? "Storms" : skyLabel(d.sky)}
                 </span>
@@ -733,11 +771,11 @@ function PackingPart({ items }: { items: PackingItem[] }) {
     );
   };
   return (
-    <div>
+    <OnScreen>
       <Heading>What to bring</Heading>
       <ul className="mt-1.5 space-y-1.5 text-sm">
-        {items.map((item) => (
-          <li key={item.label} className="flex gap-2">
+        {items.map((item, index) => (
+          <li key={item.label} style={turn(index)} className="wx-rise flex gap-2">
             <Luggage className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
             <span>
               {item.label} <span className="text-muted-foreground">· {lowerFirst(item.why)}</span>
@@ -755,7 +793,7 @@ function PackingPart({ items }: { items: PackingItem[] }) {
         </button>
       ) : (
         <p className="mt-1 flex min-h-11 flex-wrap items-center gap-x-1.5 text-sm">
-          <Check className="size-4 text-primary" aria-hidden />{" "}
+          <Check className="wx-pop size-4 text-primary" aria-hidden />{" "}
           {onOwn ? "On your checklist." : "On the trip's shared checklist."}
           <Link
             to="/trips/$tripId/checklist"
@@ -772,81 +810,6 @@ function PackingPart({ items }: { items: PackingItem[] }) {
           </Link>
         </p>
       )}
-    </div>
-  );
-}
-
-const sourceLink =
-  "inline min-h-0 text-xs underline [&>svg]:inline [&>svg]:size-3 [&>svg]:align-[-1px]";
-
-function SourceLink({ source, children }: { source: Source; children: ReactNode }) {
-  return (
-    <>
-      <ExternalLink href={source.url} variant="plain" className={sourceLink}>
-        {children}
-      </ExternalLink>
-      {source.size && ` (${source.size})`}
-    </>
-  );
-}
-
-function Sources({
-  place,
-  normals,
-  storms,
-}: {
-  place: PlaceSeasons | null;
-  normals: Normals | null;
-  storms: StormZone[];
-}) {
-  const official = normals?.source.kind === "official" ? normals.source : null;
-  const estimate = normals?.source.kind === "estimate" ? normals.source : null;
-  return (
-    <div className="space-y-1 text-xs text-muted-foreground">
-      {estimate && <p>Averages: estimated from Open-Meteo&apos;s {estimate.years} records.</p>}
-      {official && (
-        <p>
-          Averages:{" "}
-          <ExternalLink href={official.url} variant="plain" className={sourceLink}>
-            {official.service} for {official.city}
-            {official.wmo && ", World Weather Information Service"}
-          </ExternalLink>
-          {official.years && ` (${official.years})`}
-          {official.licence && (
-            <>
-              , under the{" "}
-              <ExternalLink href={official.licence.url} variant="plain" className={sourceLink}>
-                {official.licence.name}
-              </ExternalLink>
-            </>
-          )}
-          .{official.wmo && " The same page has the official forecast, where there is one."}
-        </p>
-      )}
-      {place && (
-        <p>
-          Seasons:{" "}
-          {place.basis.kind === "official" ? (
-            <>
-              <SourceLink source={place.basis.source}>
-                {place.basis.source.name}, for {place.basis.area}
-              </SourceLink>
-              , checked {SEASONS_CHECKED}
-            </>
-          ) : place.basis.kind === "calendar" ? (
-            "calendar months, as weather services count them"
-          ) : (
-            "worked out from its usual monthly rain"
-          )}
-          . Dates are averages: a season can start a week or two either side.
-        </p>
-      )}
-      {[...new Map(storms.map((s) => [s.source.url, s])).values()].map((storm) => (
-        <p key={storm.source.url}>
-          {storm.name}: <SourceLink source={storm.source}>{storm.source.name}</SourceLink>, checked{" "}
-          {SEASONS_CHECKED}.
-        </p>
-      ))}
-    </div>
+    </OnScreen>
   );
 }

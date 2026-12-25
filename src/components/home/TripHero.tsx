@@ -24,7 +24,7 @@ export function TripHero({ today }: { today: string }) {
 
   return (
     <section
-      className="relative overflow-hidden rounded-3xl bg-[linear-gradient(140deg,var(--primary)_0%,oklch(0.42_0.07_160)_55%,var(--clay)_130%)] p-5 text-hero-foreground shadow-card"
+      className="relative overflow-hidden rounded-3xl bg-[image:var(--gradient-trip)] p-5 text-hero-foreground shadow-card"
       aria-label="Trip"
     >
       <div className="flex items-start justify-between gap-3">
@@ -83,7 +83,7 @@ export function TripHero({ today }: { today: string }) {
                   key={m.userId}
                   name={m.name}
                   url={m.avatarUrl ?? null}
-                  className="size-8 ring-2 ring-primary"
+                  className="size-8 ring-2 ring-brand"
                 />
               ))}
             </span>

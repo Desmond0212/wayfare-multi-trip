@@ -3,6 +3,7 @@ import {
   HeadContent,
   Link,
   Outlet,
+  ScriptOnce,
   Scripts,
   createRootRouteWithContext,
   useRouter,
@@ -16,6 +17,7 @@ import { AppNav } from "@/components/AppNav";
 import { Toaster } from "@/components/ui/sonner";
 import { APP_SCROLL_ID } from "@/lib/app-scroll";
 import { registerOfflineSupport } from "@/lib/pwa-register";
+import { THEME_SCRIPT, followTheme } from "@/lib/theme";
 
 const DESCRIPTION = "Plan trips to any country, on your own or together with friends.";
 
@@ -106,11 +108,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    // The dark class is put on before React starts, so React mustn't expect it to be missing.
+    <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
       <body>
+        <ScriptOnce>{THEME_SCRIPT}</ScriptOnce>
         {children}
         <Scripts />
       </body>
@@ -121,6 +125,7 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   useEffect(() => void registerOfflineSupport(), []);
+  useEffect(followTheme, []);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   // Trips, Invites and Account share the app tabs; a trip has its own tabs (see trips.$tripId).
   const showNav = pathname === "/" || pathname === "/invites" || pathname === "/account";

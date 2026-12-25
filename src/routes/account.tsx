@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ConfirmButton, inputClass } from "@/components/more/ui";
 import { toast } from "sonner";
 import { RequireSignIn } from "@/components/RequireSignIn";
+import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { UserAvatar } from "@/components/UserAvatar";
 import { saveHomeCurrency, useDeleteAccount, useSignOut, type Me } from "@/lib/api-client";
 import { currencyName, currencyOptions } from "@/lib/countries";
@@ -40,6 +41,7 @@ function Account({ me }: { me: Me }) {
       </section>
 
       <HomeCurrency current={me.prefs.homeCurrency} />
+      <ThemeSwitch className="mt-4" />
 
       <Link
         to="/import"

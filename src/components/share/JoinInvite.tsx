@@ -79,7 +79,7 @@ export function JoinInvite({ token }: { token: string }) {
   return (
     <div className="space-y-4">
       <article className="overflow-hidden rounded-2xl border border-border bg-card shadow-card">
-        <div className="bg-primary px-5 py-5 text-primary-foreground">
+        <div className="bg-brand px-5 py-5 text-brand-foreground">
           <div className="flex items-center gap-3">
             <UserAvatar
               name={invite.inviterName}

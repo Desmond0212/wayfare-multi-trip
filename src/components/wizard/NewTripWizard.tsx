@@ -481,7 +481,7 @@ export function NewTripWizard({ me }: { me: Me }) {
 
         <aside
           aria-label="Trip summary"
-          className="hidden h-fit rounded-2xl bg-primary p-5 text-primary-foreground sm:block"
+          className="hidden h-fit rounded-2xl bg-brand p-5 text-brand-foreground sm:block"
         >
           <p className="text-xs font-semibold uppercase tracking-wide opacity-70">Summary</p>
           <p className="mt-2 font-display text-2xl font-semibold leading-tight">

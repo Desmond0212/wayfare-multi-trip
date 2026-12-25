@@ -9,6 +9,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { forgetAllCardFiles, forgetTripCards } from "@/lib/card-files";
+import { THEME_KEY } from "@/lib/theme";
 import type {
   ChecklistItem,
   Comment,
@@ -686,7 +687,8 @@ export function clearTripCopies() {
   if (typeof window === "undefined") return;
   for (let i = window.localStorage.length - 1; i >= 0; i--) {
     const key = window.localStorage.key(i);
-    if (key?.startsWith("wayfare:") && key !== LAST_USER_KEY) window.localStorage.removeItem(key);
+    if (key?.startsWith("wayfare:") && key !== LAST_USER_KEY && key !== THEME_KEY)
+      window.localStorage.removeItem(key);
   }
   forgetAllCardFiles();
 }
