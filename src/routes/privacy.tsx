@@ -57,7 +57,7 @@ function Privacy() {
           </ul>
           <p>
             Your phone or browser also keeps a copy of your trips and saved arrival cards so they
-            work offline. Signing out removes it.
+            work offline. Signing out removes it. Only your choice of light or dark mode stays.
           </p>
           <p>
             The passport, contact and travel details you type to prepare an arrival card are kept

@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { ExternalLink } from "@/components/ExternalLink";
 import { ConfirmButton, dangerButton, secondaryButton, Section } from "@/components/more/ui";
 import { LeaveButton } from "@/components/share/SharePanel";
+import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { useTrip } from "@/components/trip/TripContext";
 import { copyTrip, deleteTrip, storageUsage } from "@/lib/api-client";
 import type { TripSnapshot } from "@/lib/trip-store";
@@ -105,6 +106,8 @@ export function MoreScreen() {
           </nav>
 
           <WalkLimit value={trip.prefs.walkLimitKm} onChange={(km) => actions.setWalkLimit(km)} />
+
+          <ThemeSwitch />
 
           <Section
             title="Keep a copy"
@@ -326,6 +329,12 @@ function About() {
           <ExternalLink href="https://project-osrm.org/" variant="plain">
             OSRM
           </ExternalLink>
+        </li>
+        <li>
+          Weather and seasons:{" "}
+          <Link to="/sources" className="font-semibold text-primary underline">
+            see every source
+          </Link>
         </li>
       </ul>
     </Section>

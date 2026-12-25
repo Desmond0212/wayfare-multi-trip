@@ -108,12 +108,12 @@ describe("WeatherCard", () => {
     expect(region).toHaveTextContent("Yours starts to show here on Thu, 25 Feb 2027.");
     expect(region).toHaveTextContent("5° to 14°Cusually");
     expect(within(region).queryByRole("list", { name: /Forecast for/ })).toBeNull();
-    expect(
-      within(region).getByRole("link", { name: /Weather data by Open-Meteo.com/ }),
-    ).toHaveAttribute("href", "https://open-meteo.com/");
-    expect(
-      within(region).getByRole("link", { name: /Official Weather Service for Tokyo/ }),
-    ).toHaveAttribute("href", "https://worldweather.wmo.int/en/city.html?cityId=1");
+    // The forecast's licence wants its link here; every other source is on its own page.
+    const links = within(region).getAllByRole("link");
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAccessibleName(/Weather data by Open-Meteo/);
+    expect(links[0]).toHaveAttribute("href", "https://open-meteo.com/");
+    expect(region).not.toHaveTextContent(/Averages:|Seasons:|checked/);
   });
 
   it("shows the live forecast for the stay's days, and marks the far ones", async () => {
@@ -129,7 +129,7 @@ describe("WeatherCard", () => {
     ]);
     const region = await card();
     expect(region).toHaveTextContent("From Wed 17 it's only a rough guide.");
-    expect(region).toHaveTextContent("Now in Tokyo: 11°C, partly cloudy, feels like 9°");
+    expect(region).toHaveTextContent("Now in Tokyo: 11°C, Partly cloudy, feels like 9°");
     expect(region).toHaveTextContent("5° to 15°Cforecast");
   });
 
@@ -326,7 +326,6 @@ describe("WeatherCard", () => {
       "Typhoon seasonUsually 1 July to 31 October, most often August and September.",
     );
     expect(await within(region).findByText(/Check storm warnings/)).toBeVisible();
-    expect(region).toHaveTextContent("Typhoon season: Japan Meteorological Agency");
   });
 
   it("gives each place its own dates, opened one at a time", async () => {
@@ -474,7 +473,6 @@ describe("WeatherCard", () => {
     const region = await card();
     expect(await within(region).findByText("Estimated averages")).toBeVisible();
     expect(region).not.toHaveTextContent("Official averages");
-    expect(region).toHaveTextContent("Averages: estimated from Open-Meteo's 2016-2025 records.");
   });
 
   it("asks for what it needs, and goes away once the trip is over", async () => {

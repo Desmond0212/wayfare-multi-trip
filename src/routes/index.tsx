@@ -2,6 +2,7 @@ import { createFileRoute, Link, useHydrated } from "@tanstack/react-router";
 import { ChevronRight, CloudOff, FileUp, Plus, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { RequireSignIn } from "@/components/RequireSignIn";
+import { ThemeButton } from "@/components/ThemeSwitch";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTrips, type Me, type TripSummary } from "@/lib/api-client";
@@ -96,9 +97,12 @@ function Trips({ me }: { me: Me }) {
           </p>
           <h1 className="font-display text-3xl font-semibold tracking-tight">Your trips</h1>
         </div>
-        <Link to="/account" aria-label="Account">
-          <UserAvatar name={me.user.name} url={me.user.avatarUrl} className="size-10" />
-        </Link>
+        <div className="flex shrink-0 items-center gap-1">
+          <ThemeButton />
+          <Link to="/account" aria-label="Account">
+            <UserAvatar name={me.user.name} url={me.user.avatarUrl} className="size-10" />
+          </Link>
+        </div>
       </header>
 
       <nav
