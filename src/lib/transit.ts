@@ -14,7 +14,7 @@
 import { addDays } from "@/lib/calendar";
 import type { Coordinates } from "@/lib/model";
 import { distanceKm } from "@/lib/places";
-import { readSaved, writeSaved } from "@/lib/saved";
+import { onForget, readSaved, writeSaved } from "@/lib/saved";
 import { askInTime, dateIn } from "@/lib/weather";
 import { clockIn, momentIn } from "@/lib/zoned-time";
 
@@ -79,6 +79,8 @@ export interface Timetable {
   /** That is the day of travel itself, not a day like it. */
   exact: boolean;
   askedAt: number;
+  /** It looked poor, and the same weekday three weeks before has been asked about too. */
+  compared?: boolean;
   /** Why there is nothing to show though it does know the area. */
   why?: "late" | "slower-than-walking";
 }
@@ -92,6 +94,8 @@ export interface TransitAsk {
   time: string;
   arrive: boolean;
   zone: string;
+  /** The zone may be an hour off, so not even the day itself gives clock times to rely on. */
+  zoneGuessed?: boolean;
   /** Above this many minutes the answer looks poor, so another day is worth asking about. */
   poorAbove?: number;
 }
@@ -422,6 +426,18 @@ function readCache(): Record<string, Timetable> {
   return kept;
 }
 
+/** Answers that start from where this phone is, never written down: see `passing` in routing.ts. */
+const passing = new Map<string, Timetable>();
+let era = 0;
+
+onForget(() => {
+  kept = null;
+  passing.clear();
+  era += 1;
+});
+
+const copyOf = (key: string) => readCache()[key] ?? passing.get(key);
+
 function writeCache(key: string, timetable: Timetable) {
   const cache = readCache();
   delete cache[key];
@@ -458,13 +474,13 @@ async function inTurn<T>(task: () => Promise<T>): Promise<T> {
   }
 }
 
-async function plan(ask: TransitAsk, day: string, time: string): Promise<Timetable> {
+async function plan(ask: TransitAsk, day: string, time: string, exact = false): Promise<Timetable> {
   const now = Date.now();
   if (now < pausedUntil) throw new Error("paused");
   recent = recent.filter((t) => now - t < MINUTE);
   if (recent.length >= A_MINUTE) {
     await new Promise((resolve) => setTimeout(resolve, recent[0]! + MINUTE - now));
-    return plan(ask, day, time);
+    return plan(ask, day, time, exact);
   }
   recent.push(now);
   const asked = momentIn(ask.zone, day, time);
@@ -480,7 +496,7 @@ async function plan(ask: TransitAsk, day: string, time: string): Promise<Timetab
       if (!response.ok) throw new Error(String(response.status));
       return (await response.json()) as { itineraries?: ApiItinerary[] };
     });
-    return { ...readPlan(answer, ask, asked), date: day, exact: day === ask.date, askedAt: now };
+    return { ...readPlan(answer, ask, asked), date: day, exact, askedAt: now };
   } catch (error) {
     // Gone altogether: the other legs of the day needn't each find out for themselves.
     if (error instanceof TypeError || (error as Error).name === "AbortError")
@@ -494,20 +510,35 @@ const running = new Map<string, Promise<Timetable | null>>();
 function keysFor(ask: TransitAsk, today: string) {
   const point = (c: Coordinates) => `${c.lat.toFixed(4)},${c.lng.toFixed(4)}`;
   const [first, before] = daysToAsk(ask.date, today) as [string, string];
-  const exact = first === ask.date;
+  const exact = first === ask.date && !ask.zoneGuessed;
   const journey = `${point(ask.from)}>${point(ask.to)}`;
   const typical = timeToAsk(ask.time, false);
   // In the daytime, leaving or arriving makes no difference to a typical day.
   const way = (time: string) => `${time}${ask.arrive && time !== DAYTIME ? "a" : "d"}`;
   const usual = `${journey}@${ask.date ? weekday(ask.date) : "any"}@${way(typical)}`;
-  const key = exact ? `${journey}@${ask.date}@${ask.time}${ask.arrive ? "a" : "d"}` : usual;
-  return { key, usual, first, before, exact, typical };
+  const itself = `${journey}@${ask.date}@${ask.time}${ask.arrive ? "a" : "d"}`;
+  return { key: exact ? itself : usual, itself, usual, first, before, exact, typical };
 }
 
-/** The copy on the device, however old: its `date` says what it's based on. */
+/**
+ * The copy on the device, however old: its `date` says what it's based on. The day's own comes
+ * first, also once that day is over.
+ */
 export function savedTimetable(ask: TransitAsk, now = Date.now()): Timetable | null {
-  const { key, usual } = keysFor(ask, dateIn(ask.zone, new Date(now)));
-  return readCache()[key] ?? readCache()[usual] ?? null;
+  const { itself, usual } = keysFor(ask, dateIn(ask.zone, new Date(now)));
+  return copyOf(itself) ?? copyOf(usual) ?? null;
+}
+
+/** Nothing, or much slower than it should be. Not when it only stopped running for the night. */
+const looksPoor = ({ routes, why }: Timetable, { poorAbove = Infinity }: TransitAsk) =>
+  why !== "late" && (!routes[0] || routes[0].minutes > poorAbove);
+
+interface AskOptions {
+  now?: number;
+  /** Somebody insists: ask again, whatever is saved. */
+  force?: boolean;
+  /** False for a way that starts from the phone's own location. */
+  keep?: boolean;
 }
 
 /**
@@ -516,28 +547,34 @@ export function savedTimetable(ask: TransitAsk, now = Date.now()): Timetable | n
  */
 export function getTimetable(
   ask: TransitAsk,
-  { now = Date.now(), force = false }: { now?: number; force?: boolean } = {},
+  { now = Date.now(), force = false, keep = true }: AskOptions = {},
 ): Promise<Timetable | null> {
   const { key, first, before, exact, typical } = keysFor(ask, dateIn(ask.zone, new Date(now)));
-  const saved = readCache()[key];
-  if (saved && !force && now - saved.askedAt < freshFor(exact, saved))
-    return Promise.resolve(saved);
+  const saved = copyOf(key);
+  const fresh = !!saved && !force && now - saved.askedAt < freshFor(exact, saved);
+  if (fresh && (saved.compared || !looksPoor(saved, ask))) return Promise.resolve(saved);
   const already = running.get(key);
   if (already) return already;
   if (force) pausedUntil = 0;
   if (typeof navigator !== "undefined" && navigator.onLine === false)
     return Promise.resolve(savedTimetable(ask, now));
   const typicalAsk = { ...ask, arrive: ask.arrive && typical !== DAYTIME };
+  const started = era;
   const job = inTurn(async () => {
     try {
-      let best = await plan(exact ? ask : typicalAsk, first, exact ? ask.time : typical);
-      const quickest = best.routes[0]?.minutes;
-      const poor = quickest === undefined || quickest > (ask.poorAbove ?? Infinity);
-      if (poor && best.why !== "late") {
+      let best = fresh
+        ? saved
+        : await plan(exact ? ask : typicalAsk, first, exact ? ask.time : typical, exact);
+      if (looksPoor(best, ask)) {
+        // Without an answer it stays uncompared, and the next visit tries this part again.
         const past = await plan(typicalAsk, before, typical).catch(() => null);
         if (past?.routes[0] && effort(past.routes[0]) + 5 < leastEffort(best)) best = past;
+        if (past) best = { ...best, compared: true };
       }
-      writeCache(key, best);
+      if (started === era) {
+        if (keep) writeCache(key, best);
+        else passing.set(key, best);
+      }
       return best;
     } catch {
       return savedTimetable(ask, now);
@@ -554,6 +591,7 @@ const leastEffort = ({ routes }: Timetable) => (routes[0] ? effort(routes[0]) : 
 /** Starts afresh, as a new page would. */
 export function __resetTransitForTests() {
   kept = null;
+  passing.clear();
   recent = [];
   pausedUntil = 0;
   running.clear();

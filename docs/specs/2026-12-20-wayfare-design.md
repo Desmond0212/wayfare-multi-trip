@@ -167,18 +167,23 @@ when to leave). A tap compares all three ways. Who decides, in this order:
 
 1. **A choice somebody made** (`stop.travel`), for everyone. It holds the two points it was made
    for, so it stops counting when either changes (another order, hotel or branch) and comes back
-   when they do. A hop from "my location" is never saved.
+   when they do. A chosen route is found again in the timetable by its lines, so its time follows
+   the day; its lines in words and its minutes are saved too, for a phone without the timetable. A
+   hop from "my location" is never saved, not even on the phone.
 2. **This person's walking limit.** Within it, walk.
 3. **The day's setting** (`day.ride`), for a rental car or a rail pass.
 4. **The suggestion** (`src/lib/travel.ts`): public transport unless it's much slower than a car
-   (25 minutes, or 10 where rides are cheap), or hardly quicker than walking. Without a timetable
-   nothing is suggested: the line says it's too far to walk and what a car takes. It never falls
-   back to a taxi, which would be wrong exactly where the metro is best.
+   (25 minutes, or 10 where rides are cheap). It needn't beat the walk by much: past somebody's
+   limit, a metro of two stops still beats a taxi. Without a timetable nothing is suggested: the
+   line gives the length of the walk when it's only a little too far, and what a car takes. It never
+   falls back to a taxi, which would be wrong exactly where the metro is best.
 
 **Times.** Walks are the routing service's. Drives are a range, as that service knows no traffic.
 Trains and buses come from Transitous: the day itself in its last week, before that the same weekday
 next week, compared with one three weeks back when next week looks poor, because timetables end
-without notice. Those are labelled "a typical Wednesday". Nothing is ever estimated: where no
+without notice. Those are labelled "a typical Wednesday" and show no clock times. On the day's own timetable,
+"leave by" counts the real departure, so an hourly bus isn't missed. After midnight it's the next
+day's timetable, and while a city's time zone is only a guess nothing counts as the day's own. Nothing is ever estimated: where no
 timetable is known, the traveller opens the local map app and types the minutes.
 
 **Light use.** A day asks for one walk or drive per hop, and for trains only beyond the walking

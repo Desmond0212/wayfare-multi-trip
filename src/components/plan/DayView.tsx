@@ -31,7 +31,7 @@ import { mapLinks } from "@/lib/map-links";
 import type { Day, Place, Ride, Stop } from "@/lib/model";
 import { formatKm, nearestLocation } from "@/lib/places";
 import { minutesText, wayFor, type Hop } from "@/lib/travel";
-import { dateIn } from "@/lib/weather";
+import { dateIn, savedForecast } from "@/lib/weather";
 
 const DEVICE = "__device__";
 
@@ -92,6 +92,10 @@ export function DayView({
       .filter((e) => e.kind === "stop")
       .map((e) => [e.stopId, e.kind === "stop" ? e.location : null]),
   );
+  // A forecast names its city's time zone; hops made before it arrived only had a guess.
+  const zones = trip.destinations
+    .map(({ lat, lng }) => lat !== null && lng !== null && savedForecast(lat, lng)?.timeZone)
+    .join();
   const hops = useMemo(
     () =>
       hopsOf(chain.legs, {
@@ -101,12 +105,13 @@ export function DayView({
         destinations: trip.destinations,
         fromDevice,
       }),
-    [chain.legs, day, stops, placesById, trip.destinations, fromDevice],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [chain.legs, day, stops, placesById, trip.destinations, fromDevice, zones],
   );
   const hopByStop = new Map(hops.map((hop) => [hop.toStopId, hop]));
   // A trip saved on this device before days had this setting has none.
   const prefs = { limitKm: trip.prefs.walkLimitKm, ride: day.ride ?? null };
-  const { timesOf } = useHopTimes(hops, prefs);
+  const { timesOf, load, attempt } = useHopTimes(hops, prefs);
   const wayOf = (hop: Hop) => wayFor(hop, timesOf(hop), prefs);
   const totals = dayTotals(hops, wayOf);
   const [openStopId, setOpenStopId] = useState<string | null>(null);
@@ -236,8 +241,9 @@ export function DayView({
                 )}
                 {totals.walkKm > 0 && (
                   <span className="inline-flex items-center gap-1">
-                    <Footprints className="size-3.5" aria-hidden /> {formatKm(totals.walkKm)} on
-                    foot
+                    <Footprints className="size-3.5" aria-hidden />
+                    {totals.moreWalking && "At least "}
+                    {formatKm(totals.walkKm)} on foot
                   </span>
                 )}
                 {totals.transit > 0 && (
@@ -252,7 +258,12 @@ export function DayView({
                     {totals.drives} by car
                   </span>
                 )}
-                {totals.open > 0 && <span>{totals.open} to choose</span>}
+                {totals.open > 0 && (
+                  <span>
+                    {totals.open} to choose
+                    {totals.open > 1 && canEdit && !day.ride && ": tap each, or set one way above"}
+                  </span>
+                )}
               </>
             ) : (
               <span>Adding up the day…</span>
@@ -290,6 +301,7 @@ export function DayView({
                           car: carWord(hop.countryCode),
                           done: stop.done,
                           limitKm: prefs.limitKm,
+                          canSave: canEdit && !hop.fromHere,
                         })}
                         mode={way.mode}
                         loading={way.loading}
@@ -337,7 +349,7 @@ export function DayView({
         </ol>
       </SortableContext>
 
-      {hops.some((hop) => wayOf(hop).route) && (
+      {hops.map(wayOf).some((way) => way.route || way.lines) && (
         <p className="mt-3 text-xs text-muted-foreground">
           <TransitCredit />
         </p>
@@ -350,7 +362,9 @@ export function DayView({
         limitKm={prefs.limitKm}
         ride={prefs.ride}
         canEdit={canEdit}
-        today={openHop ? isToday(openHop) : false}
+        timesOf={timesOf}
+        load={load}
+        attempt={attempt}
         onChoose={(travel) => openStopId && actions.updateStop(openStopId, { travel })}
         onSetTime={(time) => openStopId && actions.updateStop(openStopId, { time })}
         onClose={() => setOpenStopId(null)}

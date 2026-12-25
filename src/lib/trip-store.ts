@@ -9,6 +9,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { forgetAllCardFiles, forgetTripCards } from "@/lib/card-files";
+import { forgetSaved } from "@/lib/saved";
 import { THEME_KEY } from "@/lib/theme";
 import type {
   ChecklistItem,
@@ -693,6 +694,7 @@ export function clearTripCopies() {
       window.localStorage.removeItem(key);
   }
   forgetAllCardFiles();
+  forgetSaved();
 }
 
 export function __resetStoresForTests() {

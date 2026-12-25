@@ -1,10 +1,11 @@
 /** A plan day's legs as hops to travel, and what they add up to. */
 import type { ChainLeg } from "@/lib/day-route";
+import { addDays } from "@/lib/calendar";
 import { hoursBetween } from "@/lib/countries";
 import type { Coordinates, Day, Destination, Place, Slot, Stop } from "@/lib/model";
 import { coordsOf, distanceKm, GRAB_COUNTRIES } from "@/lib/places";
 import { gapAt, hasTimetable } from "@/lib/transit";
-import { choiceFor, type Hop, type Range, type Way } from "@/lib/travel";
+import { choiceFor, pastMidnight, type Hop, type Range, type Way } from "@/lib/travel";
 import { dateIn } from "@/lib/weather";
 import { zoneAt } from "@/lib/zoned-time";
 
@@ -47,12 +48,19 @@ export function hopsOf(
   };
   const zoneOf = (destination: Destination | undefined, at: Coordinates) =>
     zoneAt(destination?.countryCode, destination ? coordsOf(destination) : null, at);
+  // A night out: from the first stop after midnight on, it's really the next day.
+  const nextDay = new Set<string>();
+  let last: string | null = null;
+  for (const { id, time } of stops) {
+    if (nextDay.size || (time && last && pastMidnight(last, time))) nextDay.add(id);
+    last = time ?? last;
+  }
   return legs.flatMap((leg): Hop[] => {
     const stop = stopById.get(leg.toStopId);
     if (!("from" in leg) || !stop) return [];
     const destination = destinationOf(stop);
     const countryCode = destination?.countryCode;
-    const zone = zoneOf(destination, leg.to.coords);
+    const { zone, guessed } = zoneOf(destination, leg.to.coords);
     const before = leg.fromStopId ? stopById.get(leg.fromStopId) : undefined;
     const cityBefore = destinationOf(before);
     const fromHere = fromDevice && !leg.fromStopId;
@@ -66,12 +74,18 @@ export function hopsOf(
         choice: fromHere ? null : choiceFor(stop.travel, leg.from.coords, leg.to.coords),
         time: stop.time,
         timeBefore: before?.time ?? null,
-        date: day.date,
+        date:
+          day.date && nextDay.has((stop.time ? stop : (before ?? stop)).id)
+            ? addDays(day.date, 1)
+            : day.date,
         when: stop.time
           ? { time: stop.time, arrive: true }
           : { time: before?.time ?? (stop.slot ? USUAL[stop.slot] : MORNING), arrive: false },
         zone,
-        clocksDiffer: !!before && !!hoursBetween(zoneOf(cityBefore, leg.from.coords), zone, now),
+        zoneGuessed: guessed,
+        city: destination ? coordsOf(destination) : null,
+        clocksDiffer:
+          !!before && !!hoursBetween(zoneOf(cityBefore, leg.from.coords).zone, zone, now),
         past: day.date !== null && day.date < dateIn(zone, now),
         countryCode,
         timetabled: hasTimetable(countryCode),
@@ -83,6 +97,8 @@ export function hopsOf(
 
 export interface DayTotals {
   walkKm: number;
+  /** The walks to and from some hop's stations aren't known, so `walkKm` is a part of it. */
+  moreWalking: boolean;
   transit: number;
   drives: number;
   /** Too far to walk, and nobody has picked a way yet. */
@@ -97,6 +113,7 @@ export interface DayTotals {
 export function dayTotals(hops: Hop[], wayOf: (hop: Hop) => Way): DayTotals {
   const totals: DayTotals = {
     walkKm: 0,
+    moreWalking: false,
     transit: 0,
     drives: 0,
     open: 0,
@@ -113,8 +130,10 @@ export function dayTotals(hops: Hop[], wayOf: (hop: Hop) => Way): DayTotals {
       totals.transit += 1;
       // Walking to and from stations counts too: it's what tires people out.
       totals.walkKm += ((way.route?.walkMinutes ?? 0) / 60) * 4.5;
+      if (!way.route) totals.moreWalking = true;
     } else if (way.mode === "drive") totals.drives += 1;
-    else totals.open += 1;
+    // Nobody has to choose any more on a day that's over.
+    else if (!hop.past) totals.open += 1;
     if (way.time) {
       totals.time.low += way.time.low;
       totals.time.high += way.time.high;

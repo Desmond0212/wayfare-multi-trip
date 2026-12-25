@@ -3,7 +3,7 @@
  * car, each with its time. Editors pick one for everyone; viewers can look.
  */
 import { Check, Loader2, Map as MapIcon, Star } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ExternalLink } from "@/components/ExternalLink";
 import { LazyRouteMap } from "@/components/map/LazyTripMap";
 import { modeLabel, whenText, type CarWord } from "@/components/plan/hop-text";
@@ -19,7 +19,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useHopTimes } from "@/hooks/use-hop-times";
+import { hopKey, type LoadOptions } from "@/hooks/use-hop-times";
 import { mapLinks } from "@/lib/map-links";
 import {
   roundPoint,
@@ -31,14 +31,19 @@ import {
 import { distanceKm, formatKm, grabBookingUrl } from "@/lib/places";
 import { missingFrom, TRANSIT_SOURCES_URL, type Timetable, type TransitRoute } from "@/lib/transit";
 import {
-  arriveAt,
   bestRoute,
   changesText,
   FLIGHT_KM,
   minutesText,
+  planFor,
+  routeLines,
+  slackOf,
+  isRare,
   wayBy,
   wayFor,
   type Hop,
+  type HopTimes,
+  type Way,
 } from "@/lib/travel";
 import { cn } from "@/lib/utils";
 
@@ -49,8 +54,11 @@ interface Props {
   limitKm: number;
   ride: Ride | null;
   canEdit: boolean;
-  /** Today is the day: directions start from where the traveller is. */
-  today: boolean;
+  /** The answers so far, shared with the plan behind the sheet. */
+  timesOf: (hop: Hop) => HopTimes;
+  load: (hop: Hop, options: LoadOptions) => void;
+  /** Goes up when it's time to ask again. */
+  attempt: number;
   onChoose: (travel: TravelChoice | null) => void;
   onSetTime: (time: string) => void;
   onClose: () => void;
@@ -87,35 +95,62 @@ function Ways({
   limitKm,
   ride,
   canEdit,
-  today,
+  timesOf,
+  load,
+  attempt,
   onChoose,
   onSetTime,
   onClose,
 }: Omit<Props, "hop"> & { hop: Hop }) {
-  // Trying out another time changes nothing in the plan until it's saved.
-  const [draft, setDraft] = useState(planned.when);
-  const [when, setWhen] = useState(planned.when);
+  // Trying out another time changes nothing in the plan until it's saved. Untouched, the sheet
+  // follows the plan, also when somebody else changes it.
+  const [draft, setDraft] = useState<Hop["when"] | null>(null);
+  const [tried, setTried] = useState<Hop["when"] | null>(null);
   useEffect(() => {
     // A time field changes with every digit; ask once it has settled.
-    const timer = setTimeout(() => setWhen(draft), draft === planned.when ? 0 : 500);
+    const timer = setTimeout(() => setTried(draft), 500);
     return () => clearTimeout(timer);
-  }, [draft, planned.when]);
-
+  }, [draft]);
+  const when = tried ?? planned.when;
   const hop = useMemo(() => ({ ...planned, when }), [planned, when]);
-  const { timesOf, retry } = useHopTimes([hop], { limitKm, ride }, true);
+
+  const key = hopKey(hop);
+  const doneAttempt = useRef(attempt);
+  useEffect(() => {
+    load(hop, { all: true, again: doneAttempt.current !== attempt });
+    doneAttempt.current = attempt;
+    // `key` holds everything the answers depend on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, attempt, load]);
+
   const times = timesOf(hop);
+  const { choice } = hop;
   const suggestion = wayFor({ ...hop, choice: null }, times, { limitKm, ride });
   const inPlan = wayFor(hop, times, { limitKm, ride });
+
+  // The open tab holds still: it only moves to the suggestion while nobody has touched a tab.
   const [picked, setPicked] = useState<TravelMode | null>(null);
-  const mode = picked ?? inPlan.mode ?? "transit";
+  const [settled, setSettled] = useState<TravelMode | null>(null);
+  if (!inPlan.loading && inPlan.mode && inPlan.mode !== settled) setSettled(inPlan.mode);
+  const mode = picked ?? settled ?? "transit";
+  const undecided = !picked && !settled && inPlan.loading;
 
   const routes = times.timetable?.routes ?? [];
-  const [routeKey, setRouteKey] = useState(planned.choice?.route ?? null);
+  const [tapped, setTapped] = useState<string | null>(null);
   const best = bestRoute(times.timetable, limitKm);
-  const route = routes.find((r) => r.key === routeKey) ?? best;
+  const named = (name: string | null | undefined) => routes.find((r) => r.key === name);
+  const route = named(tapped) ?? named(choice?.route) ?? best;
   const canSave = canEdit && !hop.fromHere;
 
-  function choose(extra: Pick<TravelChoice, "route" | "minutes"> = {}) {
+  // Minutes somebody types, for the way they're looking at: a train's never end up on the car.
+  const typedFor = (m: TravelMode) =>
+    choice?.mode === m && !choice.route ? choice.minutes : undefined;
+  const [typing, setTyping] = useState<Partial<Record<TravelMode, string>>>({});
+  const typed = typing[mode] ?? "";
+  const own =
+    /^\d+$/.test(typed) && Number(typed) >= 1 && Number(typed) <= 1440 ? Number(typed) : null;
+
+  function choose(extra: Pick<TravelChoice, "route" | "lines" | "minutes"> = {}) {
     onChoose({
       mode,
       from: roundPoint(hop.from.coords),
@@ -123,6 +158,19 @@ function Ways({
       ...extra,
     });
     onClose();
+  }
+
+  function save() {
+    if (own !== null) return choose({ minutes: own });
+    if (chosen) return onClose();
+    if (mode !== "transit" || !route) return choose();
+    // Its minutes at the planned time, not at one somebody is only trying out.
+    const atPlanned = timesOf(planned).timetable?.routes.find((r) => r.key === route.key);
+    choose({
+      route: route.key,
+      lines: routeLines(route).slice(0, 200),
+      minutes: (atPlanned ?? route).minutes,
+    });
   }
 
   if (distanceKm(hop.from.coords, hop.to.coords) > FLIGHT_KM)
@@ -133,25 +181,37 @@ function Ways({
       </p>
     );
 
-  const timeOf = (m: TravelMode) =>
-    m === "transit" && route
-      ? { low: route.minutes, high: route.minutes }
-      : m === hop.choice?.mode && inPlan.typed
-        ? inPlan.time
-        : wayBy(m, hop, times, limitKm).time;
-  const time = timeOf(mode);
-  const there = time && (when.arrive ? when.time : arriveAt(when.time, time));
+  const wayOf = (m: TravelMode): Pick<Way, "time" | "route" | "exact" | "loading"> => {
+    const minutes = m === "transit" && tapped ? undefined : typedFor(m);
+    if (minutes !== undefined)
+      return { time: { low: minutes, high: minutes }, route: null, exact: false, loading: false };
+    const way = wayBy(m, hop, times, limitKm);
+    if (m === "transit" && route)
+      return { ...way, route, time: { low: route.minutes, high: route.minutes } };
+    // The timetable isn't at hand, but the chosen route's minutes are.
+    return !way.time && inPlan.time && m === choice?.mode
+      ? { ...way, time: inPlan.time, loading: false }
+      : way;
+  };
+  const shown = wayOf(mode);
+  const headline = whenText(when, mode, shown);
+  // Offered once they've said when they leave: the plan only knows when they get to the stop before.
+  const there =
+    draft && draft === tried && shown.time && !isRare(shown)
+      ? when.arrive
+        ? when.time
+        : planFor(when.time, mode, shown.time, slackOf(shown))
+      : null;
   const chosen =
-    !!hop.choice &&
-    hop.choice.mode === mode &&
-    (mode !== "transit" || !hop.choice.route || !route || hop.choice.route === route.key);
+    choice?.mode === mode &&
+    (mode !== "transit" || (choice.route && route ? choice.route === route.key : !tapped));
   const links = mapLinks({
     countryCode: hop.countryCode,
     city,
     from: hop.from,
     to: hop.to,
     mode,
-    fromHere: today || hop.fromHere,
+    fromHere: hop.fromHere,
   });
 
   return (
@@ -160,19 +220,20 @@ function Ways({
       onValueChange={(value) => setPicked(value as TravelMode)}
       className="flex min-h-0 flex-1 flex-col"
     >
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-4">
-        {!hop.past && <WhenPicker when={draft} onChange={setDraft} />}
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pt-1 pb-4">
+        {!hop.past && <WhenPicker when={draft ?? planned.when} onChange={setDraft} />}
 
         <TabsList className="grid h-auto w-full grid-cols-3 gap-1 rounded-2xl p-1">
           {TRAVEL_MODES.map((m) => {
             const Icon = MODE_ICONS[m];
-            const known = timeOf(m);
-            const { loading } = wayBy(m, hop, times, limitKm);
+            const { time: known, loading } = wayOf(m);
             const by = suggestion.mode === m;
             return (
               <TabsTrigger
                 key={m}
                 value={m}
+                // Also when it's the open one already: then it stays open.
+                onClick={() => setPicked(m)}
                 className="flex min-h-20 min-w-0 flex-col items-center justify-start gap-0.5 rounded-xl px-1 py-2 whitespace-normal"
               >
                 <Icon className="size-5" aria-hidden />
@@ -198,12 +259,10 @@ function Ways({
 
         {TRAVEL_MODES.map((m) => (
           <TabsContent key={m} value={m} className="mt-0 space-y-3">
-            {time && !hop.past && (
+            {headline && !hop.past && (
               <p className="flex flex-wrap items-center gap-x-3">
-                <span className="font-display text-lg font-semibold">
-                  {whenText(when, m, time)}
-                </span>
-                {canSave && there && there !== planned.time && draft === when && (
+                <span className="font-display text-lg font-semibold">{headline}</span>
+                {canSave && there && there !== planned.time && (
                   <button
                     type="button"
                     onClick={() => onSetTime(there)}
@@ -226,8 +285,12 @@ function Ways({
                 timetable={times.timetable}
                 route={route}
                 bestKey={best?.key ?? null}
-                onRoute={setRouteKey}
-                onRetry={retry}
+                canSave={canSave}
+                onRoute={(name) => {
+                  setTapped(name);
+                  setTyping((all) => ({ ...all, transit: "" }));
+                }}
+                onRetry={() => load(hop, { all: true, again: true })}
                 app={links[0]!.app}
               />
             ) : (
@@ -245,10 +308,10 @@ function Ways({
             </div>
             {canSave && (
               <OwnMinutes
-                key={hop.choice?.minutes ?? "none"}
-                start={inPlan.typed && hop.choice?.mode === m ? hop.choice.minutes : undefined}
-                open={m === "transit" && !route && times.timetable !== undefined}
-                onSave={(own) => choose({ minutes: own })}
+                text={typing[m] ?? String(typedFor(m) ?? "")}
+                open={m === "transit" && !route && !shown.loading}
+                onText={(text) => setTyping((all) => ({ ...all, [m]: text }))}
+                onSave={save}
               />
             )}
           </TabsContent>
@@ -262,7 +325,7 @@ function Ways({
       ) : (
         canEdit && (
           <div className="flex flex-wrap gap-2 border-t border-border px-6 pt-3 pb-2">
-            {hop.choice && (
+            {choice && (
               <button
                 type="button"
                 onClick={() => {
@@ -276,27 +339,22 @@ function Ways({
             )}
             <button
               type="button"
-              onClick={() =>
-                chosen
-                  ? onClose()
-                  : choose(
-                      mode === "transit" && route
-                        ? { route: route.key, minutes: route.minutes }
-                        : {},
-                    )
-              }
-              className="inline-flex min-h-11 flex-1 basis-40 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 font-semibold text-primary-foreground"
+              onClick={save}
+              disabled={undecided}
+              className="inline-flex min-h-11 flex-1 basis-40 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 font-semibold text-primary-foreground disabled:opacity-50"
             >
-              {chosen && <Check className="size-4" aria-hidden />}
-              {chosen
-                ? "In the plan"
-                : mode === "walk"
-                  ? "Walk this one"
-                  : mode === "transit"
-                    ? route
-                      ? "Take this route"
-                      : "Take public transport"
-                    : `Go by car or ${car}`}
+              {own === null && chosen && <Check className="size-4" aria-hidden />}
+              {own !== null
+                ? `Save ${minutesText({ low: own, high: own })}`
+                : chosen
+                  ? "In the plan"
+                  : mode === "walk"
+                    ? "Walk this one"
+                    : mode === "transit"
+                      ? route
+                        ? "Take this route"
+                        : "Take public transport"
+                      : `Go by car or ${car}`}
             </button>
           </div>
         )
@@ -384,6 +442,7 @@ function Transit({
   timetable,
   route,
   bestKey,
+  canSave,
   onRoute,
   onRetry,
   app,
@@ -392,6 +451,7 @@ function Transit({
   timetable: Timetable | null | undefined;
   route: TransitRoute | null;
   bestKey: string | null;
+  canSave: boolean;
   onRoute: (key: string) => void;
   onRetry: () => void;
   app: string;
@@ -405,19 +465,23 @@ function Transit({
       </p>
     );
   if (!timetable || !route) {
+    const add = canSave ? ", then add its minutes here so the plan adds up" : "";
+    const unreached = hop.timetabled && !timetable && !hop.past;
     const none = !hop.timetabled
-      ? `Wayfare has no timetable for this country. Look the way up in ${app}, then add its minutes here so the plan adds up.`
+      ? `Wayfare has no timetable for this country. Look the way up in ${app}${add}.`
       : !timetable
-        ? "The timetable service can't be reached right now."
+        ? hop.past
+          ? "This day is over, so Wayfare doesn't look up trains and buses for it."
+          : "The timetable service can't be reached right now."
         : timetable.why === "late"
           ? `Nothing seems to run around ${hop.when.time}. Check in ${app} before you count on it.`
           : timetable.why === "slower-than-walking"
             ? "Going by train or bus here is no quicker than walking all the way."
-            : `Wayfare found no timetable for this way. There may still be one: look in ${app}, then add its minutes here.`;
+            : `Wayfare found no timetable for this way. There may still be one: look in ${app}${add}.`;
     return (
       <Notice>
         {none}
-        {hop.timetabled && !timetable && (
+        {unreached && (
           <button
             type="button"
             onClick={onRetry}
@@ -539,19 +603,19 @@ function Notice({ children }: { children: ReactNode }) {
 
 /** For what a map app said, or a hotel's shuttle: minutes Wayfare can't know. */
 function OwnMinutes({
-  start,
-  open: startOpen,
+  text,
+  open,
+  onText,
   onSave,
 }: {
-  start: number | undefined;
+  text: string;
+  /** Nothing else is known, so the field is there from the start. */
   open: boolean;
-  onSave: (minutes: number) => void;
+  onText: (text: string) => void;
+  onSave: () => void;
 }) {
   const [opened, setOpened] = useState(false);
-  const [text, setText] = useState(start ? String(start) : "");
-  const own = Number(text);
-  const valid = /^\d+$/.test(text) && own >= 1 && own <= 1440;
-  if (!opened && !startOpen && start === undefined)
+  if (!opened && !open && !text)
     return (
       <button
         type="button"
@@ -562,31 +626,28 @@ function OwnMinutes({
       </button>
     );
   return (
+    // The big button below saves it; so does the phone keyboard's own.
     <form
-      className="flex flex-wrap items-center gap-2 text-sm"
       onSubmit={(event) => {
         event.preventDefault();
-        if (valid) onSave(own);
+        onSave();
       }}
     >
-      <label className="flex items-center gap-2">
+      <label className="flex items-center gap-2 text-sm">
         <span>Minutes it takes</span>
         <Input
           inputMode="numeric"
+          autoFocus={opened}
           value={text}
-          onChange={(e) => setText(e.target.value.trim())}
+          onChange={(e) => {
+            setOpened(true);
+            onText(e.target.value.trim());
+          }}
           maxLength={4}
           className="h-11 w-20 rounded-xl"
           placeholder="35"
         />
       </label>
-      <button
-        type="submit"
-        disabled={!valid}
-        className="min-h-11 rounded-xl border border-border bg-card px-4 font-semibold disabled:opacity-50"
-      >
-        Save
-      </button>
     </form>
   );
 }

@@ -7,11 +7,12 @@ import {
   FLIGHT_KM,
   JOURNEY_KM,
   fits,
+  isRare,
   leaveBy,
-  linesText,
   minutesBetween,
   minutesText,
   routeLines,
+  slackOf,
   vehicleText,
   wayBy,
   type Hop,
@@ -32,12 +33,25 @@ export const modeLabel = (mode: TravelMode, car: CarWord): string =>
   mode === "walk" ? "Walk" : mode === "transit" ? "Public transport" : `Car or ${car}`;
 
 const NOT_NOW = "Times aren't available right now";
+/** Longer than this on foot is too far, whatever somebody's limit is (ours). */
+const TOO_FAR = 45;
 
 export function hopText(
   hop: Hop,
   way: Way,
   times: HopTimes,
-  { car, done = false, limitKm }: { car: CarWord; done?: boolean; limitKm: number },
+  {
+    car,
+    done = false,
+    limitKm,
+    canSave,
+  }: {
+    car: CarWord;
+    done?: boolean;
+    limitKm: number;
+    /** They may save a way for this hop. */
+    canSave: boolean;
+  },
 ): HopText {
   const straight = distanceKm(hop.from.coords, hop.to.coords);
   const far = `about ${formatKm(straight)}`;
@@ -60,12 +74,14 @@ export function hopText(
     sub = way.route
       ? [routeLines(way.route), way.reason ?? changesText(way.route.changes)].join(" · ")
       : way.lines
-        ? linesText(way.lines)
+        ? way.lines
         : way.typed
           ? "Time typed by a traveller"
           : hop.past
             ? null
-            : "Time not known. Tap to check it and add it";
+            : canSave
+              ? "Time not known. Tap to check it and add it"
+              : "Time not known";
   } else if (way.mode === "drive") {
     main = `${label} · ${way.time ? minutesText(way.time) : far}`;
     sub =
@@ -81,16 +97,30 @@ export function hopText(
     main = `A long way · ${far}`;
     sub = "Tap to choose, or add your train or flight as a note";
   } else {
-    const drive = wayBy("drive", hop, times, limitKm);
-    main = `Too far to walk · ${drive.km !== null ? formatKm(drive.km) : far}`;
-    sub = drive.time ? `Car or ${car} ${minutesText(drive.time)}, train time not known` : NOT_NOW;
+    const drive = wayBy("drive", hop, times, limitKm).time;
+    const byCar = drive && `Car or ${car} ${minutesText(drive)}`;
+    if (hop.past) return { main: `${formatKm(straight)} apart`, sub: byCar, warning: null };
+    const { walk } = times;
+    const walkable = !!walk && walk.minutes <= TOO_FAR;
+    main = walkable
+      ? `${walk.minutes} min on foot · ${formatKm(walk.km)}`
+      : `Too far to walk · ${far}`;
+    sub = byCar ? `${byCar}, public transport not known` : NOT_NOW;
+    if (walkable) sub = `Past the ${formatKm(limitKm)} you'd walk. ${sub}`;
   }
   if (hop.past || done || hop.clocksDiffer || !hop.time || !way.mode || !way.time)
     return { main, sub, warning: null };
 
+  const slack = slackOf(way);
   const gap = hop.timeBefore ? minutesBetween(hop.timeBefore, hop.time) : null;
   if (gap !== null) {
-    const fit = fits(gap, way.mode, way.time);
+    const fit = fits(gap, way.mode, way.time, slack);
+    if (fit === "missed")
+      return {
+        main,
+        sub,
+        warning: `Too tight: to be there in time you'd leave at ${way.route!.leaves}`,
+      };
     if (fit !== "fits")
       return {
         main,
@@ -100,15 +130,28 @@ export function hopText(
   }
   return {
     main,
-    sub: [`Leave by ${leaveBy(hop.time, way.mode, way.time)}`, sub].filter(Boolean).join(" · "),
+    sub: [
+      isRare(way)
+        ? "Runs rarely, check the times"
+        : `Leave by ${leaveBy(hop.time, way.mode, way.time, slack)}`,
+      sub,
+    ]
+      .filter(Boolean)
+      .join(" · "),
     warning: null,
   };
 }
 
 /** "Leave by 13:20" or "There about 10:35", for the time somebody is trying out. */
-export function whenText(when: Hop["when"], mode: TravelMode, time: Way["time"]): string | null {
-  if (!time) return null;
+export function whenText(
+  when: Hop["when"],
+  mode: TravelMode,
+  way: Pick<Way, "time" | "route" | "exact">,
+): string | null {
+  // How rarely it runs is said beside the route itself.
+  if (!way.time || isRare(way)) return null;
+  const slack = slackOf(way);
   return when.arrive
-    ? `Leave by ${leaveBy(when.time, mode, time)}`
-    : `There about ${arriveAt(when.time, time)}`;
+    ? `Leave by ${leaveBy(when.time, mode, way.time, slack)}`
+    : `There about ${arriveAt(when.time, way.time, slack)}`;
 }

@@ -16,6 +16,7 @@ import {
   type TransitRoute,
 } from "@/lib/transit";
 import { clockIn, momentIn, zoneAt } from "@/lib/zoned-time";
+import { clearTripCopies } from "@/lib/trip-store";
 import answers from "@/test/transit-answers.json";
 
 // Real answers from Transitous, December 2026, trimmed to what Wayfare reads.
@@ -253,11 +254,75 @@ describe("asking for a timetable", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("compares a slow answer later when it couldn't be compared at first", async () => {
+    const slow = async (url: string) => {
+      const answer = await tokyoAt(url).json();
+      for (const i of answer.itineraries) {
+        i.endTime = new Date(Date.parse(i.endTime) + 40 * 60_000).toISOString();
+        i.legs.at(-1).endTime = i.endTime;
+      }
+      return Response.json(answer);
+    };
+    const byDay = (past: (url: string) => Response | Promise<Response>) =>
+      fetchMock.mockImplementation(async (url) =>
+        url.includes("2026-12-09") ? past(url) : slow(url),
+      );
+    // First without knowing how long a car takes, so nothing looks poor.
+    byDay(tokyoAt);
+    expect(await getTimetable(ask)).toMatchObject({ date: "2026-12-30" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // Then the older timetable can't be reached.
+    byDay(() => new Response("", { status: 503 }));
+    expect(await getTimetable({ ...ask, poorAbove: 55 })).toMatchObject({ date: "2026-12-30" });
+    // Four days later it can: only that one is asked for.
+    vi.setSystemTime(now + 4 * 86_400_000);
+    fetchMock.mockClear();
+    byDay(tokyoAt);
+    __resetTransitForTests();
+    expect(await getTimetable({ ...ask, poorAbove: 55 })).toMatchObject({ compared: true });
+    expect(days()).toEqual(["2026-12-09"]);
+  });
+
   it("asks for the day and hour themselves in the last week", async () => {
     fetchMock.mockImplementation(async (url) => tokyoAt(url));
     const soon = { ...ask, date: "2026-12-29", time: "12:30", arrive: true };
     expect(await getTimetable(soon)).toMatchObject({ date: "2026-12-29", exact: true });
     expect(fetchMock.mock.calls[0]![0]).toContain("time=2026-12-29T03:30:00Z&arriveBy=true");
+  });
+
+  it("still shows a day's own timetable once the day is over", async () => {
+    fetchMock.mockImplementation(async (url) => tokyoAt(url));
+    const today = { ...ask, date: "2026-12-25", time: "14:30" };
+    await getTimetable(today);
+    vi.setSystemTime(now + 86_400_000);
+    __resetTransitForTests();
+    expect(savedTimetable(today)).toMatchObject({ date: "2026-12-25", exact: true });
+  });
+
+  it("takes even the day itself as typical while the time zone is a guess", async () => {
+    fetchMock.mockImplementation(async (url) => tokyoAt(url));
+    const soon = { ...ask, date: "2026-12-29", time: "12:30", arrive: true, zoneGuessed: true };
+    expect(await getTimetable(soon)).toMatchObject({ exact: false });
+    expect(await getTimetable({ ...soon, zoneGuessed: false })).toMatchObject({ exact: true });
+  });
+
+  it("writes nothing down about a way from where the phone is, nor after signing out", async () => {
+    fetchMock.mockImplementation(async (url) => tokyoAt(url));
+    await getTimetable(ask, { keep: false });
+    expect(JSON.stringify({ ...localStorage })).not.toContain("35.659");
+    await getTimetable(ask, { keep: false });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await getTimetable({ ...ask, date: "2027-03-11" });
+    const kept = Object.keys(JSON.parse(localStorage.getItem("wayfare:transit")!) as object);
+    expect(kept).toHaveLength(1);
+
+    const late = getTimetable({ ...ask, date: "2027-03-12" });
+    clearTripCopies();
+    await late;
+    expect(localStorage.getItem("wayfare:transit")).toBeNull();
+    await getTimetable({ ...ask, date: "2027-03-13" });
+    const next = Object.keys(JSON.parse(localStorage.getItem("wayfare:transit")!) as object);
+    expect(next).toHaveLength(1);
   });
 
   it("is null when nothing can be asked, but shows an older copy when there is one", async () => {
@@ -340,8 +405,11 @@ describe("clock times in the trip's place", () => {
     expect(clockIn(TOKYO, momentIn(TOKYO, "2027-03-10", "00:05"))).toBe("00:05");
   });
   it("uses a country's zone, or the longitude where it has several", () => {
-    expect(zoneAt("JP", null, shibuya)).toBe("Asia/Tokyo");
-    expect(zoneAt("US", null, { lat: 34.05, lng: -118.24 })).toBe("Etc/GMT+8");
+    expect(zoneAt("JP", null, shibuya)).toEqual({ zone: "Asia/Tokyo", guessed: false });
+    expect(zoneAt("US", null, { lat: 34.05, lng: -118.24 })).toEqual({
+      zone: "Etc/GMT+8",
+      guessed: true,
+    });
     expect(clockIn("Etc/GMT+8", new Date("2026-12-29T18:00:00Z"))).toBe("10:00");
   });
 });

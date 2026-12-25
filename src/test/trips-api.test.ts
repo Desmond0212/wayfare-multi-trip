@@ -486,7 +486,14 @@ describe("sharing", () => {
       position: 1,
       travel: { mode: "walk", from: hotel, to: temple },
     });
-    const train = { mode: "transit", from: temple, to: hotel, route: "Z>G", minutes: 35 };
+    const train = {
+      mode: "transit",
+      from: temple,
+      to: hotel,
+      route: "Z>G",
+      lines: "Hanzomon Line, Ginza Line",
+      minutes: 35,
+    };
     expect((await put(second, { dayId: day, kind: "note", position: 2 })).status).toBe(200);
     // Finer positions than a journey needs are rounded, and anything else is left out.
     const sent = { ...train, from: { lat: 35.714812, lng: 139.796689, alt: 3 }, extra: "x" };
@@ -522,7 +529,10 @@ describe("sharing", () => {
     { mode: "walk", from: here, to: { lat: 91, lng: 0 } },
     { mode: "walk", from: here, to: { lat: "1.3", lng: 103.8 } },
     { mode: "transit", from: here, to: here, route: "x".repeat(201) },
+    { mode: "transit", from: here, to: here, route: "G", lines: "x".repeat(201) },
+    { mode: "transit", from: here, to: here, lines: "Ginza Line" },
     { mode: "transit", from: here, to: here, minutes: 0 },
+    { mode: "transit", from: here, to: here, minutes: 1441 },
     { mode: "transit", from: here, to: here, minutes: 12.5 },
     ["walk", here, here],
     "walk",
@@ -533,6 +543,16 @@ describe("sharing", () => {
       { op: "put", type: "stop", id: id(), fields: { dayId: day, kind: "note", travel } },
     ]);
     expect(result.status).toBe(400);
+  });
+
+  it("takes a route of more than a day, as with a ferry", async () => {
+    const { tripId } = await newTrip();
+    const day = (await state("alex", tripId)).body.rows!.day![0]!.id;
+    const travel = { mode: "transit", from: here, to: here, route: "IC1", minutes: 1500 };
+    const result = await ops("alex", tripId, [
+      { op: "put", type: "stop", id: id(), fields: { dayId: day, kind: "note", travel } },
+    ]);
+    expect(result.status).toBe(200);
   });
 
   it("hides a deleted trip from everyone", async () => {

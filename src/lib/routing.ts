@@ -1,4 +1,5 @@
 import type { Coordinates } from "@/lib/model";
+import { onForget } from "@/lib/saved";
 
 /**
  * Walking and driving between two points, from the free OpenStreetMap routing service
@@ -72,6 +73,20 @@ function readCache(): Record<string, CachedRoute> {
   return memoryCache;
 }
 
+/**
+ * Answers that start from where this phone is. They stay in memory: kept on the device, they'd be a
+ * list of where somebody has been.
+ */
+const passing = new Map<string, CachedRoute>();
+/** Counts sign-outs, so an answer still on its way then isn't written for the next person. */
+let era = 0;
+
+onForget(() => {
+  memoryCache = null;
+  passing.clear();
+  era += 1;
+});
+
 function writeCache(key: string, route: CachedRoute) {
   const cache = readCache();
   delete cache[key];
@@ -115,22 +130,26 @@ function routeFor(
   from: Coordinates,
   to: Coordinates,
   profile: Profile,
-  fetchImpl: typeof fetch,
+  { fetchImpl = fetch, keep = true }: RouteOptions,
 ): Promise<CachedRoute> {
   const key = cacheKey(profile, from, to);
-  const cached = readCache()[key];
+  const cached = readCache()[key] ?? passing.get(key);
   if (cached) return Promise.resolve(cached);
   const pending = inFlight.get(key);
   if (pending) return pending;
   // Known to be offline: say so at once instead of taking a turn for each leg.
   if (typeof navigator !== "undefined" && navigator.onLine === false)
     return Promise.reject(new TypeError("offline"));
+  const started = era;
   const request = enqueue(() => {
     const filled = readCache()[key];
     return filled ? Promise.resolve(filled) : fetchRoute(from, to, profile, fetchImpl);
   })
     .then((result) => {
-      writeCache(key, result);
+      if (started === era) {
+        if (keep) writeCache(key, result);
+        else passing.set(key, result);
+      }
       return result;
     })
     .finally(() => inFlight.delete(key));
@@ -138,25 +157,31 @@ function routeFor(
   return request;
 }
 
+interface RouteOptions {
+  fetchImpl?: typeof fetch;
+  /** False for a way that starts from the phone's own location. */
+  keep?: boolean;
+}
+
 /** The walk or the drive, or null when the service can't be reached or knows no way. */
 async function routeOrNull(
   from: Coordinates,
   to: Coordinates,
   profile: Profile,
-  fetchImpl: typeof fetch,
+  options: RouteOptions,
 ): Promise<CachedRoute | null> {
   try {
-    return await routeFor(from, to, profile, fetchImpl);
+    return await routeFor(from, to, profile, options);
   } catch {
     return null;
   }
 }
 
-export const getWalk = (from: Coordinates, to: Coordinates, fetchImpl: typeof fetch = fetch) =>
-  routeOrNull(from, to, "foot", fetchImpl);
+export const getWalk = (from: Coordinates, to: Coordinates, options: RouteOptions = {}) =>
+  routeOrNull(from, to, "foot", options);
 
-export const getDrive = (from: Coordinates, to: Coordinates, fetchImpl: typeof fetch = fetch) =>
-  routeOrNull(from, to, "car", fetchImpl);
+export const getDrive = (from: Coordinates, to: Coordinates, options: RouteOptions = {}) =>
+  routeOrNull(from, to, "car", options);
 
 /** Starts afresh, as a new page would. Tests don't wait a second between requests. */
 export function __resetRoutingForTests(gap = 0) {
@@ -164,5 +189,6 @@ export function __resetRoutingForTests(gap = 0) {
   lastStart = -Infinity;
   spacing = gap;
   inFlight.clear();
+  passing.clear();
   memoryCache = null;
 }

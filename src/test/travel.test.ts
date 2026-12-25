@@ -14,6 +14,7 @@ import {
   minutesBetween,
   minutesText,
   needsFor,
+  planFor,
   vehicleText,
   wayFor,
   type Hop,
@@ -38,6 +39,8 @@ function hop(extra: Partial<Hop> = {}): Hop {
     date: "2027-03-10",
     when: { time: "10:00", arrive: false },
     zone: "Asia/Tokyo",
+    zoneGuessed: false,
+    city: { lat: 35.68, lng: 139.76 },
     clocksDiffer: false,
     past: false,
     countryCode: "JP",
@@ -104,10 +107,14 @@ describe("how long a drive takes", () => {
     expect(driveRange(drive)).toEqual({ low: 20, high: 40 });
     expect(driveRange(drive, "23:30").high).toBeLessThan(40);
   });
+  it("doesn't add city traffic to an open road", () => {
+    // Queenstown to Milford Sound: under four hours of empty road.
+    expect(driveRange({ km: 287, minutes: 231 })).toEqual({ low: 235, high: 285 });
+  });
   it("never makes a longer drive on the same road look quicker", () => {
     for (const speed of [25, 40, 60, 90]) {
       let before = { low: 0, high: 0 };
-      for (let km = 1; km <= 120; km += 0.5) {
+      for (let km = 1; km <= 260; km += 0.5) {
         const range = driveRange({ km, minutes: (km / speed) * 60 });
         expect(range.low).toBeGreaterThanOrEqual(before.low);
         expect(range.high).toBeGreaterThanOrEqual(before.high);
@@ -174,19 +181,18 @@ describe("which way the plan suggests", () => {
     });
   });
 
-  it("doesn't send anybody to a station to save a few minutes of walking", () => {
-    // 2 km: half an hour on foot, 25 minutes by a bus with walks at both ends.
+  it("doesn't send anybody to a taxi for a short ride by metro or bus", () => {
+    // 2 km, past this person's walk: half an hour on foot, 24 minutes by a direct bus.
     const twoKm = hop({ to: { coords: { lat: 35.6975, lng: 139.7745 }, label: "Akihabara" } });
-    const way = wayFor(
-      twoKm,
-      {
-        walk: { km: 2.3, minutes: 31 },
-        drive: { km: 2.4, minutes: 6 },
-        timetable: timetable([route(25)]),
-      },
-      prefs,
-    );
-    expect(way.mode).toBe("drive");
+    for (const minutes of [9, 13, 24]) {
+      const known = { drive: { km: 2.4, minutes: 6 }, timetable: timetable([route(minutes)]) };
+      const way = wayFor(twoKm, known, prefs);
+      expect(way.mode).toBe("transit");
+      // The open sheet knows the walk as well, and mustn't change its mind for it.
+      expect(wayFor(twoKm, { ...known, walk: { km: 2.3, minutes: 20 } }, prefs).mode).toBe(
+        way.mode,
+      );
+    }
   });
 
   it("never suggests a taxi between cities", () => {
@@ -230,6 +236,26 @@ describe("which way the plan suggests", () => {
       loading: false,
     });
   });
+
+  it("goes by today's timetable for a chosen route, but never puts typed minutes on a line", () => {
+    const choice: TravelChoice = { mode: "transit", from: ueno, to: shinjuku, minutes: 54 };
+    const byLine = hop({ choice: { ...choice, route: "JY", lines: "Yamanote Line" } });
+    expect(wayFor(byLine, times([route(20, { key: "G" }), route(36)]), prefs)).toMatchObject({
+      time: { low: 36, high: 36 },
+      route: { key: "JY" },
+    });
+    // It doesn't run then: its own minutes, not another line's.
+    expect(wayFor(byLine, times([route(20, { key: "G" })]), prefs)).toMatchObject({
+      time: { low: 54, high: 54 },
+      route: null,
+      lines: "Yamanote Line",
+    });
+    expect(wayFor(hop({ choice }), times([route(36)]), prefs)).toMatchObject({
+      time: { low: 54, high: 54 },
+      route: null,
+      typed: true,
+    });
+  });
 });
 
 describe("a saved choice", () => {
@@ -253,9 +279,24 @@ describe("what is asked before anybody opens a hop", () => {
     expect(needsFor(near, { walk: { km: 2, minutes: 27 } }, prefs)).toEqual(["drive"]);
     expect(needsFor(hop(), {}, prefs)).toEqual(["drive"]);
     expect(needsFor(hop(), { drive }, prefs)).toEqual(["drive", "timetable"]);
-    expect(needsFor(hop(), {}, { ...prefs, ride: "transit" })).toEqual(["timetable"]);
+    // How long a car takes shows whether a timetable looks poor, also when nobody drives.
+    const byTrain = { ...prefs, ride: "transit" as const };
+    expect(needsFor(hop(), {}, byTrain)).toEqual(["drive"]);
+    expect(needsFor(hop(), { drive: null }, byTrain)).toEqual(["drive", "timetable"]);
+    expect(needsFor(hop({ timetabled: false }), {}, byTrain)).toEqual(["timetable"]);
     const typed: TravelChoice = { mode: "transit", from: ueno, to: shinjuku, minutes: 40 };
     expect(needsFor(hop({ choice: typed }), {}, prefs)).toEqual([]);
+    expect(needsFor(hop({ choice: { ...typed, route: "G" } }), { drive }, prefs)).toEqual([
+      "drive",
+      "timetable",
+    ]);
+    // Without a timetable, the length of the walk is the most useful thing to say.
+    const past = hop({
+      timetabled: false,
+      to: { coords: { lat: 35.7025, lng: 139.7745 }, label: "Akihabara" },
+    });
+    expect(needsFor(past, {}, prefs)).toEqual(["drive", "walk"]);
+    expect(needsFor(hop({ timetabled: false }), {}, prefs)).toEqual(["drive"]);
     const flight = hop({ to: { coords: { lat: 3.14, lng: 101.69 }, label: "Kuala Lumpur" } });
     expect(needsFor(flight, {}, prefs)).toEqual([]);
   });
@@ -269,6 +310,28 @@ describe("when to leave", () => {
     expect(arriveAt("10:00", { low: 20, high: 32 })).toBe("10:35");
     expect(arriveAt("23:50", { low: 20, high: 20 })).toBe("00:10");
   });
+  it("counts the wait for a rare bus", () => {
+    // It gets there 45 minutes early, or leaves 40 minutes after they'd be ready.
+    expect(leaveBy("13:00", "transit", { low: 28, high: 28 }, 45)).toBe("11:45");
+    expect(arriveAt("14:00", { low: 30, high: 30 }, 40)).toBe("15:10");
+    // Every few minutes: the usual ten in hand cover it.
+    expect(leaveBy("13:00", "transit", { low: 28, high: 28 }, 4)).toBe("12:20");
+  });
+  it("only offers times that it won't complain about", () => {
+    for (const mode of ["walk", "transit", "drive"] as const)
+      for (let minutes = 1; minutes < 200; minutes += 1) {
+        const needs = { low: minutes, high: minutes };
+        for (const slack of [0, 30]) {
+          const gap = minutesBetween("09:03", planFor("09:03", mode, needs, slack))!;
+          expect([mode, minutes, slack, fits(gap, mode, needs, slack)]).toEqual([
+            mode,
+            minutes,
+            slack,
+            "fits",
+          ]);
+        }
+      }
+  });
   it("measures the gap between two times, over midnight too", () => {
     expect(minutesBetween("10:00", "11:30")).toBe(90);
     expect(minutesBetween("23:30", "00:15")).toBe(45);
@@ -279,12 +342,14 @@ describe("when to leave", () => {
     expect(fits(15, "drive", { low: 20, high: 40 })).toBe("tight");
     expect(fits(30, "drive", { low: 20, high: 40 })).toBe("close");
     expect(fits(90, "drive", { low: 20, high: 40 })).toBe("fits");
+    // Time enough, but the only bus that gets there in time has left by then.
+    expect(fits(45, "transit", { low: 28, high: 28 }, 30)).toBe("missed");
   });
 });
 
 describe("the words in the plan", () => {
   const words = (h: Hop, t: HopTimes, p: Parameters<typeof wayFor>[2] = prefs, done = false) =>
-    hopText(h, wayFor(h, t, p), t, { car: "taxi", limitKm: p.limitKm, done });
+    hopText(h, wayFor(h, t, p), t, { car: "taxi", limitKm: p.limitKm, done, canSave: true });
 
   it("says the way, the time and one thing more", () => {
     expect(words(hop(), times([route(32)]))).toEqual({
@@ -305,8 +370,19 @@ describe("the words in the plan", () => {
 
   it("is plain about a train time it doesn't know", () => {
     expect(words(hop({ timetabled: false }), { drive })).toMatchObject({
-      main: "Too far to walk · 9.5 km",
-      sub: "Car or taxi 20–40 min, train time not known",
+      main: "Too far to walk · about 6.7 km",
+      sub: "Car or taxi 20–40 min, public transport not known",
+    });
+    // A little past the limit is still a walk, and nobody else tells them how long.
+    const market = hop({
+      timetabled: false,
+      to: { coords: { lat: 35.7025, lng: 139.7745 }, label: "Akihabara" },
+    });
+    expect(
+      words(market, { drive: { km: 1.9, minutes: 5 }, walk: { km: 1.7, minutes: 22 } }),
+    ).toMatchObject({
+      main: "22 min on foot · 1.7 km",
+      sub: "Past the 1.2 km you'd walk. Car or taxi 10–20 min, public transport not known",
     });
     const byTrain = words(hop({ timetabled: false }), {}, { ...prefs, ride: "transit" });
     expect(byTrain.main).not.toMatch(/min/);
@@ -332,16 +408,55 @@ describe("the words in the plan", () => {
     expect(words(hop(tight), times([route(32)]), prefs, true).warning).toBeNull();
   });
 
+  it("leaves in time for a rare bus, and says when it can't be caught", () => {
+    const bus = route(30, { slack: 45, leaves: "12:45" });
+    const at = (timeBefore: string | null, exact: boolean) =>
+      words(hop({ time: "14:00", timeBefore, when: { time: "14:00", arrive: true } }), {
+        drive,
+        timetable: timetable([bus], { exact }),
+      });
+    expect(at("11:00", true).sub).toMatch(/^Leave by 12:45 · /);
+    expect(at("13:00", true).warning).toBe("Too tight: to be there in time you'd leave at 12:45");
+    // A typical day only shows that it's rare, not when it leaves.
+    expect(at("11:00", false).sub).toMatch(/^Runs rarely, check the times · /);
+  });
+
+  it("asks nobody to choose for a day that's over", () => {
+    const past = hop({ past: true });
+    expect(words(past, { drive, timetable: null })).toEqual({
+      main: "6.7 km apart",
+      sub: "Car or taxi 20–40 min",
+      warning: null,
+    });
+    expect(dayTotals([past], (h) => wayFor(h, { drive, timetable: null }, prefs))).toMatchObject({
+      open: 0,
+      ready: true,
+    });
+  });
+
   it("tells a flight from a hop", () => {
     const kl = hop({ to: { coords: { lat: 3.14, lng: 101.69 }, label: "Kuala Lumpur" } });
     expect(words(kl, {}).sub).toBe("Add your flight as a note");
   });
 
   it("answers the time somebody tries out", () => {
-    const needs = { low: 35, high: 35 };
-    expect(whenText({ time: "10:00", arrive: false }, "transit", needs)).toBe("There about 10:35");
-    expect(whenText({ time: "14:00", arrive: true }, "transit", needs)).toBe("Leave by 13:15");
-    expect(whenText({ time: "14:00", arrive: true }, "transit", null)).toBeNull();
+    const by = (arrive: boolean, slack = 0, exact = true) =>
+      whenText({ time: "14:00", arrive }, "transit", {
+        time: { low: 35, high: 35 },
+        route: route(35, { slack }),
+        exact,
+      });
+    expect(by(false)).toBe("There about 14:35");
+    expect(by(true)).toBe("Leave by 13:15");
+    expect(by(false, 40)).toBe("There about 15:15");
+    expect(by(true, 40, false)).toBeNull();
+    expect(
+      whenText({ time: "14:00", arrive: true }, "transit", {
+        time: null,
+        route: null,
+        exact: false,
+      }),
+    ).toBeNull();
   });
 
   it("writes minutes and vehicles plainly", () => {
@@ -394,6 +509,20 @@ describe("a day's hops", () => {
     expect(build(stops, { now: new Date("2027-03-11T00:00:00Z") })[0]!.past).toBe(true);
   });
 
+  it("looks up what comes after midnight on the next day", () => {
+    const night = [
+      stop("s1", "d", 0, { placeId: "p1", time: "22:30" }),
+      stop("s2", "d", 1, { placeId: "p2", time: "00:15" }),
+      stop("s3", "d", 2, { placeId: "p3" }),
+    ];
+    expect(build(night).map((h) => h.date)).toEqual(["2027-03-11", "2027-03-11"]);
+    // Leaving before midnight, for a stop without a time, is still the day itself.
+    const [first] = build([night[0]!, { ...night[1]!, time: null }]);
+    expect(first!.date).toBe("2027-03-10");
+    // The day isn't over until it's over there.
+    expect(build(night, { now: new Date("2027-03-10T12:00:00Z") })[0]!.past).toBe(false);
+  });
+
   it("ignores a choice when a trip saved before this version has none", () => {
     const old = { ...stop("s2", "d", 1, { placeId: "p2" }) } as Partial<Stop>;
     delete old.travel;
@@ -407,6 +536,7 @@ describe("a day's hops", () => {
     const known: HopTimes[] = [{ walk: { km: 0.6, minutes: 8 } }, times([route(32)])];
     const totals = dayTotals(hops, (h) => wayFor(h, known[hops.indexOf(h)]!, prefs));
     expect(totals).toMatchObject({
+      moreWalking: false,
       transit: 1,
       drives: 0,
       open: 0,

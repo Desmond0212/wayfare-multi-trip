@@ -85,8 +85,10 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   without a timetable the plan says so and suggests nothing, not even a taxi. Driving times are shown
   only as `driveRange`, because the routing service knows no traffic.
 - A saved way to travel (`stop.travel`) names its two points and counts only between them. Nothing is
-  saved for a hop that starts from the phone's own location: it would tell the whole trip where that
-  person is.
+  saved for a hop that starts from the phone's own location: not in the trip, where everyone would
+  see it, and not on the device (`keep: false` in `routing.ts` and `transit.ts`).
+- A module that keeps its own copy of something in memory registers with `onForget` (`saved.ts`), or
+  the last person's data comes back after they sign out.
 - Trains and buses (`src/lib/transit.ts`) come from Transitous, asked by the browser, never through our
   server. It is for open-source, non-commercial apps with light use (over 720 requests a day, the owner
   has to write to them in person), and wants a visible link to its sources wherever its times show

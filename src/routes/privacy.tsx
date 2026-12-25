@@ -111,6 +111,10 @@ function Privacy() {
               two days. It isn&apos;t told who you are or which trip it is for.
             </li>
             <li>
+              Links that open a <strong>map app</strong> carry the names and positions of the two
+              stops.
+            </li>
+            <li>
               Your browser asks <strong>Open-Meteo</strong> for the weather in your trip&apos;s
               cities. It sees the cities&apos; rough coordinates and your IP address, not your trip
               or its dates.
@@ -121,8 +125,9 @@ function Privacy() {
               with one exception: if you tap &quot;pin where I am&quot; while adding or editing a
               place, that spot is saved as the place&apos;s pin, which everyone on the trip can see.
               When a day starts from your location, it is sent to the routing service, and to
-              Transitous for trains and buses, to work out the first leg. It is never saved in the
-              plan.
+              Transitous for trains and buses, to work out the first leg. It is never saved. Opening
+              that leg in Baidu Maps or Naver Map hands them your location too, as they need a
+              start.
             </li>
           </ul>
         </Part>

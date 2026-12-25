@@ -42,8 +42,10 @@ export interface TravelChoice {
   /** The journey it was chosen for. From or to somewhere else it's another journey: ask again. */
   from: Coordinates;
   to: Coordinates;
-  /** The lines of the chosen public transport route, such as "G" or "Z>G". */
+  /** The chosen public transport route, by its lines: "G" or "Z>G". It finds it in a timetable. */
   route?: string;
+  /** The same lines for people: "Metro 2, bus 4". Shown where the timetable isn't at hand. */
+  lines?: string;
   /** With a route, its minutes when it was chosen. Without one, minutes a traveller typed. */
   minutes?: number;
 }
@@ -478,9 +480,13 @@ function cleanPoint(value: unknown): Coordinates | null {
   return within(lat, 90) && within(lng, 180) ? roundPoint({ lat, lng }) : null;
 }
 
+/** A day at most for minutes somebody types; a timetable's route may take several, with a ferry. */
+const LONGEST_TYPED = 1440;
+const LONGEST_ROUTE = 7200;
+
 function cleanTravel(value: unknown): TravelChoice | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const { mode, from, to, route, minutes } = value as Record<string, unknown>;
+  const { mode, from, to, route, lines, minutes } = value as Record<string, unknown>;
   const [start, end] = [cleanPoint(from), cleanPoint(to)];
   if (!TRAVEL_MODES.includes(mode as TravelMode) || !start || !end) return undefined;
   const travel: TravelChoice = { mode: mode as TravelMode, from: start, to: end };
@@ -488,8 +494,13 @@ function cleanTravel(value: unknown): TravelChoice | undefined {
     if (typeof route !== "string" || !route || route.length > 200) return undefined;
     travel.route = route;
   }
+  if (lines !== undefined) {
+    if (typeof lines !== "string" || !lines || lines.length > 200 || !route) return undefined;
+    travel.lines = lines;
+  }
   if (minutes !== undefined) {
-    if (!Number.isInteger(minutes) || (minutes as number) < 1 || (minutes as number) > 1440)
+    const longest = route ? LONGEST_ROUTE : LONGEST_TYPED;
+    if (!Number.isInteger(minutes) || (minutes as number) < 1 || (minutes as number) > longest)
       return undefined;
     travel.minutes = minutes as number;
   }

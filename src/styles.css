@@ -434,6 +434,10 @@
   background: var(--brand-foreground);
 }
 
+.dark .trip-route-walk {
+  stroke: var(--brand-foreground);
+}
+
 /* The short messages at the top (src/components/ui/sonner.tsx) are plain black at night by default. */
 .dark [data-sonner-toaster][data-sonner-theme="dark"] {
   --normal-bg: var(--popover);

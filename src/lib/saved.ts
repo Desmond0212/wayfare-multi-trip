@@ -15,6 +15,16 @@ export function readSaved(key: string): string | null {
   }
 }
 
+const forgetters = new Set<() => void>();
+/** For a module that keeps its own copy in memory: called when somebody signs out. */
+export const onForget = (forget: () => void) => void forgetters.add(forget);
+
+/** Signing out empties the device's storage; without this the copies in memory would come back. */
+export function forgetSaved() {
+  memory.clear();
+  for (const forget of forgetters) forget();
+}
+
 export function writeSaved(key: string, value: string) {
   if (typeof window === "undefined") return;
   try {
