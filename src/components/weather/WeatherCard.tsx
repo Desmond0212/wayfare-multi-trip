@@ -612,16 +612,19 @@ function ForecastPart({
           <SkyScene sky={now.sky} day={now.day}>
             {/* The place is read first but stands under the picture, where a long name has room. */}
             <p className="flex min-h-40 flex-col p-4 text-sm">
-              <span className="order-2 mt-auto break-words font-semibold">
+              <span className="wx-rise order-2 mt-auto break-words font-semibold" style={turn(6)}>
                 Now in {name}
                 <span className="sr-only">: </span>
               </span>
-              <span className="order-1 min-h-[5.6rem] font-display text-5xl font-semibold leading-tight tabular-nums">
+              <span
+                className="wx-rise order-1 min-h-[5.6rem] font-display text-5xl font-semibold leading-tight tabular-nums"
+                style={turn(3)}
+              >
                 {degrees(now.temperature)}
                 <span className="text-2xl">C</span>
                 <span className="sr-only">, </span>
               </span>
-              <span className="order-3">
+              <span className="wx-rise order-3" style={turn(9)}>
                 {skyLabel(now.sky, now.day)}
                 {now.feels !== null &&
                   Math.abs(now.feels - now.temperature) >= 2 &&
