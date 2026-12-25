@@ -242,7 +242,10 @@ export function tripActions(tripId: string) {
     },
 
     // ---- checklist ----
-    addChecklistItem(label: string, options: { personal: boolean; category?: string | null }) {
+    addChecklistItem(
+      label: string,
+      options: { personal: boolean; category?: string | null; done?: boolean },
+    ) {
       const list = snap().checklist;
       const id = newRowId();
       store.apply([
@@ -254,7 +257,7 @@ export function tripActions(tripId: string) {
             label,
             personal: options.personal,
             category: options.category ?? null,
-            done: false,
+            done: options.done ?? false,
             position: positionBetween(lastPosition(list), undefined),
           },
         },

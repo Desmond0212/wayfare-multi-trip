@@ -8,24 +8,19 @@ const DECLARATION = "Declaration";
 
 export const LK: ArrivalForm = {
   countryCode: "LK",
-  need: "other",
-  other: "ETA needed",
-  name: "Sri Lanka ETA (tourist visa)",
-  url: "https://eta.gov.lk/slvisa/",
+  need: "permit",
+  name: null,
+  url: null,
   summary:
-    "Each person needs an approved ETA before a holiday in Sri Lanka, children included. The old online arrival card isn't working.",
-  window: "Before you travel. The ETA site says a reply comes within 48 hours.",
-  opensDaysBefore: null,
-  fee: "Free for Malaysian passports since 25 May 2026. Extending your stay costs money.",
-  youGet: "An Approval Notice to download. Carry a copy to board and to enter Sri Lanka.",
-  entry: "A free tourist visa for 30 days, good for two entries, once your ETA is approved.",
+    "Fill in the ETA before you travel. Its questions are below. The old online arrival card isn't working.",
+  entry: "A tourist visa for 30 days, good for two entries, once your ETA is approved.",
   tips: [
-    "Apply early and check that your approval arrived. The ETA system was suspended in late November 2026 and was reported to be approving again by 1 December.",
-    "You can apply before you book a ticket. Plan to enter within three months of getting the ETA.",
-    "You need a passport with 6 months left, a confirmed return ticket and enough money for the trip.",
+    "The ETA system failed in late November 2026 and was reported to be approving again by 1 December. The High Commission in Kuala Lumpur still shows a notice that lets Malaysians board without an ETA for now. Get one anyway, because that can end at any time.",
+    "Keep the reference number, and check the answer under Check Status.",
     "You can't change the form after sending it. To fix a mistake, use the same email address to send a cancellation request with your reference number to eta@immigration.gov.lk and etasl@immigration.gov.lk, then apply again.",
     "If you're handed a paper arrival card on the plane or at the airport, fill it in with the same details.",
     "You need a yellow fever certificate only if you come from a country with a risk of it.",
+    "Staying longer than 30 days costs money.",
   ],
   dateFormat: "DD MMM YYYY",
   sampleStay: {
@@ -94,7 +89,7 @@ export const LK: ArrivalForm = {
       detail: "nationality",
       preset: "MY",
       answer: "Malaysia",
-      watch: "With the wrong country, the ETA isn't free.",
+      watch: "The fee depends on this.",
       unconfirmed: true,
     },
     {
@@ -293,7 +288,7 @@ export const LK: ArrivalForm = {
     },
   ],
   unconfirmed:
-    "whether Sri Lanka still asks for an arrival card, on paper or online. The questions here come from a travel guide last updated in September 2023. We found no official notice that the November suspension of the ETA has ended.",
+    "whether Sri Lanka still asks for an arrival card, on paper or online. The questions here come from a travel guide last updated in September 2023. We found no official notice that the November problem has ended, or that the free ETA was extended after 24 November 2026.",
   sources: [
     {
       label: "Sri Lanka ETA (how to apply)",
@@ -304,9 +299,18 @@ export const LK: ArrivalForm = {
       url: "https://www.eta.gov.lk/slvisa/visainfo/faq.jsp",
     },
     {
+      label: "Sri Lanka ETA (fees)",
+      url: "https://www.eta.gov.lk/slvisa/visainfo/fees.jsp?locale=en_US",
+    },
+    {
       label: "Sri Lanka immigration (free visa for 40 countries)",
       url: "https://www.immigration.gov.lk/content/files/visa/Free%20Tourist%20Visas%20for%20Nationals%20of%2040%20Selected%20Countries.pdf",
     },
+    {
+      label: "Sri Lanka's regulation on the free ETA (PDF)",
+      url: "https://documents.gov.lk/api/content-file-proxy?file=%2Fextra-gazette-content%2F2490-02_E_1784568220.pdf",
+    },
+    { label: "Sri Lanka High Commission, Kuala Lumpur", url: "https://slhc.com.my/" },
     {
       label: "High Commission of Malaysia, Colombo",
       url: "https://www.kln.gov.my/web/lka_colombo/requirement_malaysians",

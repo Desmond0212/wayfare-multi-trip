@@ -20,7 +20,7 @@ const YES_NO = ["Yes", "No"];
 export const JP: ArrivalForm = {
   countryCode: "JP",
   need: "optional",
-  other: "Online or on paper",
+  status: "Online or on paper",
   name: "Visit Japan Web (disembarkation card and customs declaration)",
   url: "https://services.digital.go.jp/en/visit-japan-web/",
   summary:

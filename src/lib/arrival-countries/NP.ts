@@ -2,41 +2,46 @@ import type { ArrivalForm } from "@/lib/arrival-forms";
 
 export const NP: ArrivalForm = {
   countryCode: "NP",
-  need: "other",
-  other: "Visa needed",
-  name: "Nepal tourist visa online application (visa on arrival or eTA visa)",
-  url: "https://nepaliport-new.immigration.gov.np/",
+  need: "optional",
+  status: "Airport form: optional",
+  name: "Online form for a visa on arrival",
+  url: "https://nepaliport-new.immigration.gov.np/on-arrival/IO01",
   summary:
-    "Malaysians need a tourist visa, children included. You can get an eTA visa online before you travel, or fill in the form online and buy the visa when you arrive.",
-  window:
-    "Before you travel for the eTA visa. The form for a visa on arrival can be filled in up to 15 days before.",
+    "Only if you get your visa at Kathmandu airport instead of applying for it first. Filling it in at home saves you doing it at a machine in the airport.",
+  window: "In the last 15 days before you land",
   opensDaysBefore: 15,
-  fee: "USD 30 for 15 days, USD 50 for 30 days or USD 125 for 90 days, not refundable.",
-  youGet:
-    "The eTA visa comes by email, so print it. For a visa on arrival, show the form receipt at the airport and pay there.",
+  fee: "You pay for the visa itself, at the airport or online.",
+  youGet: "A receipt with a barcode. Print it and show it at the airport.",
   entry: "Visa needed, for 15, 30 or 90 days. You can get it on arrival.",
   tips: [
-    "Your passport must have at least 6 months left.",
-    "Bring a passport photo with a white background.",
+    "For a visa on arrival, the official steps also ask for an Arrival Card. If you're handed one, fill it in with the same details.",
+    "For the online visa, keep the Submission ID. If the approval email has no visa attached, open Digital Time Card on the same site and choose Print ETA.",
     "Carry US dollars in cash to pay for a visa on arrival. Declare cash above USD 5,000.",
-    "Children under 10 don't pay for stays of up to 30 days, but they still need a visa.",
-    "Use the visa within 6 months of the day it's issued.",
+    "Tourists can stay up to 150 days in a calendar year.",
     "Agents may charge extra for this form. You can fill it in yourself on the official site.",
   ],
   unconfirmed:
-    "how long the eTA visa takes, and whether there's a card fee. News reports say 72 hours and 3.5%. We haven't seen the questions on the form.",
+    "how long the online visa takes, because the official pages give no number of days, and whether people with the online visa fill in the Arrival Card too. We haven't seen all the questions on the form.",
   sources: [
     {
-      label: "Nepal immigration: online application",
-      url: "https://nepaliport-new.immigration.gov.np/",
+      label: "Nepal Department of Immigration: ETA Visa",
+      url: "https://immigration.gov.np/eta-visa-nepal",
     },
     {
-      label: "Nepal Department of Immigration: eTA visa",
-      url: "https://immigration.gov.np/eta-visa-nepal",
+      label: "Nepal Department of Immigration: visa on arrival",
+      url: "https://immigration.gov.np/visa-information",
+    },
+    {
+      label: "Nepal Department of Immigration: paying online",
+      url: "https://immigration.gov.np/user-manual-for-visa-fee-payment",
     },
     {
       label: "GOV.UK: Nepal entry requirements",
       url: "https://www.gov.uk/foreign-travel-advice/nepal/entry-requirements",
+    },
+    {
+      label: "VisasNews: how long it took",
+      url: "https://visasnews.com/en/nepal-visasnews-tested-the-new-eta-application-process/",
     },
   ],
 };

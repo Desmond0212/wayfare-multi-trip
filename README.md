@@ -48,6 +48,10 @@ Cloudflare Pages + D1, built to cost $0.
   holder puts, copy the answers across, or look at a filled-in sample. Save the finished QR code,
   PDF or reference number: private by default, viewable offline, and shareable with the trip or
   through the phone's share sheet.
+- **Visas and permits.** When a country on the trip asks a Malaysian passport holder for a visa or a
+  travel permit first (such as Korea's K-ETA), the trip's home page says so, with the date to apply
+  by and a button to the government's own application page. The country's page adds who needs it,
+  the cost and what to have ready. Marking it as done takes the reminder away.
 - **Offline.** The app installs to the home screen and keeps working from the copy saved on the
   phone; changes are sent when you're back online.
 - **Saigon import.** Bring a backup file from the Saigon Travel Companion into a new trip.

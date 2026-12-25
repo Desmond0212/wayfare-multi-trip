@@ -83,16 +83,14 @@ export interface ArrivalForm {
     | "optional"
     /** Filled in by hand on the plane or at the border. */
     | "paper"
-    /** No arrival card, but something else to get first, named in `other`. */
-    | "other"
+    /** No arrival card: only the permit in permit-data.ts. */
+    | "permit"
     | "none";
   /**
-   * What the list of countries says, in two to four words. Needed with "other" ("ETA needed");
-   * otherwise only when the usual words would mislead ("Online or on paper").
+   * What the list of countries says, in two to four words, when the usual words would mislead
+   * ("Online or on paper").
    */
-  other?: string;
-  /** Something a Malaysian passport needs besides the card, and gets first ("ETA"). */
-  also?: { what: string; url: string };
+  status?: string;
   /** The form's official name; null when the country has none. */
   name: string | null;
   /** The government's own page. Never a visa agent's. */

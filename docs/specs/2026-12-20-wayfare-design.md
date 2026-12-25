@@ -62,6 +62,11 @@ own. Invites are links the traveller shares themselves (WhatsApp, Telegram…).
     answers to fill in and copy, a filled-in sample for a Malaysian passport, and the finished
     cards. Wayfare never submits a form: governments offer no way to, and the declaration is the
     traveller's own.
+11. **Visas and permits (Home, and the country's page under Arrival cards):** countries of the trip
+    that a Malaysian passport needs a visa or permit for, soonest first, with the date to apply by
+    and a button to the government's own page. It goes away when the person marks it as done (a line
+    on their own checklist) or the visit is over, and isn't shown to someone whose saved passports
+    are all from another country. It's a reminder inside the app, not a phone notification.
 
 - **Add place A–D:**
   - **A:** paste a link or type a name.

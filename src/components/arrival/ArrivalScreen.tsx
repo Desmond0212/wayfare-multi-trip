@@ -7,6 +7,7 @@ import { ArrowLeft, Bell, Check, ChevronRight, Plus, ShieldCheck } from "lucide-
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { MyAnswers, SampleAnswers } from "@/components/arrival/AnswerSheet";
+import { PermitCard } from "@/components/arrival/PermitCard";
 import { CardList, CardViewer, SaveCardDialog } from "@/components/arrival/SavedCards";
 import { ExternalLink } from "@/components/ExternalLink";
 import { inputClass, PageHeader, secondaryButton, Section } from "@/components/more/ui";
@@ -26,6 +27,8 @@ import {
 import { longDate, todayIso } from "@/lib/calendar";
 import { countryName, flagEmoji } from "@/lib/countries";
 import type { ArrivalCard } from "@/lib/model";
+import { PERMITS } from "@/lib/permit-data";
+import { permitStatus } from "@/lib/permits";
 import { keepScreenOffline } from "@/lib/pwa-register";
 import { stayId, useTravellers, type TravellerBook } from "@/lib/travellers";
 import { cn } from "@/lib/utils";
@@ -203,15 +206,23 @@ function rowStatus(
   form: ArrivalForm | undefined,
   timing: CardTiming,
   saved: number,
+  /** What still has to be got before the trip ("K-ETA needed"). */
+  permitNeeded: string | null,
 ): { text: string; tone: "now" | "done" | "quiet" } {
   if (saved) return { text: saved === 1 ? "Card saved" : `${saved} cards saved`, tone: "done" };
   if (!form) return { text: "Not checked yet", tone: "quiet" };
   if (form.need === "none") return { text: "No card needed", tone: "quiet" };
   if (timing.state === "past") return { text: "Already visited", tone: "quiet" };
-  if (form.need === "other") return { text: form.other ?? "Check first", tone: "now" };
+  if (form.need === "permit")
+    return permitNeeded
+      ? { text: permitNeeded, tone: "now" }
+      : { text: `${PERMITS[form.countryCode]?.label ?? "Permit"} done`, tone: "done" };
   if (form.need === "paper") return { text: "Paper form on arrival", tone: "quiet" };
-  if (timing.state === "early") return { text: `Opens ${longDate(timing.opens)}`, tone: "quiet" };
-  if (form.need === "optional") return { text: form.other ?? "Optional", tone: "quiet" };
+  // "Opens ..." would read as the visa, which can be applied for long before the airport's form.
+  const airportForm = PERMITS[form.countryCode]?.onArrival && form.status;
+  if (timing.state === "early" && !airportForm)
+    return { text: `Opens ${longDate(timing.opens)}`, tone: "quiet" };
+  if (form.need === "optional") return { text: form.status ?? "Optional", tone: "quiet" };
   if (timing.state === "no-date") return { text: "Needed", tone: "now" };
   return { text: timing.opens ? "Open now" : "Needed before you go", tone: "now" };
 }
@@ -231,12 +242,26 @@ function CountryRow({
   selected: boolean;
   onOpen: () => void;
 }) {
+  const { trip } = useTrip();
+  const { stays } = arrival;
   const form = formFor(arrival.countryCode);
-  const timing = cardTiming(arrival.stays, form?.opensDaysBefore ?? null, today);
-  const done = cardsForVisit(cards, myUserId, arrival.stays, today).length;
-  const status = rowStatus(form, timing, done);
+  const timing = cardTiming(stays, form?.opensDaysBefore ?? null, today);
+  const done = cardsForVisit(cards, myUserId, stays, today).length;
+  const permit = PERMITS[arrival.countryCode];
+  const mine = permit && permitStatus(permit, stays, today, trip.trip, trip.checklist, myUserId);
+  const permitNeeded =
+    mine && !mine.done && mine.timing.state !== "past"
+      ? permit.onArrival
+        ? `${permit.label}: before you go or on arrival`
+        : `${permit.label} needed`
+      : null;
+  // A country no day was ever given to has no visit to be over, but the trip is.
+  const over = !done && !stays.length && Boolean(trip.trip?.endDate && trip.trip.endDate < today);
+  const status = over
+    ? ({ text: "Trip is over", tone: "quiet" } as const)
+    : rowStatus(form, timing, done, permitNeeded);
   const others = cards.filter((c) => c.userId !== myUserId).length;
-  const next = arrival.stays.find((s) => s.arrive >= today) ?? arrival.stays.at(-1);
+  const next = stays.find((s) => s.arrive >= today) ?? stays.at(-1);
   return (
     <button
       type="button"
@@ -257,10 +282,8 @@ function CountryRow({
             Arriving {longDate(next.arrive)}
           </span>
         )}
-        {form?.also && timing.state !== "past" && (
-          <span className="block text-xs font-semibold text-clay">
-            Also needed: {form.also.what}
-          </span>
+        {permitNeeded && status.text !== permitNeeded && (
+          <span className="block text-xs font-semibold text-clay">{permitNeeded}</span>
         )}
         {others > 0 && (
           <span className="block truncate text-xs text-muted-foreground">
@@ -309,6 +332,7 @@ function CountryDetails({
 }) {
   const { tripId, trip, me } = useTrip();
   const form = formFor(countryCode);
+  const permit = PERMITS[countryCode];
   const name = countryName(countryCode);
   const stays = arrival?.stays ?? [];
   const visit = currentVisit(stays, today);
@@ -348,7 +372,10 @@ function CountryDetails({
           <span aria-hidden>{flagEmoji(countryCode)} </span>
           {name}
         </h2>
-        {form?.name && <p className="mt-0.5 text-sm text-muted-foreground">{form.name}</p>}
+        {/* With a permit above it, the form's name goes on its own box instead. */}
+        {form?.name && !permit && (
+          <p className="mt-0.5 text-sm text-muted-foreground">{form.name}</p>
+        )}
       </header>
 
       {/* At the counter the saved card matters more than the form. */}
@@ -364,7 +391,28 @@ function CountryDetails({
         </Section>
       ) : (
         <>
-          <OfficialForm form={form} stays={stays} today={today} />
+          {permit && (
+            <PermitCard
+              permit={permit}
+              stays={stays}
+              // A country picked just to read about it isn't on the trip's dates.
+              status={permitStatus(
+                permit,
+                stays,
+                today,
+                arrival && trip.trip,
+                trip.checklist,
+                me.user.id,
+              )}
+              today={today}
+            />
+          )}
+          <OfficialForm
+            form={form}
+            stays={stays}
+            today={today}
+            title={permit && (form.name ?? "Good to know")}
+          />
 
           {hasForm && (
             <>
@@ -464,15 +512,16 @@ function OfficialForm({
   form,
   stays,
   today,
+  title,
 }: {
   form: ArrivalForm;
   stays: CountryArrivals["stays"];
   today: string;
+  title?: string | undefined;
 }) {
   const timing = cardTiming(stays, form.opensDaysBefore ?? null, today);
   const when = timingText(form, timing);
   const facts = [
-    ["Also needed", form.also?.what],
     ["When", form.window],
     ["Cost", form.fee],
     ["You get", form.youGet],
@@ -480,7 +529,7 @@ function OfficialForm({
   ].filter((fact): fact is [string, string] => Boolean(fact[1]));
 
   return (
-    <Section>
+    <Section {...(title && { title })}>
       <p className="text-sm">{form.summary}</p>
       {when && (
         <p className="mt-3 rounded-xl bg-clay-soft p-3 text-sm font-semibold text-clay">{when}</p>
@@ -518,11 +567,6 @@ function OfficialForm({
           {form.app && (
             <ExternalLink href={form.app.url} className="w-full">
               {form.app.name}
-            </ExternalLink>
-          )}
-          {form.also && (
-            <ExternalLink href={form.also.url} className="w-full">
-              {form.also.what}: official page
             </ExternalLink>
           )}
         </div>

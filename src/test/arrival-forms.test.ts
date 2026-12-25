@@ -10,6 +10,7 @@ import {
   type FormField,
 } from "@/lib/arrival-forms";
 import { isIsoDate } from "@/lib/model";
+import { PERMITS } from "@/lib/permit-data";
 
 describe("dates", () => {
   it("reads day/month/year however it's typed, and only real days", () => {
@@ -156,7 +157,6 @@ describe("the countries' data", () => {
     expect(form.countryCode).toBe(code);
     expect(form.sources.length).toBeGreaterThan(0);
     for (const { url } of form.sources) expect(url).toMatch(/^https?:\/\//);
-    if (form.also) expect(form.also.url).toMatch(/^https:\/\//);
     if (form.need === "required" || form.need === "optional") {
       expect(form.name).toBeTruthy();
       expect(form.url).toMatch(/^https:\/\//);
@@ -165,7 +165,7 @@ describe("the countries' data", () => {
       expect(form.opensDaysBefore).not.toBeUndefined();
     }
     if (form.need === "required") expect(form.fields?.length).toBeGreaterThan(0);
-    if (form.need === "other") expect(form.other).toBeTruthy();
+    if (form.need === "permit") expect(PERMITS[code]).toBeTruthy();
     const ids = (form.fields ?? []).map((f) => f.id);
     expect(new Set(ids).size).toBe(ids.length);
   });

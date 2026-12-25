@@ -5,19 +5,15 @@ export const CA: ArrivalForm = {
   need: "optional",
   name: "Advance Declaration in ArriveCAN",
   url: "https://www.canada.ca/en/border-services-agency/services/arrivecan.html",
-  also: {
-    what: "Visitor visa or eTA",
-    url: "https://www.canada.ca/en/immigration-refugees-citizenship/services/visit-canada/entry-requirements-country.html",
-  },
   summary:
-    "You must have a visitor visa or an eTA to enter Canada. This online customs declaration is extra, and it's your choice: without it, you answer the same questions at the airport kiosk or eGate.",
+    "This online customs declaration is your choice: without it, you answer the same questions at the airport kiosk or eGate.",
   window: "In the 72 hours before you arrive in Canada",
   opensDaysBefore: 3,
-  fee: "Free. The eTA or visitor visa costs money.",
+  fee: "Free",
   youGet: "A confirmation on screen and by email, with a reference number.",
-  entry: "You need a visitor visa, or an eTA (CAD 7) if you fly in and qualify for one.",
+  entry: "You need an eTA or a visitor visa. Stays are normally up to 6 months.",
   tips: [
-    "You can use an eTA only if you fly in, and you held a Canadian visitor visa in the last 10 years or hold a valid US non-immigrant visa. Everyone else, and anyone arriving by land or sea, needs a visitor visa.",
+    "If you arrive by land or sea, even on a cruise, you need a visitor visa and not an eTA.",
     "Some sites charge more than CAD 7 for an eTA, or ask money for ArriveCAN. Don't use them.",
     "On the eTA form, put your whole name in the surname (last name) box, because a Malaysian passport has one name line.",
     "When you land, confirm your answers at a kiosk or eGate, where you can still change them. The declaration expires if you don't confirm it within 72 hours of sending it.",
@@ -34,6 +30,22 @@ export const CA: ArrivalForm = {
     {
       label: "Canada Border Services Agency: Advance Declaration",
       url: "https://www.canada.ca/en/border-services-agency/services/arrivecan/declaration.html",
+    },
+    {
+      label: "Government of Canada: the rule for Malaysians (May 2026)",
+      url: "https://www.canada.ca/en/immigration-refugees-citizenship/news/2026/05/canada-strengthens-indopacific-ties-through-changes-to-visa-requirements-for-eligible-travellers-from-indonesia-and-malaysia.html",
+    },
+    {
+      label: "Government of Canada: visitor visa",
+      url: "https://www.canada.ca/en/immigration-refugees-citizenship/services/visit-canada/apply-visitor-visa.html",
+    },
+    {
+      label: "Government of Canada: fingerprints",
+      url: "https://www.canada.ca/en/immigration-refugees-citizenship/services/biometrics/where-to-give.html",
+    },
+    {
+      label: "Government of Canada: processing times",
+      url: "https://www.canada.ca/en/immigration-refugees-citizenship/services/application/check-processing-times.html",
     },
     {
       label: "Government of Canada: eTA guide",

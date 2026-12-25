@@ -60,6 +60,12 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   government page listed in `sources`; when a company runs the site for the government, name it in
   `runBy`. Guidance we couldn't confirm is marked `unconfirmed` or `noRule`, never guessed. When you
   re-check the data, update `ARRIVAL_CHECKED`.
+- Visas and travel permits (K-ETA, ETA) are in `src/lib/permit-data.ts`, under the same rules, with
+  their sources in the country's guide. They stay out of the guides because the trip's home screen
+  shows them and must not load every guide. `applyDaysBefore` is the official advice when there is
+  some; otherwise it's Wayfare's own margin, and `when` says so. Set `earliest` when a permit taken
+  too soon would run out before the trip, and `closes` for the government's own last day. "Done" is
+  a ticked line with exactly the permit's name on the person's own checklist.
 - Leaflet is imported only in `src/components/map/TripMap.tsx` (the trip map and the
   `PinPickerMap` for setting a place's pin), loaded lazily on the client through
   `src/components/map/LazyTripMap.tsx`. Why: Leaflet touches `window` at import.

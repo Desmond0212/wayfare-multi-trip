@@ -15,16 +15,13 @@ export const AU: ArrivalForm = {
   need: "paper",
   name: "Incoming Passenger Card",
   url: "https://www.abf.gov.au/entering-and-leaving-australia/crossing-the-border/at-the-border/incoming-passenger-card-(ipc)",
-  also: { what: "ETA", url: "https://malaysia.highcommission.gov.au/klpr/ETA.html" },
   summary:
-    "Everyone arriving in Australia fills in this paper card and hands it to the officer with their passport. You also need an ETA before you travel, from the AustralianETA app only.",
+    "Everyone arriving in Australia fills in this paper card and hands it to the officer with their passport.",
   window: "You get the card on the plane or ship, or in the arrival terminal",
   opensDaysBefore: null,
-  fee: "Free. The ETA you also need costs AUD 20.",
-  entry:
-    "You need an ETA (Electronic Travel Authority, subclass 601): AUD 20, for stays of up to 3 months each visit.",
+  fee: "Free",
+  entry: "Up to 3 months each visit, with an ETA (Electronic Travel Authority, subclass 601).",
   tips: [
-    "Get the ETA in the AustralianETA app before you travel. Every traveller needs their own, babies included, and it lasts up to one year or until your passport ends.",
     "Bring a pen. Fill in the card in English with blue or black ink, one card each; parents do it for children.",
     "If you aren't sure about a question, mark Yes: the card itself says so. If you make a mistake, correct it before you hand it in, or ask for a new card.",
     "The official site has a sample card in Malay that helps you understand the questions. The link is at the bottom of this page.",
@@ -338,6 +335,10 @@ export const AU: ArrivalForm = {
     {
       label: "Australian Border Force (digital declaration)",
       url: "https://www.abf.gov.au/entering-and-leaving-australia/australia-travel-declaration",
+    },
+    {
+      label: "Australian Home Affairs (ETA)",
+      url: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/visa-listing/electronic-travel-authority-601",
     },
     {
       label: "Australian High Commission, Kuala Lumpur (ETA)",
