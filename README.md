@@ -42,6 +42,12 @@ Cloudflare Pages + D1, built to cost $0.
   on the server, change roles, remove people, hand over ownership. Changes sync between phones
   every few seconds; you can see who is active.
 - **Checklist.** A shared list for the group plus a private list only you see.
+- **Arrival cards (More).** For each country of the trip: whether a card is needed, when it
+  opens for your dates, and the government's own link. Type your passport and travel details
+  once (they stay on the device), see what each question means and what a Malaysian passport
+  holder puts, copy the answers across, or look at a filled-in sample. Save the finished QR code,
+  PDF or reference number: private by default, viewable offline, and shareable with the trip or
+  through the phone's share sheet.
 - **Offline.** The app installs to the home screen and keeps working from the copy saved on the
   phone; changes are sent when you're back online.
 - **Saigon import.** Bring a backup file from the Saigon Travel Companion into a new trip.

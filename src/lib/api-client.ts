@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { clearTripCopies } from "@/lib/trip-store";
+import { forgetCardsOutside, forgetTripCards } from "@/lib/card-files";
+import { clearTripCopies, LAST_USER_KEY } from "@/lib/trip-store";
 
 export interface Me {
   user: {
@@ -42,32 +43,88 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   return body as T;
 }
 
+/** Not worth asking again: the server has said no, or the device knows it's offline. */
 const noRetryOn401 = (count: number, error: unknown) =>
-  !(error instanceof HttpError && error.status < 500) && count < 2;
+  !(error instanceof HttpError && error.status < 500) && navigator.onLine && count < 2;
+
+const ME_KEY = "wayfare:me";
+
+function savedMe(): Me | null {
+  try {
+    const me = JSON.parse(localStorage.getItem(ME_KEY) ?? "null") as Me | null;
+    return typeof me?.user?.id === "string" ? me : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberMe(me: Me) {
+  try {
+    // Someone else signed in after this phone's last session ran out: nothing of the last
+    // person's (trips, passport details, arrival cards) may be left for them to find.
+    const last = localStorage.getItem(LAST_USER_KEY);
+    if (last && last !== me.user.id) clearTripCopies();
+    localStorage.setItem(LAST_USER_KEY, me.user.id);
+    localStorage.setItem(ME_KEY, JSON.stringify(me));
+  } catch {
+    // Storage blocked: Wayfare then needs a connection to open.
+  }
+}
+
+/**
+ * Who is signed in, or null. When the server can't answer it's whoever was signed in last on
+ * this device, so saved trips and arrival cards open at an airport with no signal. Only the
+ * server can say someone is signed out.
+ */
+export async function fetchMe(): Promise<Me | null> {
+  const saved = savedMe();
+  try {
+    // A weak signal can hang for minutes; with a copy to fall back on, don't wait for it.
+    const me = await apiFetch<Me>("/api/me", saved ? { signal: AbortSignal.timeout(6000) } : {});
+    rememberMe(me);
+    return me;
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 401) {
+      try {
+        localStorage.removeItem(ME_KEY);
+      } catch {
+        // Storage blocked: nothing was remembered.
+      }
+      return null;
+    }
+    // Any other trouble (no signal, the free daily limit, a server error) isn't a reason to
+    // hide what's already on the phone. The screens say for themselves what they can't load.
+    if (saved) return saved;
+    throw error;
+  }
+}
 
 /** The signed-in user; `null` when signed out. */
 export function useMe() {
   return useQuery({
     queryKey: ["me"],
-    queryFn: async () => {
-      try {
-        return await apiFetch<Me>("/api/me");
-      } catch (error) {
-        if (error instanceof HttpError && error.status === 401) return null;
-        throw error;
-      }
-    },
+    queryFn: fetchMe,
     retry: noRetryOn401,
     staleTime: 60_000,
+    // Run even when the browser says it's offline, to reach the saved copy; ask again after.
+    networkMode: "always",
+    refetchOnReconnect: "always",
   });
 }
 
 export function useTrips(enabled: boolean) {
   return useQuery({
     queryKey: ["trips"],
-    queryFn: async () => (await apiFetch<{ trips: TripSummary[] }>("/api/trips")).trips,
+    queryFn: async () => {
+      const { trips } = await apiFetch<{ trips: TripSummary[] }>("/api/trips");
+      void forgetCardsOutside(trips.map((t) => t.id)).catch(() => {});
+      return trips;
+    },
     enabled,
     retry: noRetryOn401,
+    // Fail straight away when offline, so the home screen shows its saved list.
+    networkMode: "always",
+    refetchOnReconnect: "always",
   });
 }
 
@@ -116,12 +173,14 @@ export function copyTrip(tripId: string) {
   return apiFetch<CreateTripResult>(`/api/trips/${tripId}/copy`, { method: "POST" });
 }
 
-export function deleteTrip(tripId: string) {
-  return apiFetch(`/api/trips/${tripId}`, { method: "DELETE" });
+export async function deleteTrip(tripId: string) {
+  await apiFetch(`/api/trips/${tripId}`, { method: "DELETE" });
+  forgetTripCards(tripId);
 }
 
-export function leaveTrip(tripId: string) {
-  return apiFetch(`/api/trips/${tripId}/leave`, { method: "POST" });
+export async function leaveTrip(tripId: string) {
+  await apiFetch(`/api/trips/${tripId}/leave`, { method: "POST" });
+  forgetTripCards(tripId);
 }
 
 export function transferTrip(tripId: string, userId: string) {

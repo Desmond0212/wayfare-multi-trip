@@ -48,7 +48,18 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   `src/lib/trip-actions.ts`); screens never call the trip API directly. Why: one queue keeps
   offline edits, optimistic updates and sync in step.
 - Device-only storage keys start with `wayfare:`; sign-out removes them all
-  (`clearTripCopies`). Why: a shared phone must not keep the last person's trips or invite links.
+  (`clearTripCopies`) except `wayfare:last-user`, a bare id that lets the next person's sign-in
+  clear anything a second tab or slow download put back. Why: a shared phone must not keep the last person's trips or invite links.
+- Saved arrival cards (`src/server/arrival-cards.ts`, `src/lib/arrival-cards.ts`) stay out of
+  `trip-store`, trip copies and exports: they are one person's, private until shared, and only
+  the person who saved one can change it. Why: they show passport details.
+- Details typed for arrival cards live only in `src/lib/travellers.ts` (on the device) and are
+  never sent to the server; health and criminal-record answers are never kept at all.
+- Each country's arrival guide is one file in `src/lib/arrival-countries/`, picked up by
+  `src/lib/arrival-form-data.ts`. Its link must be the government's own site, confirmed from a
+  government page listed in `sources`; when a company runs the site for the government, name it in
+  `runBy`. Guidance we couldn't confirm is marked `unconfirmed` or `noRule`, never guessed. When you
+  re-check the data, update `ARRIVAL_CHECKED`.
 - Leaflet is imported only in `src/components/map/TripMap.tsx` (the trip map and the
   `PinPickerMap` for setting a place's pin), loaded lazily on the client through
   `src/components/map/LazyTripMap.tsx`. Why: Leaflet touches `window` at import.

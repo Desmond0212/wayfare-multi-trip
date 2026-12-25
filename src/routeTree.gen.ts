@@ -19,6 +19,7 @@ import { Route as JoinTokenRouteImport } from './routes/join.$token'
 import { Route as TripsTripIdRouteImport } from './routes/trips.$tripId'
 import { Route as TripsNewRouteImport } from './routes/trips.new'
 import { Route as TripsTripIdIndexRouteImport } from './routes/trips.$tripId.index'
+import { Route as TripsTripIdArrivalRouteImport } from './routes/trips.$tripId.arrival'
 import { Route as TripsTripIdChecklistRouteImport } from './routes/trips.$tripId.checklist'
 import { Route as TripsTripIdMapRouteImport } from './routes/trips.$tripId.map'
 import { Route as TripsTripIdMoreRouteImport } from './routes/trips.$tripId.more'
@@ -77,6 +78,11 @@ const TripsTripIdIndexRoute = TripsTripIdIndexRouteImport.update({
   path: '/',
   getParentRoute: () => TripsTripIdRoute,
 } as any)
+const TripsTripIdArrivalRoute = TripsTripIdArrivalRouteImport.update({
+  id: '/arrival',
+  path: '/arrival',
+  getParentRoute: () => TripsTripIdRoute,
+} as any)
 const TripsTripIdChecklistRoute = TripsTripIdChecklistRouteImport.update({
   id: '/checklist',
   path: '/checklist',
@@ -123,6 +129,7 @@ export interface FileRoutesByFullPath {
   '/join/$token': typeof JoinTokenRoute
   '/trips/$tripId': typeof TripsTripIdRouteWithChildren
   '/trips/new': typeof TripsNewRoute
+  '/trips/$tripId/arrival': typeof TripsTripIdArrivalRoute
   '/trips/$tripId/checklist': typeof TripsTripIdChecklistRoute
   '/trips/$tripId/map': typeof TripsTripIdMapRoute
   '/trips/$tripId/more': typeof TripsTripIdMoreRoute
@@ -141,6 +148,7 @@ export interface FileRoutesByTo {
   '/signin': typeof SigninRoute
   '/join/$token': typeof JoinTokenRoute
   '/trips/new': typeof TripsNewRoute
+  '/trips/$tripId/arrival': typeof TripsTripIdArrivalRoute
   '/trips/$tripId/checklist': typeof TripsTripIdChecklistRoute
   '/trips/$tripId/map': typeof TripsTripIdMapRoute
   '/trips/$tripId/more': typeof TripsTripIdMoreRoute
@@ -161,6 +169,7 @@ export interface FileRoutesById {
   '/join/$token': typeof JoinTokenRoute
   '/trips/$tripId': typeof TripsTripIdRouteWithChildren
   '/trips/new': typeof TripsNewRoute
+  '/trips/$tripId/arrival': typeof TripsTripIdArrivalRoute
   '/trips/$tripId/checklist': typeof TripsTripIdChecklistRoute
   '/trips/$tripId/map': typeof TripsTripIdMapRoute
   '/trips/$tripId/more': typeof TripsTripIdMoreRoute
@@ -182,6 +191,7 @@ export interface FileRouteTypes {
     | '/join/$token'
     | '/trips/$tripId'
     | '/trips/new'
+    | '/trips/$tripId/arrival'
     | '/trips/$tripId/checklist'
     | '/trips/$tripId/map'
     | '/trips/$tripId/more'
@@ -200,6 +210,7 @@ export interface FileRouteTypes {
     | '/signin'
     | '/join/$token'
     | '/trips/new'
+    | '/trips/$tripId/arrival'
     | '/trips/$tripId/checklist'
     | '/trips/$tripId/map'
     | '/trips/$tripId/more'
@@ -219,6 +230,7 @@ export interface FileRouteTypes {
     | '/join/$token'
     | '/trips/$tripId'
     | '/trips/new'
+    | '/trips/$tripId/arrival'
     | '/trips/$tripId/checklist'
     | '/trips/$tripId/map'
     | '/trips/$tripId/more'
@@ -313,6 +325,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TripsTripIdIndexRouteImport
       parentRoute: typeof TripsTripIdRoute
     }
+    '/trips/$tripId/arrival': {
+      id: '/trips/$tripId/arrival'
+      path: '/arrival'
+      fullPath: '/trips/$tripId/arrival'
+      preLoaderRoute: typeof TripsTripIdArrivalRouteImport
+      parentRoute: typeof TripsTripIdRoute
+    }
     '/trips/$tripId/checklist': {
       id: '/trips/$tripId/checklist'
       path: '/checklist'
@@ -366,6 +385,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface TripsTripIdRouteChildren {
+  TripsTripIdArrivalRoute: typeof TripsTripIdArrivalRoute
   TripsTripIdChecklistRoute: typeof TripsTripIdChecklistRoute
   TripsTripIdMapRoute: typeof TripsTripIdMapRoute
   TripsTripIdMoreRoute: typeof TripsTripIdMoreRoute
@@ -377,6 +397,7 @@ interface TripsTripIdRouteChildren {
 }
 
 const TripsTripIdRouteChildren: TripsTripIdRouteChildren = {
+  TripsTripIdArrivalRoute: TripsTripIdArrivalRoute,
   TripsTripIdChecklistRoute: TripsTripIdChecklistRoute,
   TripsTripIdMapRoute: TripsTripIdMapRoute,
   TripsTripIdMoreRoute: TripsTripIdMoreRoute,

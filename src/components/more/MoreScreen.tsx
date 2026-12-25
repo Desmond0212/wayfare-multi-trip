@@ -7,6 +7,7 @@ import {
   Download,
   ListChecks,
   Settings,
+  TicketCheck,
   Trash2,
   Users,
   type LucideIcon,
@@ -86,6 +87,13 @@ export function MoreScreen() {
               icon={ListChecks}
               label="Checklist"
               hint="Packing and to-dos"
+            />
+            <MenuLink
+              to="/trips/$tripId/arrival"
+              tripId={tripId}
+              icon={TicketCheck}
+              label="Arrival cards"
+              hint="Official forms, how to fill them in, and your QR codes"
             />
             <MenuLink
               to="/trips/$tripId/settings"
@@ -195,7 +203,11 @@ function MenuLink({
   label,
   hint,
 }: {
-  to: "/trips/$tripId/share" | "/trips/$tripId/checklist" | "/trips/$tripId/settings";
+  to:
+    | "/trips/$tripId/share"
+    | "/trips/$tripId/checklist"
+    | "/trips/$tripId/arrival"
+    | "/trips/$tripId/settings";
   tripId: string;
   icon: LucideIcon;
   label: string;

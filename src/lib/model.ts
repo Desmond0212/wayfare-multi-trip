@@ -96,6 +96,24 @@ export interface Stop extends Synced {
   position: number;
 }
 
+/** A saved arrival card (see src/server/arrival-cards.ts): one person's, private until shared. */
+export interface ArrivalCard {
+  id: string;
+  /** Who saved it. */
+  userId: string;
+  countryCode: string;
+  /** Whose card it is, as typed ("Mum" is fine). */
+  traveller: string;
+  reference: string | null;
+  arrivalDate: string | null;
+  /** Null when only a reference number was saved. */
+  mime: string | null;
+  size: number;
+  /** Shown to everyone on the trip. */
+  shared: boolean;
+  createdAt: number;
+}
+
 export type FactsSource = "openstreetmap" | "google" | "traveller" | "saigon-app";
 
 export interface Place extends Synced {

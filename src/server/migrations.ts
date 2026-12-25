@@ -232,6 +232,28 @@ export const MIGRATIONS: { id: string; statements: string[] }[] = [
       `CREATE INDEX geo_cache_expires ON geo_cache (expires_at)`,
     ],
   },
+  {
+    id: "0005_arrival_card",
+    statements: [
+      // One person's saved arrival card. Not a synced row: it's private unless `shared` is 1.
+      // Its file, if any, is the photo_blob with the same id in PHOTOS_DB.
+      `CREATE TABLE arrival_card (
+        id TEXT PRIMARY KEY,
+        trip_id TEXT NOT NULL REFERENCES trip(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+        country_code TEXT NOT NULL,
+        traveller TEXT NOT NULL,
+        reference TEXT,
+        arrival_date TEXT,
+        mime TEXT,
+        size INTEGER NOT NULL DEFAULT 0,
+        shared INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+      )`,
+      `CREATE INDEX arrival_card_trip ON arrival_card(trip_id, user_id)`,
+      `CREATE INDEX arrival_card_user ON arrival_card(user_id)`,
+    ],
+  },
 ];
 
 /** Tables in the photos database (PHOTOS_DB): the image bytes only. */

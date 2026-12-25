@@ -128,6 +128,17 @@ describe("trip store", () => {
     expect(reopened.getSnapshot().pendingCount).toBe(1);
   });
 
+  it("doesn't put the trip back after signing out in another tab", async () => {
+    fetchMock.mockImplementationOnce(() => ok(state()));
+    const thisTab = getTripStore(TRIP_ID);
+    await thisTab.poll();
+    expect(window.localStorage.getItem(`wayfare:trip:${TRIP_ID}`)).not.toBeNull();
+    window.localStorage.clear(); // the other tab signed out
+    fetchMock.mockImplementationOnce(() => fail(401, "signed-out"));
+    await thisTab.poll();
+    expect(window.localStorage.getItem(`wayfare:trip:${TRIP_ID}`)).toBeNull();
+  });
+
   it("pauses until midnight UTC when the free daily limit is reached", async () => {
     fetchMock.mockImplementationOnce(() => ok(state()));
     const store = getTripStore(TRIP_ID);
