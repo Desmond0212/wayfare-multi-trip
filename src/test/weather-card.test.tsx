@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DayWeather } from "@/components/weather/DayWeather";
+import { TripProvider, useTrip } from "@/components/trip/TripContext";
 import { WeatherCard } from "@/components/weather/WeatherCard";
 import type { Destination } from "@/lib/model";
 import { day, destination, renderInTrip, snapshot } from "@/test/plan-fixtures";
@@ -77,7 +79,15 @@ function show(
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${today}T03:00:00Z`) });
   const base = snapshot({ destinations: [TOKYO], ...extra });
   const trip = { ...base, trip: { ...base.trip!, startDate: dates[0], endDate: dates[1] } };
-  const { element, value } = renderInTrip(() => <WeatherCard today={today} />, trip);
+  const { element, value } = renderInTrip(
+    () => (
+      <>
+        <WeatherCard today={today} />
+        <p>Rest of the page</p>
+      </>
+    ),
+    trip,
+  );
   render(element);
   return { actions: value.actions };
 }
@@ -131,6 +141,129 @@ describe("WeatherCard", () => {
     expect(await within(region).findByText(/your dates are in the rainy season/)).toBeVisible();
   });
 
+  it("doesn't call a very wet month dry because it's outside the rainy season", async () => {
+    show("2027-01-05", {}, ["2027-10-08", "2027-10-16"]);
+    const region = await card();
+    await within(region).findByText("Official averages");
+    expect(region).toHaveTextContent(
+      "October is wet tooThe rainy season is usually 7 June to 19 July, but October usually brings a lot of rain as well.",
+    );
+    expect(region).not.toHaveTextContent("Not the rainy season");
+  });
+
+  it("names the rainy season on a closed place too", async () => {
+    show(
+      "2027-01-05",
+      {
+        destinations: [
+          { ...HANOI, position: 0 },
+          { ...TOKYO, position: 1 },
+        ],
+        days: [
+          day("d1", 0, { date: "2027-06-10", destinationId: "dest-2" }),
+          day("d2", 1, { date: "2027-06-20", destinationId: "dest-1" }),
+        ],
+      },
+      ["2027-06-10", "2027-06-27"],
+    );
+    const region = await card();
+    expect(within(region).getByRole("button", { name: /Tokyo/ })).toHaveTextContent(
+      "Tokyo20 – 27 Jun 2027Summer, in the rainy season",
+    );
+    // Hanoi's own season already says it.
+    fireEvent.click(within(region).getByRole("button", { name: /Hanoi/ }));
+    const hanoi = within(region).getByRole("button", { name: /Hanoi/ });
+    expect(hanoi).toHaveTextContent("Rainy season");
+    expect(hanoi).not.toHaveTextContent("in the rainy season");
+  });
+
+  it("doesn't let a day or two of forecast speak for a long stay", async () => {
+    show("2027-03-01", {}, ["2027-03-15", "2027-03-30"]);
+    const region = await card();
+    await within(region).findByText("Official averages");
+    expect(within(region).getByRole("button", { name: /Tokyo/ })).toHaveTextContent(
+      "5° to 14°Cusually",
+    );
+    expect(region).toHaveTextContent("The forecast reaches Tue 16 so far.");
+  });
+
+  it("shows an old copy as saved, without calling it the weather now", async () => {
+    show("2027-03-10");
+    await screen.findByRole("list", { name: /Forecast for Tokyo/ });
+    cleanup();
+    online = false;
+    show("2027-03-11");
+    const region = await card();
+    expect(region).toHaveTextContent("Saved forecastSaved 24 hours ago");
+    expect(region).not.toHaveTextContent("Now in Tokyo");
+    expect(within(region).getByRole("list", { name: /Forecast for Tokyo/ })).toBeVisible();
+  });
+
+  it("calls snow snow", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.startsWith("/climate/"))
+          return Response.json({
+            ...averages,
+            cities: averages.cities.map((c) => ({ ...c, high: twelve(0), low: twelve(-6) })),
+          });
+        const answer = forecast(new Date().toISOString().slice(0, 10));
+        const fill = (value: number) => Array<number>(16).fill(value);
+        return Response.json({
+          ...answer,
+          daily: {
+            ...answer.daily,
+            weather_code: fill(75),
+            precipitation_probability_max: fill(90),
+            temperature_2m_max: fill(-1),
+            temperature_2m_min: fill(-7),
+          },
+        });
+      }),
+    );
+    show("2027-03-10");
+    const region = await card();
+    const [first] = within(
+      await within(region).findByRole("list", { name: /Forecast for Tokyo/ }),
+    ).getAllByRole("listitem");
+    expect(first).toHaveTextContent("Fri 12Snow-1° -7°90% snow");
+    expect(await within(region).findByText("Official averages")).toBeVisible();
+    expect(region).toHaveTextContent("rain or snow on 9 of 31 days");
+    expect(region).not.toHaveTextContent("mbrella");
+  });
+
+  it("says so when the usual weather can't be loaded, and tries again", async () => {
+    let refuse = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (!url.startsWith("/climate/"))
+          return Response.json(forecast(new Date().toISOString().slice(0, 10)));
+        return refuse ? new Response("", { status: 503 }) : Response.json(averages);
+      }),
+    );
+    show("2027-01-05");
+    const region = await card();
+    expect(
+      await within(region).findByText(/The usual weather can't be loaded right now/),
+    ).toBeVisible();
+    refuse = false;
+    fireEvent.click(within(region).getByRole("button", { name: "Try again" }));
+    expect(await within(region).findByText("Official averages")).toBeVisible();
+  });
+
+  it("closes a stay that's already over in the city itself", async () => {
+    show("2027-03-19");
+    await screen.findByRole("list", { name: /Forecast for Tokyo/ });
+    cleanup();
+    // Still the 19th on the phone, already the 20th in Tokyo.
+    vi.setSystemTime(new Date("2027-03-19T18:00:00Z"));
+    const base = snapshot({ destinations: [TOKYO] });
+    render(renderInTrip(() => <WeatherCard today="2027-03-19" />, base).element);
+    expect(await card()).toHaveTextContent("TokyoThis stay is over.");
+  });
+
   it("warns about typhoons in their season", async () => {
     show("2027-01-05", {}, ["2027-08-20", "2027-08-27"]);
     const region = await card();
@@ -138,6 +271,7 @@ describe("WeatherCard", () => {
       "Typhoon seasonUsually 1 July to 31 October, most often August and September.",
     );
     expect(await within(region).findByText(/Check storm warnings/)).toBeVisible();
+    expect(region).toHaveTextContent("Typhoon season: Japan Meteorological Agency");
   });
 
   it("gives each place its own dates, opened one at a time", async () => {
@@ -150,7 +284,7 @@ describe("WeatherCard", () => {
     });
     const region = await card();
     const tokyo = within(region).getByRole("button", { name: /Tokyo/ });
-    expect(tokyo).toHaveTextContent("Tokyo12 Mar");
+    expect(tokyo).toHaveTextContent("Tokyo12 – 15 Mar");
     expect(tokyo).toHaveAttribute("aria-expanded", "true");
     const closed = within(region).getByRole("button", { name: /Hanoi/ });
     expect(closed).toHaveAttribute("aria-expanded", "false");
@@ -185,6 +319,42 @@ describe("WeatherCard", () => {
     });
   });
 
+  it("moves on to the checklist link once everything is added", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-10T03:00:00Z") });
+    const base = snapshot({ destinations: [TOKYO] });
+    /** A trip that takes the additions in, as the real one does. */
+    function Live() {
+      const outer = useTrip();
+      const [checklist, setChecklist] = useState(outer.trip.checklist);
+      const addChecklistItem: typeof outer.actions.addChecklistItem = (label) => {
+        setChecklist((was) => [
+          ...was,
+          { id: label, label, ownerUserId: "me", done: false } as never,
+        ]);
+        return crypto.randomUUID();
+      };
+      return (
+        <TripProvider
+          value={{
+            ...outer,
+            trip: { ...outer.trip, checklist },
+            actions: { ...outer.actions, addChecklistItem },
+          }}
+        >
+          <WeatherCard today="2027-01-10" />
+        </TripProvider>
+      );
+    }
+    render(
+      renderInTrip(() => <Live />, {
+        ...base,
+        trip: { ...base.trip!, startDate: "2027-03-12", endDate: "2027-03-19" },
+      }).element,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Add to my checklist" }));
+    expect(await screen.findByRole("link", { name: "Open it" })).toHaveFocus();
+  });
+
   it("still gives the season offline, and offers to try the forecast again", async () => {
     online = false;
     show("2027-03-10");
@@ -194,6 +364,33 @@ describe("WeatherCard", () => {
     online = true;
     fireEvent.click(retry);
     expect(await screen.findByRole("list", { name: /Forecast for Tokyo/ })).toBeInTheDocument();
+  });
+
+  it("says when the averages are only an estimate", async () => {
+    const time: string[] = [];
+    for (let t = Date.UTC(2016, 0, 1); t < Date.UTC(2026, 0, 1); t += 86_400_000)
+      time.push(new Date(t).toISOString().slice(0, 10));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.startsWith("/climate/")) return new Response("", { status: 404 });
+        if (!url.includes("archive-api")) return Response.json(forecast("2026-12-25"));
+        const fill = (value: number) => time.map(() => value);
+        return Response.json({
+          daily: {
+            time,
+            temperature_2m_max: fill(13),
+            temperature_2m_min: fill(4),
+            precipitation_sum: fill(1),
+          },
+        });
+      }),
+    );
+    show("2026-12-25");
+    const region = await card();
+    expect(await within(region).findByText("Estimated averages")).toBeVisible();
+    expect(region).not.toHaveTextContent("Official averages");
+    expect(region).toHaveTextContent("Averages: estimated from Open-Meteo's 2016-2025 records.");
   });
 
   it("asks for what it needs, and goes away once the trip is over", async () => {
@@ -207,7 +404,7 @@ describe("WeatherCard", () => {
     expect(await card()).toBeInTheDocument();
     cleanup();
     show("2027-03-20");
-    await vi.waitFor(() => expect(document.body.textContent).toBe(""));
+    expect(await screen.findByText("Rest of the page")).toBeVisible();
     expect(screen.queryByRole("region", { name: "Weather and season" })).toBeNull();
   });
 });
@@ -224,6 +421,10 @@ describe("DayWeather", () => {
   it("shows a plan day's forecast", async () => {
     showDay("2027-03-10");
     expect(await screen.findByText(/Rain, 5° to 15°C, 90% rain/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Weather data by Open-Meteo.com/ })).toHaveAttribute(
+      "href",
+      "https://open-meteo.com/",
+    );
     cleanup();
     showDay("2027-03-20");
     expect(await screen.findByText(/Sunny, 5° to 15°C, 5% rain/)).toHaveTextContent("rough guide");

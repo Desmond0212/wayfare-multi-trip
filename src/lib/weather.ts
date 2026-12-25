@@ -68,6 +68,16 @@ export interface ForecastDay {
   uv: number | null;
 }
 
+/** "80% rain", or snow when it's snowing or too cold for anything else. */
+export function chanceText({
+  chance,
+  sky,
+  high,
+}: Pick<ForecastDay, "chance" | "sky" | "high">): string {
+  const snow = sky === "snow" || (high <= 0 && sky !== "sleet");
+  return `${Math.round(chance ?? 0)}% ${snow ? "snow" : "rain"}`;
+}
+
 export interface Forecast {
   fetchedAt: number;
   timeZone: string;
@@ -109,7 +119,8 @@ export function daySky(
   const isWet = WET.has(worst);
   if (isWet && (chance === null ? wet >= 1 : chance >= 50 || (chance >= 30 && wet >= 1)))
     return worst;
-  if (!isWet && worst !== "fog") return worst;
+  // One overcast hour gives the whole day the code for overcast, so that isn't taken as is either.
+  if (!isWet && worst !== "fog" && worst !== "cloudy") return worst;
   if (cloud === null) return isWet ? "cloudy" : worst;
   return cloud < 25 ? "clear" : cloud < 70 ? "partly" : "cloudy";
 }
@@ -214,6 +225,49 @@ function writeCache(key: string, forecast: Forecast) {
   }
 }
 
+/** Open-Meteo turns away a sixth request at once; two at a time stay well clear of that. */
+const AT_ONCE = 2;
+const queue: { start: () => void; later: boolean }[] = [];
+let active = 0;
+
+function startNext() {
+  if (active >= AT_ONCE) return;
+  const first = queue.findIndex((q) => !q.later);
+  const [next] = queue.splice(Math.max(first, 0), 1);
+  if (!next) return;
+  active += 1;
+  next.start();
+}
+
+/**
+ * Asks Open-Meteo in turn, `later` requests after all others. Gives up after `seconds` (counted
+ * from its turn), or a hanging connection would hold back what the device already has.
+ */
+export async function askOpenMeteo(url: string, seconds: number, later = false): Promise<unknown> {
+  await new Promise<void>((start) => {
+    queue.push({ start, later });
+    startNext();
+  });
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), seconds * 1000);
+  try {
+    const response = await fetch(url, { signal: stop.signal });
+    if (!response.ok) throw new Error(String(response.status));
+    return await response.json();
+  } finally {
+    clearTimeout(timer);
+    active -= 1;
+    startNext();
+  }
+}
+
+/** The copy on the device, if it isn't too old to show. */
+export function savedForecast(lat: number, lng: number, now = Date.now()): Forecast | null {
+  const saved = readCache(spotKey(lat, lng));
+  const age = saved ? now - saved.fetchedAt : -1;
+  return age >= 0 && age < KEEP_FOR ? saved : null;
+}
+
 const running = new Map<string, Promise<Forecast | null>>();
 
 /**
@@ -226,9 +280,8 @@ export function getForecast(
   { now = Date.now(), force = false }: { now?: number; force?: boolean } = {},
 ): Promise<Forecast | null> {
   const key = spotKey(lat, lng);
-  const saved = readCache(key);
-  const age = saved ? now - saved.fetchedAt : Infinity;
-  if (saved && !force && age >= 0 && age < FRESH_FOR) return Promise.resolve(saved);
+  const saved = savedForecast(lat, lng, now);
+  if (saved && !force && now - saved.fetchedAt < FRESH_FOR) return Promise.resolve(saved);
   const already = running.get(key);
   if (already) return already;
   const [y, x] = key.split(",");
@@ -238,14 +291,12 @@ export function getForecast(
     `&timezone=auto&forecast_days=${FORECAST_DAYS}`;
   const job = (async () => {
     try {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(String(response.status));
-      const forecast = parseForecast((await response.json()) as ForecastAnswer, now);
+      const forecast = parseForecast((await askOpenMeteo(url, 10)) as ForecastAnswer, now);
       if (!forecast) throw new Error("bad response");
       writeCache(key, forecast);
       return forecast;
     } catch {
-      return saved && age >= 0 && age < KEEP_FOR ? saved : null;
+      return saved;
     } finally {
       running.delete(key);
     }
@@ -287,7 +338,9 @@ export interface PlaceStay {
 
 /**
  * When the trip is in each place, in date order. Days linked to a place set its dates; days in
- * between without a place stay with the one before. A place visited twice has two stays.
+ * between without a place stay with the one before. The last place lasts to the trip's end, unless
+ * another place still has no days: the rest may be meant for that one. A place visited twice has
+ * two stays.
  */
 export function placeStays(
   trip: { startDate: string | null; endDate: string | null } | null,
@@ -314,8 +367,14 @@ export function placeStays(
     if (!destination) continue;
     const last = stays.at(-1);
     if (last?.destination.id === destination.id) last.to = day.date;
-    else stays.push({ destination, from: day.date, to: day.date, wholeTrip: false });
+    else {
+      const before = addDays(day.date, -1);
+      if (last && before > last.to) last.to = before;
+      stays.push({ destination, from: day.date, to: day.date, wholeTrip: false });
+    }
   }
+  const last = stays.at(-1);
+  if (last && ordered.every((d) => stays.some((s) => s.destination.id === d.id))) last.to = end;
   for (const destination of ordered)
     if (!stays.some((s) => s.destination.id === destination.id))
       stays.push({ destination, from: start, to: end, wholeTrip: true });

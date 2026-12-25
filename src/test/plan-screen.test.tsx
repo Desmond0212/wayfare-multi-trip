@@ -1,7 +1,15 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Route as PlanRoute } from "@/routes/trips.$tripId.plan";
-import { day, member, place, renderInTrip, snapshot, stop } from "@/test/plan-fixtures";
+import {
+  day,
+  destination,
+  member,
+  place,
+  renderInTrip,
+  snapshot,
+  stop,
+} from "@/test/plan-fixtures";
 
 const Plan = PlanRoute.options.component!;
 
@@ -65,6 +73,55 @@ describe("Plan screen", () => {
   it("falls back to the first day when the URL's day is gone", async () => {
     await renderPlan(true, "/trips/trip-1/plan?day=missing");
     expect(screen.getByRole("article", { name: "Ichiran Shibuya" })).toBeInTheDocument();
+  });
+
+  it("shows no weather for a day without a city, rather than another city's", async () => {
+    const asked: string[] = [];
+    const today = new Date().toISOString().slice(0, 10);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (!url.startsWith("https://api.open-meteo.com/")) throw new TypeError("offline");
+        asked.push(url);
+        return Response.json({
+          timezone: "UTC",
+          daily: {
+            time: [today],
+            weather_code: [0],
+            temperature_2m_max: [30],
+            temperature_2m_min: [22],
+          },
+        });
+      }),
+    );
+    const cities = [
+      { ...destination("dest-1", "TH", "Bangkok"), lat: 13.76, lng: 100.5 },
+      { ...destination("dest-2", "JP", "Sapporo"), lat: 43.06, lng: 141.35, position: 1 },
+    ];
+    const show = async (destinationId: string | null, destinations = cities) => {
+      const base = trip(true);
+      const days = [day("d1", 0, { date: today, destinationId })];
+      const { element } = renderInTrip(
+        () => <Plan />,
+        { ...base, destinations, days },
+        {
+          path: "/trips/$tripId/plan",
+          initial: "/trips/trip-1/plan",
+        },
+      );
+      render(element);
+      await screen.findByRole("heading", { name: "Plan" });
+    };
+    await show(null);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(asked).toEqual([]);
+    cleanup();
+    await show("dest-1");
+    expect(await screen.findByText(/Sunny, 22° to 30°C/)).toBeInTheDocument();
+    cleanup();
+    // With one city there's no doubt whose weather it is.
+    await show(null, cities.slice(0, 1));
+    expect(await screen.findByText(/Sunny, 22° to 30°C/)).toBeInTheDocument();
   });
 
   it("gives editors the edit controls", async () => {

@@ -2,8 +2,9 @@
  * Builds public/climate/<COUNTRY>.json: the official monthly averages behind "Usually" on the
  * weather card. They come from the World Weather Information Service, where national weather
  * services publish their own cities' averages through the WMO. Its terms ask that the source is
- * credited and the figures are reproduced accurately, so nothing is rounded or adjusted here; a
- * city with a missing or impossible figure is left out. climate-extra.json adds places the WMO's
+ * credited and the figures are reproduced accurately, so no figure is rounded or adjusted here; a
+ * city with a missing or impossible figure is left out. Only wrong positions and heights, which
+ * decide who sees a city's averages, are corrected. climate-extra.json adds places the WMO's
  * service doesn't have, typed in from the official table each one links to.
  *
  *   node scripts/build-climate.mjs <folder for the downloads>
@@ -19,6 +20,60 @@ const HEADERS = { "User-Agent": "travel-planner-climate-build/1.0" };
 const folder = process.argv[2];
 if (!folder) throw new Error("Say where to keep the downloads.");
 mkdirSync(folder, { recursive: true });
+
+/**
+ * Cities the service puts in the wrong spot, some by hundreds of kilometres: Huatulco, a beach
+ * town, is given the position of Oaxaca City. Positions are the town's own, from GeoNames.
+ */
+const POSITIONS = {
+  1038: ["Mahackala", 42.978, 47.5],
+  1164: ["Chittagong", 22.338, 91.832],
+  1274: ["Wangdi Phodrang", 27.486, 89.899],
+  1284: ["Huatulco", 15.753, -96.134],
+  1287: ["Leon", 21.122, -101.683],
+  1340: ["Thaba-Tseka", -29.522, 28.608],
+  1459: ["Shahrekord", 32.326, 50.857],
+  1493: ["Lethem", 3.373, -59.8],
+  1914: ["Kerry", 51.949, -10.222],
+  2050: ["Kano", 12, 8.517],
+  2930: ["Tambacounda", 13.771, -13.667],
+  3504: ["Benin", 6.338, 5.626],
+};
+
+/**
+ * Heights in metres of towns whose position in the service is roughly right but falls on the
+ * hill or valley beside them, which would hide the town's averages from its own visitors.
+ */
+const HEIGHTS = {
+  5: ["Funchal", 112],
+  67: ["Vanadzor", 1314],
+  89: ["Pulau Pinang", 14],
+  109: ["Arequipa", 2397],
+  897: ["Gilgit", 1469],
+  911: ["Khorog", 2083],
+  1116: ["Turrialba", 674],
+  1189: ["Nueva Concepcion", 339],
+  1201: ["Merida", 1436],
+  1276: ["Mongar", 1800],
+  1312: ["Tuggeranong", 577],
+  1335: ["Mokhotlong", 2200],
+  1406: ["Madha", 60],
+  1579: ["Dharamsala", 1379],
+  1601: ["Kohima", 1448],
+  1794: ["Embu", 1329],
+  1860: ["Tianshui", 1153],
+  1868: ["Yushu", 3687],
+  1912: ["Ullapool", 16],
+  2072: ["Isola d'Elba", 152],
+  2158: ["Taunggyi", 1405],
+  2955: ["Samtse", 432],
+  2956: ["Thimphu", 2314],
+  2957: ["Trashigang", 1184],
+  2962: ["Ghorahi", 680],
+  2964: ["Jumla", 2327],
+  2983: ["Isoka", 1324],
+  3509: ["Jomsom", 2927],
+};
 
 /** Service names that differ from the browser's English country names. */
 const COUNTRY_NAMES = {
@@ -200,19 +255,38 @@ for (const [country, listed, id] of rows) {
   byCountry.set(code, file);
 }
 
-// Heights, so a hill town never borrows the averages of the plain below it.
 const all = [...byCountry.values()].flatMap((f) => f.cities);
+const byId = new Map(all.map((c) => [String(c.id), c]));
+/** The city a correction is for, unless the service has since given its number to another. */
+const corrected = (id, name) => {
+  const city = byId.get(id);
+  if (city?.name === name) return city;
+  console.log(`Correction for ${name} (${id}) no longer fits: it's ${city?.name ?? "gone"} now`);
+  return null;
+};
+for (const [id, [name, lat, lng]] of Object.entries(POSITIONS)) {
+  const city = corrected(id, name);
+  if (city) Object.assign(city, { lat, lng });
+}
+
+// Heights, so a hill town never borrows the averages of the plain below it. They are kept by
+// position, so a corrected position gets its own height.
+const spotOf = (c) => `${c.id}@${c.lat},${c.lng}`;
 const heights = join(folder, "elevations.json");
 const known = existsSync(heights) ? JSON.parse(readFileSync(heights, "utf8")) : {};
-const missing = all.filter((c) => known[c.id] === undefined);
+const missing = all.filter((c) => known[spotOf(c)] === undefined);
 for (let i = 0; i < missing.length; i += 100) {
   const part = missing.slice(i, i + 100);
   const query = `latitude=${part.map((c) => c.lat)}&longitude=${part.map((c) => c.lng)}`;
   const { elevation } = JSON.parse(await text(`https://api.open-meteo.com/v1/elevation?${query}`));
-  part.forEach((c, j) => (known[c.id] = Math.round(elevation[j])));
+  part.forEach((c, j) => (known[spotOf(c)] = Math.round(elevation[j])));
   writeFileSync(heights, JSON.stringify(known));
 }
-for (const c of all) c.elevation = known[c.id];
+for (const c of all) c.elevation = known[spotOf(c)];
+for (const [id, [name, metres]] of Object.entries(HEIGHTS)) {
+  const city = corrected(id, name);
+  if (city) city.elevation = metres;
+}
 
 const extra = JSON.parse(readFileSync(new URL("./climate-extra.json", import.meta.url), "utf8"));
 for (const [code, file] of Object.entries(extra))

@@ -1,17 +1,30 @@
 import { useCallback, useEffect, useState } from "react";
-import { getNormals, type Normals } from "@/lib/climate";
+import { getNormals, savedNormals, type Normals } from "@/lib/climate";
 import type { Destination } from "@/lib/model";
-import { getForecast, type Forecast } from "@/lib/weather";
+import { getForecast, savedForecast, type Forecast } from "@/lib/weather";
 
 export interface PlaceWeather {
   forecast: Forecast | null;
   normals: Normals | null;
-  loading: boolean;
-  /** Asks the service again, for when it couldn't be reached. */
+  /** Still asking for what isn't here yet. */
+  loading: { forecast: boolean; normals: boolean };
+  /** Asks again, for when something couldn't be reached. */
   retry: () => void;
 }
 
-/** Live and usual weather for a destination, refreshed when the app comes back to the front. */
+interface Found {
+  spot: string | null;
+  forecast: Forecast | null;
+  normals: Normals | null;
+  forecastDone: boolean;
+  normalsDone: boolean;
+}
+const NOTHING = { forecast: null, normals: null, forecastDone: false, normalsDone: false };
+
+/**
+ * Live and usual weather for a destination. What the device has shows at once; the newest replaces
+ * it when it arrives, and again when the app comes back to the front.
+ */
 export function usePlaceWeather(
   destination: Pick<Destination, "countryCode" | "lat" | "lng"> | null,
   { usual = true }: { usual?: boolean } = {},
@@ -20,32 +33,28 @@ export function usePlaceWeather(
   const lat = destination?.lat ?? null;
   const lng = destination?.lng ?? null;
   const spot = lat === null || lng === null ? null : `${countryCode}:${lat},${lng}`;
-  const [found, setFound] = useState<{
-    spot: string | null;
-    forecast: Forecast | null;
-    normals: Normals | null;
-    done: boolean;
-  }>({ spot: null, forecast: null, normals: null, done: false });
+  const [found, setFound] = useState<Found>({ spot: null, ...NOTHING });
   const [tries, setTries] = useState(0);
 
   useEffect(() => {
     if (lat === null || lng === null) return;
+    const at = { countryCode, lat, lng };
     let live = true;
+    const add = (part: Partial<Found>) => {
+      if (live) setFound((was) => ({ ...(was.spot === spot ? was : NOTHING), ...part, spot }));
+    };
     async function load() {
-      const forecast = await getForecast(lat!, lng!);
-      if (!live) return;
-      setFound((was) => ({
-        spot,
-        forecast,
-        normals: was.spot === spot ? was.normals : null,
-        done: !usual || (was.spot === spot && was.normals !== null),
-      }));
+      const saved = savedForecast(at.lat, at.lng);
+      const normals = usual ? savedNormals(at.lat, at.lng) : null;
+      add({ ...(saved && { forecast: saved }), ...(normals && { normals }) });
+      const asked = getForecast(at.lat, at.lng).then((forecast) => {
+        add({ forecast, forecastDone: true });
+        return forecast;
+      });
       if (!usual) return;
-      const normals = await getNormals(
-        { countryCode, lat: lat!, lng: lng! },
-        forecast?.elevation ?? null,
-      );
-      if (live) setFound({ spot, forecast, normals, done: true });
+      // The city's height comes with its forecast, and decides which averages fit.
+      const height = (saved ?? (await asked))?.elevation ?? null;
+      add({ normals: await getNormals(at, height), normalsDone: true });
     }
     void load();
     const again = () => {
@@ -60,11 +69,17 @@ export function usePlaceWeather(
     };
   }, [spot, countryCode, lat, lng, usual, tries]);
 
-  const mine = found.spot === spot ? found : null;
+  const mine = found.spot === spot ? found : NOTHING;
   return {
-    forecast: mine?.forecast ?? null,
-    normals: mine?.normals ?? null,
-    loading: spot !== null && !mine?.done,
-    retry: useCallback(() => setTries((n) => n + 1), []),
+    forecast: mine.forecast,
+    normals: mine.normals,
+    loading: {
+      forecast: spot !== null && !mine.forecastDone,
+      normals: spot !== null && !mine.normalsDone,
+    },
+    retry: useCallback(() => {
+      setFound((was) => ({ ...was, forecastDone: false, normalsDone: false }));
+      setTries((n) => n + 1);
+    }, []),
   };
 }

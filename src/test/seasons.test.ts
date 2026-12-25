@@ -52,6 +52,18 @@ describe("rainSeasons", () => {
       "dry 12-01",
     ]);
   });
+  it("keeps one short wet peak in a dry year, and joins months around one odd month", () => {
+    // Praia and Cancún.
+    expect(names([1, 2, 0, 0, 0, 1, 8, 60, 112, 21, 7, 8])).toEqual(["rainy 09-01", "dry 10-01"]);
+    expect(
+      names([136.4, 45.7, 52.7, 37.9, 88, 137.5, 57, 109.5, 224.6, 221.1, 131.6, 95.7]),
+    ).toEqual(["dry 02-01", "rainy 06-01"]);
+    // One wet month on its own, away from the real rainy season.
+    expect(names([20, 120, 20, 20, 20, 150, 200, 220, 200, 150, 20, 20])).toEqual([
+      "rainy 06-01",
+      "dry 11-01",
+    ]);
+  });
   it("names no season where every month is wet, or none is", () => {
     // Kuala Lumpur and Lima.
     expect(names([223, 198, 290, 285, 214, 141, 142, 165, 200, 267, 316, 285])).toEqual([
@@ -80,6 +92,20 @@ describe("staySeason", () => {
     expect(staySeason(four, "2027-06-14", "2027-06-20").change).toMatchObject({ when: "just" });
     expect(staySeason(four, "2027-06-15", "2027-06-20").change).toBeNull();
   });
+  it("counts the first day, and days of the stay already gone, as during it", () => {
+    const first = staySeason(four, "2027-06-01", "2027-06-08").change;
+    expect(first).toMatchObject({ when: "during", date: "2027-06-01" });
+    const begun = staySeason(four, "2027-06-03", "2027-06-10", "2027-05-28").change;
+    expect(begun).toMatchObject({ when: "during", date: "2027-06-01" });
+    expect(staySeason(four, "2027-06-03", "2027-06-10").change).toMatchObject({ when: "just" });
+    // Long under way: no longer changing.
+    expect(staySeason(four, "2027-07-20", "2027-07-30", "2027-05-28").change).toBeNull();
+  });
+  it("lists the seasons rather than one change on a stay through three", () => {
+    const { seasons, change } = staySeason(four, "2027-02-20", "2027-06-10");
+    expect(seasons.map((s) => s.name)).toEqual(["Winter", "Spring", "Summer"]);
+    expect(change).toBeNull();
+  });
   it("works over New Year and through several seasons", () => {
     expect(staySeason(four, "2026-12-28", "2027-01-05").seasons.map((s) => s.name)).toEqual([
       "Winter",
@@ -103,6 +129,11 @@ describe("spellTiming", () => {
       to: "2027-04-30",
     });
     expect(spellTiming(wet, "2027-07-01", "2027-07-08").state).toBe("outside");
+  });
+  it("takes the end of February to include the 29th", () => {
+    const spell = { from: "12-01", to: "02-28" };
+    expect(spellTiming(spell, "2028-02-20", "2028-02-29").state).toBe("all");
+    expect(spellTiming(spell, "2027-02-20", "2027-03-01").state).toBe("part");
   });
   it("calls two weeks either side near", () => {
     expect(spellTiming(wet, "2027-05-14", "2027-05-20").state).toBe("near");
@@ -147,6 +178,22 @@ describe("rainyAnswer", () => {
     expect(rainySpells({ seasons, rains: [] })).toEqual([
       { name: "Rainy season", from: "11-01", to: "04-30" },
     ]);
+  });
+  it("doesn't pass off a very wet month as dry because it's outside the season", () => {
+    const rain = [60, 57, 116, 134, 140, 168, 156, 155, 225, 235, 96, 58];
+    expect(ask(official(TOKYO), "2027-10-08", "2027-10-16", rain)).toMatchObject({
+      state: "still-wet",
+      months: [9],
+      spells: [{ from: "06-07" }],
+    });
+    // Cherry blossom time gets 116 mm, but no more than an average month.
+    expect(ask(official(TOKYO), "2027-03-25", "2027-03-31", rain)).toMatchObject({
+      state: "no",
+      dry: false,
+    });
+    expect(
+      ask(official(TOKYO), "2027-01-10", "2027-02-10", [...rain].fill(59, 0, 2)),
+    ).toMatchObject({ state: "no", dry: true });
   });
   it("falls back to the wettest months where no season has a name", () => {
     const paris = seasonsFor({ countryCode: "FR", lat: 48.86, lng: 2.35 }, null)!;

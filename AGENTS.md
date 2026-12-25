@@ -67,10 +67,11 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   too soon would run out before the trip, and `closes` for the government's own last day. "Done" is
   a ticked line with exactly the permit's name on the person's own checklist.
 - Weather (`src/lib/weather.ts`, Open-Meteo) is asked for by the browser with a city's rounded
-  coordinates, at most hourly. Its free tier is for apps without ads or paid plans, and its licence
-  needs the visible "Weather data by Open-Meteo.com" link wherever a figure of theirs shows on the
-  trip's home. A forecast never reaches past what the service gives, and an average is never called
-  a forecast.
+  coordinates, at most hourly, two requests at a time through `askOpenMeteo` (the free service
+  refuses more than five at once). Its free tier is for apps without ads or paid plans, and its
+  licence needs the visible "Weather data by Open-Meteo.com" link on every screen that shows a
+  figure of theirs. A forecast never reaches past what the service gives, and an average is never
+  called a forecast.
 - "What's usual" is official monthly averages: `public/climate/*.json`, written only by
   `scripts/build-climate.mjs` (run it about once a year; `scripts/climate-extra.json` holds the few
   places it can't download). The WMO's terms ask for credit and unchanged figures. Places without an

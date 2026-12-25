@@ -76,6 +76,10 @@ export function DayView({
 
   const destination =
     trip.destinations.find((d) => d.id === day.destinationId) ?? trip.destinations[0];
+  // Never another city's weather: a day without a city shows none, unless there's only one.
+  const weatherAt =
+    trip.destinations.find((d) => d.id === day.destinationId) ??
+    (trip.destinations.length === 1 ? trip.destinations[0] : undefined);
   const useGrab = destination ? GRAB_COUNTRIES.has(destination.countryCode) : false;
 
   // Places that make sense as a starting point come first.
@@ -109,7 +113,7 @@ export function DayView({
               {heading}
             </h2>
             {day.label && <p className="text-sm text-muted-foreground">{day.label}</p>}
-            {day.date && destination && <DayWeather date={day.date} destination={destination} />}
+            {day.date && weatherAt && <DayWeather date={day.date} destination={weatherAt} />}
           </div>
           {canEdit && (
             <button

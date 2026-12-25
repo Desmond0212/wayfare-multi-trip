@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { destination } from "@/test/plan-fixtures";
 import {
+  askOpenMeteo,
+  chanceText,
   dateIn,
   daySky,
   forecastFor,
   getForecast,
   parseForecast,
   placeStays,
+  savedForecast,
   skyFromCode,
   skyLabel,
   type Forecast,
@@ -55,6 +58,12 @@ describe("skies", () => {
     expect(skyLabel("clear", false)).toBe("Clear");
     expect(skyLabel("rain")).toBe("Rain");
   });
+  it("calls the chance snow when it's too cold for rain", () => {
+    expect(chanceText({ chance: 31.4, sky: "partly", high: -5 })).toBe("31% snow");
+    expect(chanceText({ chance: 60, sky: "snow", high: 2 })).toBe("60% snow");
+    expect(chanceText({ chance: 60, sky: "sleet", high: -1 })).toBe("60% rain");
+    expect(chanceText({ chance: 5, sky: "clear", high: 12 })).toBe("5% rain");
+  });
   it("shows a rainy day only when rain is likely or adds up", () => {
     expect(daySky(63, 80, 6, 90)).toBe("rain");
     expect(daySky(95, 35, 4, 60)).toBe("thunder");
@@ -63,6 +72,11 @@ describe("skies", () => {
     expect(daySky(80, 35, 0.2, 50)).toBe("partly");
     expect(daySky(63, 10, 0, null)).toBe("cloudy");
     expect(daySky(63, null, 2, 90)).toBe("rain");
+    // One overcast hour in a sunny day, and a day that stays grey.
+    expect(daySky(3, 0, 0, 20)).toBe("clear");
+    expect(daySky(3, 0, 0, 50)).toBe("partly");
+    expect(daySky(3, 0, 0, 90)).toBe("cloudy");
+    expect(daySky(3, 0, 0, null)).toBe("cloudy");
     // Morning fog that clears.
     expect(daySky(45, 0, 0, 20)).toBe("clear");
     expect(daySky(2, 0, 0, 90)).toBe("partly");
@@ -140,6 +154,58 @@ describe("getForecast", () => {
     expect(await at(35.68, { now: NOW + 49 * HOUR })).toBeNull();
   });
 
+  it("gives up on a hanging request and shows the saved copy", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => reply(answer())),
+    );
+    await at(35.68);
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_url: string, { signal }: RequestInit) =>
+          new Promise((_, reject) =>
+            signal!.addEventListener("abort", () => reject(signal!.reason)),
+          ),
+      ),
+    );
+    const asked = at(35.68, { now: NOW + 3 * HOUR });
+    expect(savedForecast(35.68, 139.76, NOW + 3 * HOUR)?.fetchedAt).toBe(NOW);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await asked)?.fetchedAt).toBe(NOW);
+    vi.useRealTimers();
+  });
+
+  it("asks two at a time, with forecasts before anything slower", async () => {
+    const order: string[] = [];
+    const done: (() => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (url: string) =>
+          new Promise<Response>((resolve) => {
+            order.push(url);
+            done.push(() => resolve(reply({})));
+          }),
+      ),
+    );
+    const all = [
+      askOpenMeteo("a", 10),
+      askOpenMeteo("b", 10),
+      askOpenMeteo("history", 30, true),
+      askOpenMeteo("c", 10),
+    ];
+    await vi.waitFor(() => expect(order).toEqual(["a", "b"]));
+    done[0]!();
+    await vi.waitFor(() => expect(order).toEqual(["a", "b", "c"]));
+    done[1]!();
+    done[2]!();
+    await vi.waitFor(() => expect(order).toEqual(["a", "b", "c", "history"]));
+    done[3]!();
+    await Promise.all(all);
+  });
+
   it("doesn't take an error or a strange answer for weather", async () => {
     vi.stubGlobal(
       "fetch",
@@ -207,7 +273,21 @@ describe("placeStays", () => {
     expect(short(placeStays(trip, [kyoto, tokyo], days))).toEqual([
       "t 03-12 03-14",
       "k 03-15 03-15",
-      "t 03-16 03-16",
+      "t 03-16 03-19",
+    ]);
+  });
+  it("keeps days without a place with the one before, to the end of the trip", () => {
+    const days = [day("2027-03-12", "t"), day("2027-03-13", null), day("2027-03-16", "k")];
+    expect(short(placeStays(trip, [tokyo, kyoto], days))).toEqual([
+      "t 03-12 03-15",
+      "k 03-16 03-19",
+    ]);
+    // The rest of the trip may be meant for a place that has no days yet.
+    const osaka = { ...destination("o", "JP", "Osaka"), position: 2 };
+    expect(short(placeStays(trip, [tokyo, kyoto, osaka], days))).toEqual([
+      "t 03-12 03-15",
+      "k 03-16 03-16",
+      "o 03-12 03-19",
     ]);
   });
   it("uses the whole trip for one place, and for a place without days", () => {

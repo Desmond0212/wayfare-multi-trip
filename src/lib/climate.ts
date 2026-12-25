@@ -6,7 +6,7 @@
  * A place too far from such a city, or much higher or lower than it, gets an estimate from ten
  * years of modelled weather (Open-Meteo's archive) instead, and the screen says so.
  */
-import { spotKey } from "@/lib/weather";
+import { askOpenMeteo, spotKey } from "@/lib/weather";
 import { distanceKm } from "@/lib/places";
 
 export const CLIMATE_URL = "https://worldweather.wmo.int/";
@@ -139,7 +139,9 @@ export function daysInMonth(month: number): number {
   return LENGTHS[month] ?? 30;
 }
 
-function readCache(key: string, now: number): Normals | null {
+/** The copy on the device, if it's recent enough. */
+export function savedNormals(lat: number, lng: number, now = Date.now()): Normals | null {
+  const key = spotKey(lat, lng);
   if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(CACHE_PREFIX + key);
@@ -176,13 +178,14 @@ async function estimate(lat: number, lng: number, now: Date): Promise<Normals | 
   const last = now.getUTCFullYear() - 1;
   const first = last - MODEL_YEARS + 1;
   const [y, x] = spotKey(lat, lng).split(",");
-  const response = await fetch(
+  const answer = await askOpenMeteo(
     `https://archive-api.open-meteo.com/v1/archive?latitude=${y}&longitude=${x}` +
       `&start_date=${first}-01-01&end_date=${last}-12-31` +
       "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=auto",
+    30,
+    true,
   );
-  if (!response.ok) throw new Error(String(response.status));
-  const months = monthlyFromDaily((await response.json()) as ArchiveAnswer, lat);
+  const months = monthlyFromDaily(answer as ArchiveAnswer, lat);
   return months && { ...months, source: { kind: "estimate", years: `${first}-${last}` } };
 }
 
@@ -195,7 +198,7 @@ export function getNormals(
   now = new Date(),
 ): Promise<Normals | null> {
   const key = spotKey(spot.lat, spot.lng);
-  const saved = readCache(key, now.getTime());
+  const saved = savedNormals(spot.lat, spot.lng, now.getTime());
   if (saved) return Promise.resolve(saved);
   const already = running.get(key);
   if (already) return already;

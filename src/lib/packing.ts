@@ -62,21 +62,29 @@ export function packingFor(input: PackingInput): PackingItem[] {
   const shares = months.flatMap((m) =>
     m.rainDays === null ? [] : [m.rainDays / daysInMonth(m.month)],
   );
-  if (forecast.length >= 3) shares.push(wetForecast / forecast.length);
+  // A few days of forecast say little about a longer stay, but everything about their own.
+  if (covered || forecast.length >= 3) shares.push(wetForecast / forecast.length);
   const share = shares.length ? Math.max(...shares) : null;
   const inRains =
     !covered &&
     (rainy?.state === "yes" || rainy?.state === "partly" || rainy?.state === "always-wet");
+  const water = coldest <= 0 ? "Rain or snow" : "Rain";
+  const ofDays = (n: number, all: number) => `${n} of ${all} day${all === 1 ? "" : "s"}`;
+  const tenth = Math.max(1, Math.round((share ?? 0) * 10));
   const why = covered
-    ? `Rain is likely on ${wetForecast} of ${forecast.length} days`
+    ? `${water} is likely on ${ofDays(wetForecast, forecast.length)}`
     : inRains
       ? rainy?.state === "always-wet"
         ? "It rains here all year"
         : "Your dates are in the rainy season"
       : share !== null
-        ? `Rain on about ${Math.max(1, Math.round(share * 10))} days in 10`
+        ? `${water} on about ${tenth} day${tenth === 1 ? "" : "s"} in 10`
         : null;
-  if (inRains || (share !== null && share >= 0.4)) {
+  const often = inRains || (share !== null && share >= 0.4);
+  // Too cold for rain: an umbrella is little use in snow.
+  if (warmest <= 2 && why && (often || (share !== null && share >= 0.12))) {
+    add("Clothing", "Waterproof outer layer", why);
+  } else if (often) {
     add("Clothing", "Umbrella and a light raincoat", why!);
     if (coldest >= 8) add("Clothing", "Shoes that dry quickly", "Streets stay wet after rain");
   } else if (wetForecast > 0 || (share !== null && share >= 0.12)) {
@@ -84,7 +92,7 @@ export function packingFor(input: PackingInput): PackingItem[] {
       "Clothing",
       "Small umbrella",
       covered || share === null
-        ? `Rain is likely on ${wetForecast} of ${forecast.length} days`
+        ? `${water} is likely on ${ofDays(wetForecast, forecast.length)}`
         : why!,
     );
   }

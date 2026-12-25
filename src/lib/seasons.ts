@@ -52,6 +52,8 @@ export interface Spell {
 export interface Source {
   name: string;
   url: string;
+  /** "PDF, 153 MB", for a link that would cost someone on mobile data. */
+  size?: string;
 }
 
 export interface Zone {
@@ -116,10 +118,11 @@ export function rainSeasons(rain: number[]): Season[] {
   if (min >= 80 || max < min * 2) return allYear;
   const month = (i: number) => (i + 12) % 12;
   const raw = rain.map((mm) => mm >= Math.min(100, max * 0.6) && mm >= average * 0.75);
-  // One odd month between two alike isn't a season of its own.
-  const wet = raw.map((isWet, i) =>
-    raw[month(i - 1)] === raw[month(i + 1)] ? raw[month(i - 1)]! : isWet,
-  );
+  // One odd month isn't a season of its own: first a drier month between two wet ones is counted
+  // as wet, then a wet month still on its own is dropped, unless it's the only one there is.
+  const filled = raw.map((isWet, i) => isWet || (raw[month(i - 1)]! && raw[month(i + 1)]!));
+  const kept = filled.map((isWet, i) => isWet && (filled[month(i - 1)]! || filled[month(i + 1)]!));
+  const wet = kept.some(Boolean) ? kept : filled;
   const starts = wet.flatMap((isWet, i) => (isWet === wet[month(i - 1)] ? [] : [i]));
   if (!starts.length) return allYear;
   return starts.map((start, n) => {
@@ -131,8 +134,7 @@ export function rainSeasons(rain: number[]): Season[] {
       total += rain[month(i)]!;
       count += 1;
     }
-    // 60 mm is the usual line for a dry month in the tropics.
-    return total / count < 60
+    return total / count < DRY_MONTH
       ? { kind: "dry", name: "Dry season", from }
       : { kind: "drier", name: "Less rainy months", from };
   });
@@ -222,7 +224,8 @@ function startsAround(seasons: Season[], from: string, to: string) {
   return starts.sort((a, b) => a.date.localeCompare(b.date));
 }
 
-export function staySeason(seasons: Season[], from: string, to: string): StaySeason {
+/** `begin` is the stay's first day, when `from` is today and the stay is already under way. */
+export function staySeason(seasons: Season[], from: string, to: string, begin = from): StaySeason {
   const only = seasons[0];
   if (seasons.length < 2) return { seasons: only ? [only] : [], change: null };
   const starts = startsAround(seasons, from, to);
@@ -238,12 +241,14 @@ export function staySeason(seasons: Season[], from: string, to: string): StaySea
     after: at(i),
     date: starts[i]!.date,
   });
+  // Through three seasons or more, the list of them says it better than one change.
   let change: SeasonChange | null = null;
+  if (lastIndex > firstIndex + 1) return { seasons: touched, change };
   if (lastIndex > firstIndex) change = changeAt(firstIndex + 1, "during");
   else if (starts[lastIndex + 1]!.date <= addDays(to, CHANGE_DAYS))
     change = changeAt(lastIndex + 1, "soon");
   else if (addDays(starts[firstIndex]!.date, CHANGE_DAYS) > from)
-    change = changeAt(firstIndex, "just");
+    change = changeAt(firstIndex, starts[firstIndex]!.date >= begin ? "during" : "just");
   return { seasons: touched, change };
 }
 
@@ -262,7 +267,9 @@ export function spellTiming(
   let near: SpellTiming | null = null;
   for (let year = Number(from.slice(0, 4)) - 1; year <= Number(to.slice(0, 4)); year++) {
     const start = `${year}-${spell.from}`;
-    const end = `${spell.to < spell.from ? year + 1 : year}-${spell.to}`;
+    const endYear = spell.to < spell.from ? year + 1 : year;
+    // "Until the end of February" includes the 29th.
+    const end = spell.to === "02-28" ? addDays(`${endYear}-03-01`, -1) : `${endYear}-${spell.to}`;
     if (start <= from && end >= to) return { state: "all", from: start, to: end };
     if (start <= to && end >= from) return { state: "part", from: start, to: end };
     if (start <= addDays(to, CHANGE_DAYS) && end >= addDays(from, -CHANGE_DAYS))
@@ -298,10 +305,12 @@ export type RainyAnswer =
    * when one follows another, like Taiwan's plum rains and summer rains.
    */
   | { state: "yes" | "partly" | "close"; spells: Spell[] }
-  /** Not then: `spells` says when it is. */
-  | { state: "no"; spells: Spell[] }
+  /** Not then: `spells` says when it is. `dry` when the dates usually get little rain. */
+  | { state: "no"; spells: Spell[]; dry: boolean }
+  /** Not then either, but `months` of the stay are among the wettest all the same. */
+  | { state: "still-wet"; spells: Spell[]; months: number[] }
   /** No rainy season with dates of its own, but some months get far more rain than others. */
-  | { state: "wettest"; months: number[]; stay: "all" | "part" | "none" }
+  | { state: "wettest"; months: number[]; stay: "all" | "part" | "none"; dry: boolean }
   /** Much the same rain all year. */
   | { state: "even" }
   /** Rain in every month, or hardly any in any of them. */
@@ -329,7 +338,30 @@ export function rainyAnswer(
     return { state: dry > to ? "yes" : "partly", spells: during.map((d) => d.spell) };
   }
   const close = timed.find((t) => t.timing.state === "near");
-  return close ? { state: "close", spells: [close.spell] } : { state: "no", spells };
+  if (close) return { state: "close", spells: [close.spell] };
+  const stillWet = rain ? wetMonths(rain, from, to) : [];
+  return stillWet.length
+    ? { state: "still-wet", spells, months: stillWet }
+    : { state: "no", spells, dry: isDry(rain, from, to) };
+}
+
+/** The usual line for a dry month, in mm. */
+const DRY_MONTH = 60;
+
+function isDry(rain: number[] | null, from: string, to: string): boolean {
+  return rain !== null && monthsOf(from, to).every(({ month }) => rain[month]! < DRY_MONTH);
+}
+
+/**
+ * Months of the stay that get a lot of rain without being in a named season, like Tokyo's October:
+ * at least 100 mm, and either among the three wettest or well above the average month.
+ */
+function wetMonths(rain: number[], from: string, to: string): number[] {
+  const wettest = rainExtremes(rain, "wettest");
+  const average = rain.reduce((sum, mm) => sum + mm, 0) / 12;
+  return monthsOf(from, to)
+    .map(({ month }) => month)
+    .filter((m) => rain[m]! >= 100 && (wettest.includes(m) || rain[m]! >= 1.2 * average));
 }
 
 /** A year with less rain than this (mm) is a desert's. */
@@ -343,7 +375,7 @@ function wettestAnswer(rain: number[], from: string, to: string): RainyAnswer {
   if (total(months) < 2 * total(rainExtremes(rain, "driest"))) return { state: "even" };
   const touched = monthsOf(from, to).map((m) => months.includes(m.month));
   const stay = touched.every(Boolean) ? "all" : touched.some(Boolean) ? "part" : "none";
-  return { state: "wettest", months, stay };
+  return { state: "wettest", months, stay, dry: isDry(rain, from, to) };
 }
 
 /** The months a stay touches (0 = January), with its days in each. */

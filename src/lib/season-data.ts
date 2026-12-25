@@ -84,14 +84,16 @@ const PAGASA = {
 const PAGASA_MAP = {
   name: "PAGASA climate map",
   url: "https://pubfiles.pagasa.dost.gov.ph/pagasaweb/files/climate/climate-final-3.jpg",
+  size: "image, 27 MB",
 };
 const BMKG = {
   name: "BMKG",
   url: "https://content.bmkg.go.id/wp-content/uploads/Buku-PMK26.pdf",
+  size: "PDF, 153 MB",
 };
-const CMA_MEIYU = {
-  name: "China Meteorological Administration",
-  url: "https://www.cma.gov.cn/ztbd/2024zt/20240402/2023032402/202406/t20240620_6362160.html",
+const CHINA_WEATHER = {
+  name: "China Weather (CMA)",
+  url: "https://news.weather.com.cn/2026/07/4720881.shtml",
 };
 const CMA_MEIYU_2023 = {
   name: "China Meteorological Administration",
@@ -136,7 +138,12 @@ const india = (
   ...where,
   seasons: [
     season("cool", "01-01", "Winter"),
-    season("hot", "03-01", "Hot season", "Very hot inland, with dust or thunderstorms."),
+    season(
+      "hot",
+      "03-01",
+      "Hot season",
+      "Very hot on the plains, with dust or thunderstorms. Hill towns stay much cooler.",
+    ),
     season("rainy", arrives, "Monsoon", "Heavy rain can flood roads and delay trains and flights."),
     season("dry", leaves, "After the monsoon"),
   ],
@@ -149,6 +156,7 @@ const LANKA = {
 const KENYA = {
   name: "Kenya Meteorological Department",
   url: "https://meteo.go.ke/documents/67/State_of_the_Climate_Kenya_2022.pdf",
+  size: "PDF, 18 MB",
 };
 const SAWS = {
   name: "South African Weather Service",
@@ -327,6 +335,7 @@ export const ZONES: Zone[] = [
     },
   },
   {
+    // The peak months: hko.gov.hk/en/cis/climahk.htm
     country: "HK",
     area: "Hong Kong",
     seasons: "four",
@@ -426,12 +435,14 @@ export const ZONES: Zone[] = [
     },
     [[30.59, 114.31]],
   ),
-  meiyu("the Yangtze region", "06-09", "07-16", CMA_MEIYU, [
-    [31.82, 117.23],
+  meiyu("Huangshan, Nanchang and Changsha", "06-09", "07-10", CHINA_WEATHER, [
     [30.13, 118.17],
-    [30.69, 111.29],
     [28.68, 115.86],
     [28.23, 112.94],
+  ]),
+  meiyu("Yichang and the middle Yangtze", "06-14", "07-16", CHINA_WEATHER, [[30.69, 111.29]]),
+  meiyu("Hefei and the area north of the Yangtze", "06-23", "07-14", CHINA_WEATHER, [
+    [31.82, 117.23],
   ]),
   {
     // The start is on the linked page; the usual end, 14 October, follows from the 2024 review
@@ -568,28 +579,50 @@ export const ZONES: Zone[] = [
   },
   {
     country: "VN",
-    area: "Vietnam's central coast",
+    area: "Hue and Vietnam's north-central coast",
     near: [
-      [16.05, 108.2],
-      [15.88, 108.33],
       [16.46, 107.59],
       [17.47, 106.6],
       [18.67, 105.69],
-      [15.12, 108.8],
-      [13.78, 109.22],
-      [13.09, 109.3],
-      [12.24, 109.19],
     ],
     seasons: [
       season(
         "rainy",
         "08-01",
         "Rainy season",
-        "Later than the rest of Vietnam, and often only from September. Heaviest in October around Da Nang and November around Nha Trang, when floods can happen.",
+        "Later than in Hanoi. October is usually the wettest month, and floods can happen.",
       ),
       season("dry", "01-01", "Dry season"),
     ],
     source: IMHEN,
+  },
+  {
+    // The start is on the linked page; the ministry's climate report (IMHEN above) counts the
+    // season to December.
+    country: "VN",
+    area: "Da Nang, Nha Trang and the south-central coast",
+    near: [
+      [16.05, 108.2],
+      [15.88, 108.33],
+      [15.12, 108.8],
+      [13.78, 109.22],
+      [13.09, 109.3],
+      [12.24, 109.19],
+      [11.57, 108.99],
+    ],
+    seasons: [
+      season(
+        "rainy",
+        "09-01",
+        "Rainy season",
+        "Heaviest in October around Da Nang and November around Nha Trang, when floods can happen.",
+      ),
+      season("dry", "01-01", "Dry season"),
+    ],
+    source: {
+      name: "Viet Nam National Centre for Hydro-Meteorological Forecasting",
+      url: "https://kttv.gov.vn/upload/khihau/2026/6/15/dbqg_khhm_20260615_1500-1.pdf",
+    },
   },
   {
     country: "VN",
@@ -683,7 +716,7 @@ export const ZONES: Zone[] = [
         "rainy",
         "05-16",
         "Rainy season",
-        "Lasts until December here, and October to December are the wettest months.",
+        "Lasts until December here. May to September usually brings moderate rain; October to December are by far the wettest months.",
       ),
       season("cool", "01-01", "Cool season"),
       season("hot", "02-16", "Hot season"),
@@ -733,6 +766,7 @@ export const ZONES: Zone[] = [
   // Malaysia, Singapore, Brunei. Malaysia's other coasts follow their own monthly rain, which
   // differs from town to town more than the national summary does.
   {
+    // The monsoon's own months (November to March): met.gov.my/en/pendidikan/fenomena-cuaca/
     country: "MY",
     area: "the east coast of Peninsular Malaysia",
     within: 90,
@@ -749,10 +783,15 @@ export const ZONES: Zone[] = [
       season(
         "rainy",
         "11-01",
-        "Northeast monsoon",
-        "The wettest weeks, with rough seas. Many island resorts and boats close.",
+        "Wettest months",
+        "The northeast monsoon brings heavy rain. Check that your island resort and boat are running.",
       ),
-      season("drier", "02-01", "Less rainy months"),
+      season(
+        "drier",
+        "02-01",
+        "Less rainy months",
+        "The northeast monsoon itself lasts until March.",
+      ),
       season("between", "10-01", "Between monsoons", "Storms build up again."),
     ],
     source: METMALAYSIA,
@@ -849,6 +888,8 @@ export const ZONES: Zone[] = [
       [12.0, 120.2],
       [11.18, 119.39],
       [10.72, 122.56],
+      [15.49, 120.97],
+      [14.17, 121.24],
     ],
     seasons: [
       season("rainy", "06-01", "Rainy season", "July to September are usually the wettest."),
@@ -867,18 +908,30 @@ export const ZONES: Zone[] = [
       [12.97, 124.0],
       [11.61, 125.43],
       [14.11, 122.96],
+      [15.76, 121.56],
+      [14.75, 121.65],
     ],
     seasons: [
-      season("rainy", "12-01", "Wettest months"),
+      season(
+        "rainy",
+        "11-01",
+        "Wettest months",
+        "Heavy rain often starts in October around Bicol, and lasts into March around Surigao and Siargao.",
+      ),
       season("drier", "03-01", "Less rainy months", "There's no real dry season on this side."),
     ],
-    source: PAGASA_MAP,
+    source: {
+      name: "PAGASA",
+      url: "https://www.pagasa.dost.gov.ph/information/climate-change-in-the-philippines",
+    },
   },
   {
     country: "PH",
     area: "the central Philippines",
     near: [
       [10.32, 123.89],
+      [9.94, 123.4],
+      [9.31, 123.31],
       [10.68, 122.95],
       [11.97, 121.92],
       [9.74, 118.74],
@@ -996,7 +1049,6 @@ export const ZONES: Zone[] = [
       [7.29, 80.63],
       [6.95, 80.79],
       [7.21, 79.84],
-      [6.87, 81.05],
     ],
     seasons: [
       season("between", "03-01", "Between monsoons", "Warm, with afternoon thunderstorms."),
@@ -1018,8 +1070,11 @@ export const ZONES: Zone[] = [
   },
   {
     country: "LK",
-    area: "the north and east of Sri Lanka",
+    area: "the north, east and southeast of Sri Lanka",
     near: [
+      [6.87, 81.05],
+      [6.28, 81.29],
+      [6.12, 81.12],
       [9.66, 80.01],
       [8.58, 81.23],
       [7.72, 81.7],
@@ -1410,6 +1465,8 @@ const JMA_TYPHOONS = {
   name: "Japan Meteorological Agency",
   url: "https://www.data.jma.go.jp/typhoon/statistics/average/average.html",
 };
+/** The Japanese page counts the whole region's storms, not the ones that reach each country. */
+const WIDER_PACIFIC = "Most typhoons in this part of the Pacific come from July to October.";
 /** By staff of Vietnam's national forecasting centre, from its 1992-2022 storm records. */
 const VIETNAM_STORMS = {
   name: "Vietnam Journal of Marine Science and Technology",
@@ -1438,6 +1495,7 @@ export const STORMS: StormZone[] = [
     name: "Typhoon season",
     from: "07-01",
     to: "10-31",
+    note: WIDER_PACIFIC,
     source: JMA_TYPHOONS,
   },
   {
@@ -1487,6 +1545,7 @@ export const STORMS: StormZone[] = [
     name: "Typhoon season",
     from: "07-01",
     to: "10-31",
+    note: WIDER_PACIFIC,
     source: JMA_TYPHOONS,
   },
   {
@@ -1501,14 +1560,17 @@ export const STORMS: StormZone[] = [
     },
   },
   {
+    // The months PAGASA calls active; it counts July to October as the peak.
     countries: ["PH"],
     name: "Typhoon season",
-    from: "07-01",
-    to: "10-31",
+    from: "05-01",
+    to: "12-31",
+    peak: "July to October",
     note: "A typhoon is possible in any month.",
     source: {
       name: "PAGASA",
-      url: "https://www.pagasa.dost.gov.ph/climate/tropical-cyclone-information",
+      url: "https://pubfiles.pagasa.dost.gov.ph/pagasaweb/files/tamss/weather/tcsummary/PAGASA_ARTC_2021_rev1.pdf",
+      size: "PDF, 18 MB",
     },
   },
   {

@@ -87,6 +87,27 @@ describe("packingFor", () => {
       "Umbrella and a light raincoat: Your dates are in the rainy season",
     );
   });
+  it("doesn't take one wet day of forecast for the whole of a long stay", () => {
+    const wet = day({ chance: 95, wet: 40 });
+    expect(pack({ forecast: [wet], months: [month({ rainDays: 1 })] })).toContain(
+      "Small umbrella: Rain on about 1 day in 10",
+    );
+  });
+  it("packs for real rain on a short stay, and for snow rather than rain in the cold", () => {
+    const wet = day({ chance: 95, wet: 40 });
+    expect(pack({ forecast: [wet, wet], covered: true })).toContain(
+      "Umbrella and a light raincoat: Rain is likely on 2 of 2 days",
+    );
+    expect(pack({ forecast: [wet], covered: true })).toContain(
+      "Umbrella and a light raincoat: Rain is likely on 1 of 1 day",
+    );
+    expect(pack({ months: [month({ rainDays: 4 })] })).toContain(
+      "Small umbrella: Rain on about 1 day in 10",
+    );
+    const sapporo = pack({ months: [month({ high: 0.4, low: -6, rainDays: 16 })] });
+    expect(sapporo).toContain("Waterproof outer layer: Rain or snow on about 5 days in 10");
+    expect(sapporo.join()).not.toContain("mbrella");
+  });
   it("adds snow, sun, heat and storm advice from the numbers", () => {
     expect(pack({ forecast: [day({ sky: "snow", high: 1, low: -4 })], covered: true })).toContain(
       "Waterproof shoes with good grip: Snow is forecast",

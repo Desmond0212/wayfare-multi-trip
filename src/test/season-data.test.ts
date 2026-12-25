@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { daysInMonth, type ClimateFile } from "@/lib/climate";
+import { daysInMonth, nearestCity, type ClimateFile } from "@/lib/climate";
 import { STORMS, ZONES } from "@/lib/season-data";
 import { seasonsFor, spellTiming, staySeason, zoneFor } from "@/lib/seasons";
 
@@ -102,10 +102,21 @@ describe("official seasons", () => {
     ["CN", 31.23, 121.47, "Shanghai"],
     ["CN", 39.9, 116.4, "Beijing and northern China"],
     ["VN", 21.03, 105.85, "Hanoi and the Red River Delta"],
-    ["VN", 15.88, 108.33, "Vietnam's central coast"],
+    ["VN", 16.46, 107.59, "Hue and Vietnam's north-central coast"],
+    ["VN", 15.88, 108.33, "Da Nang, Nha Trang and the south-central coast"],
+    ["VN", 11.57, 108.99, "Da Nang, Nha Trang and the south-central coast"],
     ["VN", 10.78, 106.7, "Ho Chi Minh City and the south"],
     ["TH", 9.51, 100.01, "Koh Samui and the southern Gulf coast"],
     ["PH", 10.72, 122.56, "Manila and the western Philippines"],
+    ["PH", 15.49, 120.97, "Manila and the western Philippines"],
+    ["PH", 15.76, 121.56, "the Pacific side of the Philippines"],
+    ["PH", 9.31, 123.31, "the central Philippines"],
+    ["PH", 9.65, 123.86, "Bohol, Leyte and Mindanao"],
+    ["LK", 6.87, 81.05, "the north, east and southeast of Sri Lanka"],
+    ["LK", 6.28, 81.29, "the north, east and southeast of Sri Lanka"],
+    ["LK", 6.97, 80.77, "Colombo, Galle and the hill country"],
+    ["LK", 5.95, 80.46, "Colombo, Galle and the hill country"],
+    ["CN", 31.82, 117.23, "Hefei and the area north of the Yangtze"],
     ["US", 21.31, -157.86, "Hawaii"],
   ])("puts %s %f,%f in %s", (countryCode, lat, lng, area) => {
     expect(zoneFor({ countryCode, lat, lng })?.area).toBe(area);
@@ -126,6 +137,8 @@ describe("official seasons", () => {
     expect(storms("VN", 16.05, 108.2)).toEqual(["Typhoon season 06-01"]);
     expect(storms("VN", 12.24, 109.19)).toEqual(["Typhoon season 09-01"]);
     expect(storms("VN", 10.78, 106.7)).toEqual([]);
+    // Not only in its peak months: December's have been among the worst.
+    expect(storms("PH", 10.32, 123.89)).toEqual(["Typhoon season 05-01"]);
     expect(storms("US", 25.76, -80.19)).toEqual(["Hurricane season 06-01"]);
     expect(storms("US", 40.71, -74.01)).toEqual([]);
     expect(storms("CN", 39.9, 116.4)).toEqual([]);
@@ -156,5 +169,18 @@ describe("official averages (public/climate)", () => {
     }
     expect(files.size).toBeGreaterThan(150);
     expect(cities).toBeGreaterThan(2000);
+  });
+
+  it("finds a town's own averages where the service has its spot or height wrong", () => {
+    const at = (code: string, lat: number, lng: number, metres: number) =>
+      nearestCity(files.get(code)!.cities, { lat, lng }, metres)?.name ?? null;
+    expect(at("MY", 5.4112, 100.3354, 14)).toBe("Pulau Pinang");
+    expect(at("PE", -16.399, -71.5375, 2397)).toBe("Arequipa");
+    expect(at("BT", 27.4661, 89.6419, 2325)).toBe("Thimphu");
+    expect(at("PT", 32.6496, -16.9086, 32)).toBe("Funchal");
+    expect(at("BD", 22.3384, 91.8317, 15)).toBe("Chittagong");
+    expect(at("MX", 15.7533, -96.1344, 8)).toBe("Huatulco");
+    // The service gives the beach town Huatulco the position of Oaxaca City, in the mountains.
+    expect(at("MX", 17.0605, -96.7253, 1555)).not.toBe("Huatulco");
   });
 });

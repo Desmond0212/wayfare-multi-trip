@@ -5,10 +5,11 @@
  */
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Check, ChevronDown, CloudSun, Luggage, Plus, Tornado } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { ExternalLink } from "@/components/ExternalLink";
 import { useTrip } from "@/components/trip/TripContext";
+import { WeatherCredit } from "@/components/weather/DayWeather";
 import { SeasonIcon, SkyIcon } from "@/components/weather/icons";
 import { usePlaceWeather, type PlaceWeather } from "@/components/weather/use-weather";
 import { addDays, dayMonth, longDate, monthName, shortRange } from "@/lib/calendar";
@@ -26,6 +27,7 @@ import {
   type PlaceSeasons,
   type RainyAnswer,
   type SeasonChange,
+  type Source,
   type Spell,
   type StaySeason,
   type StormZone,
@@ -34,7 +36,7 @@ import {
 import { cn } from "@/lib/utils";
 import {
   FORECAST_DAYS,
-  WEATHER_URL,
+  chanceText,
   dateIn,
   forecastFor,
   placeStays,
@@ -79,6 +81,9 @@ export function WeatherCard({ today }: { today: string }) {
             </li>
           ))}
         </ul>
+      )}
+      {ahead.some((stay) => stay.destination.lat !== null) && (
+        <WeatherCredit className="border-t border-border pt-3 text-xs text-muted-foreground" />
       )}
     </section>
   );
@@ -127,15 +132,36 @@ function StayWeather({
   // Days already gone don't matter any more.
   const cityToday = forecast ? dateIn(forecast.timeZone) : today;
   const from = stay.from > cityToday ? stay.from : cityToday;
-  const to = stay.to > from ? stay.to : from;
+  const to = stay.to;
+  // Already tomorrow there: the phone's date alone still counts this stay.
+  if (cityToday > to)
+    return (
+      <div className="py-3">
+        <h3 className="font-semibold">{name}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">This stay is over.</p>
+      </div>
+    );
   const place = seasonsFor(spot, normals);
-  const season = place && staySeason(place.seasons, from, to);
+  const season = place && staySeason(place.seasons, from, to, stay.from);
   const days = forecast ? forecastFor(forecast, from, to, cityToday) : [];
   const months = normals ? usualMonths(normals, from, to) : [];
-  const highs = days.length ? days.map((d) => d.high) : months.map((m) => m.high);
-  const lows = days.length ? days.map((d) => d.low) : months.map((m) => m.low);
+  const covered = days.length > 0 && days[0]!.date <= from && days.at(-1)!.date >= to;
+  // A day or two of forecast doesn't speak for the whole stay.
+  const live = covered || !months.length;
+  const highs = live ? days.map((d) => d.high) : months.map((m) => m.high);
+  const lows = live ? days.map((d) => d.low) : months.map((m) => m.low);
   const change = season?.change ?? null;
   const rainy = place && rainyAnswer(place, from, to, normals?.rain ?? null);
+  const storms = place ? stormsDuring(place, from, to) : [];
+  // For the closed row, where the season's name alone would hide it: "Summer, in the rainy season".
+  const named = [...(season?.seasons ?? []), change?.before, change?.after];
+  const alsoRainy = named.some((s) => s?.kind === "rainy")
+    ? null
+    : rainy?.state === "yes"
+      ? "in the rainy season"
+      : rainy?.state === "partly"
+        ? "partly in the rainy season"
+        : null;
 
   return (
     <div className="py-1">
@@ -148,12 +174,12 @@ function StayWeather({
           className="flex min-h-16 w-full items-center gap-3 text-left"
         >
           {season?.seasons[0] ? (
-            <SeasonBadge season={season} />
+            <SeasonBadge season={season} rainy={Boolean(alsoRainy)} />
           ) : (
             <span className="size-10 shrink-0 rounded-full bg-secondary" aria-hidden />
           )}
           <span className="min-w-0 flex-1">
-            <span className="block truncate font-semibold">{name}</span>
+            <span className="block break-words font-semibold">{name}</span>
             <span className="block text-xs text-muted-foreground">
               {shortRange(stay.from, stay.to)}
             </span>
@@ -162,6 +188,7 @@ function StayWeather({
                 {change
                   ? `${change.before.name} to ${lowerFirst(change.after.name)}`
                   : list.format(season.seasons.map((s) => s.name))}
+                {alsoRainy && `, ${alsoRainy}`}
               </span>
             )}
           </span>
@@ -171,7 +198,7 @@ function StayWeather({
                 {degrees(Math.min(...lows))} to {degrees(Math.max(...highs))}C
               </span>
               <span className="block text-xs text-muted-foreground">
-                {days.length ? "forecast" : "usually"}
+                {live ? "forecast" : "usually"}
               </span>
             </span>
           )}
@@ -190,25 +217,37 @@ function StayWeather({
               </p>
             )}
             {place && season && (
-              <SeasonPart
-                place={place}
-                season={season}
-                rainy={rainy}
-                storms={stormsDuring(place, from, to)}
-              />
+              <SeasonPart place={place} season={season} rainy={rainy} storms={storms} />
             )}
             <ForecastPart
               name={name}
               from={from}
+              to={to}
               days={days}
               weather={weather}
               cityToday={cityToday}
             />
-            {normals && <UsualPart normals={normals} months={months} />}
+            {normals ? (
+              <UsualPart normals={normals} months={months} />
+            ) : weather.loading.normals ? (
+              forecast && (
+                <p className="text-sm text-muted-foreground">Looking up what&apos;s usual…</p>
+              )
+            ) : (
+              forecast && (
+                <div>
+                  <Heading>What&apos;s usual</Heading>
+                  <Unreached
+                    text={`${place ? "The" : "The season and the"} usual weather can't be loaded right now.`}
+                    retry={weather.retry}
+                  />
+                </div>
+              )
+            )}
             <PackingPart
               items={packingFor({
                 forecast: days,
-                covered: days.length > 0 && days.at(-1)!.date >= to && days[0]!.date <= from,
+                covered,
                 months,
                 rainy,
                 storms: place
@@ -216,7 +255,7 @@ function StayWeather({
                   : null,
               })}
             />
-            <Sources place={place} normals={normals} forecast={forecast} />
+            <Sources place={place} normals={normals} storms={storms} />
           </div>
         )}
       </div>
@@ -224,18 +263,23 @@ function StayWeather({
   );
 }
 
-/** For the middle of a sentence. "UV index" stays as it is. */
+const MONTH = new RegExp(`^(${Array.from({ length: 12 }, (_, i) => monthName(i)).join("|")})\\b`);
+/** For the middle of a sentence. "UV index" and month names stay as they are. */
 const lowerFirst = (text: string) =>
-  /^[A-Z][a-z]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
+  /^[A-Z][a-z]/.test(text) && !MONTH.test(text)
+    ? text.charAt(0).toLowerCase() + text.slice(1)
+    : text;
 
-function SeasonBadge({ season }: { season: StaySeason }) {
+function SeasonBadge({ season, rainy }: { season: StaySeason; rainy: boolean }) {
   const { change } = season;
-  if (!change) return <SeasonIcon kind={season.seasons[0]!.kind} />;
+  const first = change ? change.before.kind : season.seasons[0]!.kind;
+  const second = change ? change.after.kind : rainy ? "rainy" : null;
+  if (!second) return <SeasonIcon kind={first} />;
   return (
     <span className="relative size-10 shrink-0" aria-hidden>
-      <SeasonIcon kind={change.before.kind} className="size-7 [&>svg]:size-3.5" />
+      <SeasonIcon kind={first} className="size-7 [&>svg]:size-3.5" />
       <SeasonIcon
-        kind={change.after.kind}
+        kind={second}
         className="absolute bottom-0 right-0 size-7 ring-2 ring-card [&>svg]:size-3.5"
       />
     </span>
@@ -365,17 +409,32 @@ function RainyFact({ rainy }: { rainy: RainyAnswer }) {
         none: "Not the wettest time of year",
       }[rainy.stay];
       return (
-        <Fact icon={<SeasonIcon kind={rainy.stay === "none" ? "dry" : "rainy"} />} title={title}>
+        <Fact
+          icon={<SeasonIcon kind={rainy.stay !== "none" ? "rainy" : rainy.dry ? "dry" : "drier"} />}
+          title={title}
+        >
           <p>Most rain here usually falls in {list.format(rainy.months.map(monthName))}.</p>
         </Fact>
       );
     }
     case "no":
       return (
-        <Fact icon={<SeasonIcon kind="dry" />} title="Not the rainy season">
+        <Fact icon={<SeasonIcon kind={rainy.dry ? "dry" : "drier"} />} title="Not the rainy season">
           <p>It&apos;s usually {list.format(rainy.spells.map((s) => spellDates(s)))}.</p>
         </Fact>
       );
+    case "still-wet": {
+      const months = list.format(rainy.months.map(monthName));
+      const one = rainy.months.length === 1;
+      return (
+        <Fact icon={<SeasonIcon kind="rainy" />} title={`${months} ${one ? "is" : "are"} wet too`}>
+          <p>
+            The rainy season is usually {list.format(rainy.spells.map((s) => spellDates(s)))}, but{" "}
+            {months} usually {one ? "brings" : "bring"} a lot of rain as well.
+          </p>
+        </Fact>
+      );
+    }
     default: {
       const names = rainy.spells
         .map((s, i) => (i === 0 ? s.name : lowerFirst(s.name)))
@@ -419,46 +478,64 @@ function updatedText(fetchedAt: number): string {
   return hours < 2 ? `Updated ${time}` : `Saved ${hours} hours ago`;
 }
 
+function Unreached({ text, retry }: { text: string; retry: () => void }) {
+  return (
+    <p className="mt-1 text-sm text-muted-foreground">
+      {text}{" "}
+      <button
+        type="button"
+        onClick={retry}
+        className="min-h-11 font-semibold text-primary underline"
+      >
+        Try again
+      </button>
+    </p>
+  );
+}
+
+/** How old "now" may be. After that the copy still helps, but not as the weather right now. */
+const NOW_FOR = 2 * 3_600_000;
+
 function ForecastPart({
   name,
   from,
+  to,
   days,
-  weather: { forecast, loading, retry },
+  weather: { forecast, normals, loading, retry },
   cityToday,
 }: {
   name: string;
   from: string;
+  to: string;
   days: ReturnType<typeof forecastFor>;
   weather: PlaceWeather;
   cityToday: string;
 }) {
   if (!forecast) {
-    if (loading)
+    if (loading.forecast)
       return <p className="text-sm text-muted-foreground">Getting the live weather for {name}…</p>;
     return (
       <div>
         <Heading>Live forecast</Heading>
-        <p className="mt-1 text-sm text-muted-foreground">
-          The forecast can&apos;t be reached right now.{" "}
-          <button
-            type="button"
-            onClick={retry}
-            className="min-h-11 font-semibold text-primary underline"
-          >
-            Try again
-          </button>
-        </p>
+        <Unreached
+          text={`The forecast${normals || loading.normals ? "" : " and the usual weather"} can't be reached right now.`}
+          retry={retry}
+        />
       </div>
     );
   }
   const { now } = forecast;
+  const fresh = Date.now() - forecast.fetchedAt < NOW_FOR;
   const firstRough = days.findIndex((d) => d.rough);
+  const last = days.at(-1);
   // The day the forecast first reaches the stay.
   const opens = addDays(from, 1 - FORECAST_DAYS);
   return (
     <div>
-      <Heading aside={updatedText(forecast.fetchedAt)}>Live forecast</Heading>
-      {now && (
+      <Heading aside={updatedText(forecast.fetchedAt)}>
+        {fresh ? "Live forecast" : "Saved forecast"}
+      </Heading>
+      {now && fresh && (
         <p className="mt-1.5 flex items-center gap-2 text-sm">
           <SkyIcon sky={now.sky} day={now.day} className="size-5" />
           <span>
@@ -474,7 +551,7 @@ function ForecastPart({
         <p className="mt-1.5 text-sm text-muted-foreground">
           {opens > cityToday
             ? `Forecasts reach ${FORECAST_DAYS} days ahead. Yours starts to show here on ${longDate(opens)}.`
-            : "There's no forecast for your dates right now."}
+            : "The forecast is just reaching your dates. Look again in a day."}
         </p>
       ) : (
         <>
@@ -493,20 +570,26 @@ function ForecastPart({
               >
                 <span className="block font-semibold">{shortDay(d.date)}</span>
                 <SkyIcon sky={d.sky} className="mx-auto my-1.5 size-6" />
-                <span className="block min-h-8 leading-4">{skyLabel(d.sky)}</span>
+                <span className="block min-h-8 leading-4">
+                  {d.sky === "thunder" ? "Storms" : skyLabel(d.sky)}
+                </span>
                 <span className="mt-1 block tabular-nums">
                   <span className="font-semibold">{degrees(d.high)}</span>{" "}
                   <span className="text-muted-foreground">{degrees(d.low)}</span>
                 </span>
                 {d.chance !== null && (
-                  <span className="mt-0.5 block text-muted-foreground">
-                    {Math.round(d.chance)}% rain
-                  </span>
+                  <span className="mt-0.5 block text-muted-foreground">{chanceText(d)}</span>
                 )}
                 {d.rough && <span className="sr-only">Rough guide only</span>}
               </li>
             ))}
           </ol>
+          {last && last.date < to && (
+            <p className="text-xs text-muted-foreground">
+              The forecast reaches {shortDay(last.date)} so far. The rest of your stay follows day
+              by day.
+            </p>
+          )}
           {firstRough >= 0 && (
             <p className="text-xs text-muted-foreground">
               {firstRough === 0
@@ -561,14 +644,17 @@ function UsualPart({ normals, months }: { normals: Normals; months: UsualMonth[]
 
 function rainText(m: UsualMonth): string {
   const amount = `${Math.round(m.rain)} mm`;
-  if (m.rainDays === null) return `${amount} of rain in the month`;
+  const water = m.low <= 0 ? "rain or snow" : "rain";
+  if (m.rainDays === null) return `${amount} of ${water} in the month`;
   const days = Math.round(m.rainDays);
-  if (days < 1) return `hardly any rain (${amount})`;
-  return `rain on ${days} of ${Math.floor(daysInMonth(m.month))} days (${amount})`;
+  if (days < 1) return `hardly any ${water} (${amount})`;
+  return `${water} on ${days} of ${Math.floor(daysInMonth(m.month))} days (${amount})`;
 }
 
 function PackingPart({ items }: { items: PackingItem[] }) {
   const { trip, tripId, actions, me } = useTrip();
+  // The button goes away once used, so its focus moves on to the link that replaces it.
+  const used = useRef(false);
   if (!items.length) return null;
   // Already on a list this person sees, whoever added it.
   const listed = new Set(
@@ -580,6 +666,7 @@ function PackingPart({ items }: { items: PackingItem[] }) {
   );
   const missing = items.filter((i) => !listed.has(i.label.toLowerCase()));
   const addAll = () => {
+    used.current = true;
     for (const item of missing)
       actions.addChecklistItem(item.label, { personal: true, category: item.category });
     toast.success(
@@ -614,6 +701,11 @@ function PackingPart({ items }: { items: PackingItem[] }) {
             to="/trips/$tripId/checklist"
             params={{ tripId }}
             search={{ list: "mine" }}
+            ref={(link: HTMLAnchorElement | null) => {
+              if (!link || !used.current) return;
+              used.current = false;
+              link.focus({ preventScroll: true });
+            }}
             className="font-semibold text-primary underline"
           >
             Open it
@@ -627,27 +719,31 @@ function PackingPart({ items }: { items: PackingItem[] }) {
 const sourceLink =
   "inline min-h-0 text-xs underline [&>svg]:inline [&>svg]:size-3 [&>svg]:align-[-1px]";
 
+function SourceLink({ source, children }: { source: Source; children: ReactNode }) {
+  return (
+    <>
+      <ExternalLink href={source.url} variant="plain" className={sourceLink}>
+        {children}
+      </ExternalLink>
+      {source.size && ` (${source.size})`}
+    </>
+  );
+}
+
 function Sources({
   place,
   normals,
-  forecast,
+  storms,
 }: {
   place: PlaceSeasons | null;
   normals: Normals | null;
-  forecast: Forecast | null;
+  storms: StormZone[];
 }) {
   const official = normals?.source.kind === "official" ? normals.source : null;
   const estimate = normals?.source.kind === "estimate" ? normals.source : null;
   return (
     <div className="space-y-1 text-xs text-muted-foreground">
-      {(forecast || estimate) && (
-        <p>
-          <ExternalLink href={WEATHER_URL} variant="plain" className={sourceLink}>
-            Weather data by Open-Meteo.com
-          </ExternalLink>
-          {estimate && `; averages estimated from its ${estimate.years} records`}
-        </p>
-      )}
+      {estimate && <p>Averages: estimated from Open-Meteo&apos;s {estimate.years} records.</p>}
       {official && (
         <p>
           Averages:{" "}
@@ -664,10 +760,10 @@ function Sources({
           Seasons:{" "}
           {place.basis.kind === "official" ? (
             <>
-              <ExternalLink href={place.basis.source.url} variant="plain" className={sourceLink}>
+              <SourceLink source={place.basis.source}>
                 {place.basis.source.name}, for {place.basis.area}
-              </ExternalLink>{" "}
-              (checked {SEASONS_CHECKED})
+              </SourceLink>
+              , checked {SEASONS_CHECKED}
             </>
           ) : place.basis.kind === "calendar" ? (
             "calendar months, as weather services count them"
@@ -677,6 +773,12 @@ function Sources({
           . Dates are averages: a season can start a week or two either side.
         </p>
       )}
+      {[...new Map(storms.map((s) => [s.source.url, s])).values()].map((storm) => (
+        <p key={storm.source.url}>
+          {storm.name}: <SourceLink source={storm.source}>{storm.source.name}</SourceLink>, checked{" "}
+          {SEASONS_CHECKED}.
+        </p>
+      ))}
     </div>
   );
 }
