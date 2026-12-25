@@ -91,7 +91,8 @@ Bottom tabs inside a trip: Home · Map · Places · Plan · More. Outside a trip
 - walking limit
 - address language
 - personal checklist
-- location (never sent to the server)
+- location (used on the device; saved only when the traveller taps "pin where I am" while
+  adding or editing a place, and never sent with a search)
 
 ## Data model (D1)
 
@@ -166,7 +167,11 @@ interface PlaceProvider {
   not used, because they belong to the poster.
 - **Plain text:** searched near the trip city's centre; places in the trip's countries come
   first. Typed coordinates are looked up by location.
-- **Nothing found:** the traveller adds it by hand, pre-filled with the name read.
+- **Nothing found:** the traveller adds it by hand, pre-filled with the name read, and sets the
+  pin on a map (`PinPickerMap` in `TripMap.tsx`): tap, drag, "pin the middle", or "pin where I am"
+  (only a fresh fix within 50 m; a rougher one only moves the map). A street search near the
+  city's centre and a pasted link's location only move the map, never set the pin; a link's map
+  centre (not a dropped pin) opens less zoomed in. Double-tap and wheel zoom are off on this map.
 
 **OSM provider (default):**
 

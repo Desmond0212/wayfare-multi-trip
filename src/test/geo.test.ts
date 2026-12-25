@@ -113,6 +113,7 @@ describe("resolving pasted input", () => {
       name: "Ichiran Shinjuku",
       lat: 35.6905,
       lng: 139.7036,
+      exact: true,
     });
     expect(result.source).toBe("openstreetmap");
     expect(result.candidates.map((c) => c.ref)).toEqual(["N123", "N124"]);

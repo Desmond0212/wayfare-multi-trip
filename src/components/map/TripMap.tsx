@@ -13,6 +13,16 @@ const LIST_ZOOM = 17;
 // OpenStreetMap's standard tiles: free, no key, attribution required, no bulk downloading.
 const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
+function addBaseTiles(map: L.Map, onTileError?: () => void) {
+  L.tileLayer(TILE_URL, {
+    maxZoom: 19,
+    attribution:
+      '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>',
+  })
+    .on("tileerror", () => onTileError?.())
+    .addTo(map);
+}
+
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 }
@@ -80,13 +90,7 @@ export default function TripMap({
       zoom: fallbackCentre ? 13 : 3,
       zoomControl: true,
     });
-    L.tileLayer(TILE_URL, {
-      maxZoom: 19,
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>',
-    })
-      .on("tileerror", () => onTileErrorRef.current?.())
-      .addTo(map);
+    addBaseTiles(map, () => onTileErrorRef.current?.());
     layerRef.current = L.layerGroup().addTo(map);
     meLayerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
@@ -328,5 +332,149 @@ export default function TripMap({
       aria-label={label}
       className="isolate z-0 size-full"
     />
+  );
+}
+
+/** About 10 cm: more digits only look precise. */
+function rounded(point: { lat: number; lng: number }): Coordinates {
+  return { lat: Number(point.lat.toFixed(6)), lng: Number(point.lng.toFixed(6)) };
+}
+
+/**
+ * A map for setting where a place is, when the free map doesn't know it: tap to drop the pin,
+ * drag it to adjust, or move the map and pin its middle (also reachable by keyboard).
+ */
+export function PinPickerMap({
+  pin,
+  start,
+  focus,
+  onPick,
+  onTileError,
+  label,
+}: {
+  pin: Coordinates | null;
+  /** Where to look first when there is no pin yet (usually the city's centre). */
+  start: Coordinates | null;
+  /** Move the view here: a searched street or the phone's position. A new object moves again. */
+  focus: { coords: Coordinates; zoom: number } | null;
+  onPick: (coords: Coordinates) => void;
+  onTileError?: () => void;
+  label: string;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const markerRef = useRef<L.Marker | null>(null);
+  const onPickRef = useRef(onPick);
+  const onTileErrorRef = useRef(onTileError);
+  onPickRef.current = onPick;
+  onTileErrorRef.current = onTileError;
+  /** Leaflet doesn't wrap longitudes on its own (a tap past 180° on a Fiji trip, say). */
+  const pick = (point: L.LatLng) => {
+    const map = mapRef.current;
+    onPickRef.current(rounded(map ? map.wrapLatLng(point) : point));
+  };
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const first = pin ?? start;
+    const map = L.map(container, {
+      center: first ? [first.lat, first.lng] : [20, 105],
+      zoom: pin ? 17 : first ? 14 : 3,
+      zoomControl: true,
+      // A tap sets the pin, so double-tap must not zoom (its first tap would move the pin), and
+      // the mouse wheel must not zoom while the form scrolls past. Pinch and +/- still zoom.
+      doubleClickZoom: false,
+      scrollWheelZoom: false,
+    });
+    addBaseTiles(map, () => onTileErrorRef.current?.());
+    map.on("click", (event: L.LeafletMouseEvent) => pick(event.latlng));
+    mapRef.current = map;
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => map.invalidateSize());
+    observer?.observe(container);
+    return () => {
+      observer?.disconnect();
+      map.remove();
+      mapRef.current = null;
+      markerRef.current = null;
+    };
+    // The map is created once; the pin and later views come through the effects below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const lat = pin?.lat ?? null;
+  const lng = pin?.lng ?? null;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (lat === null || lng === null) {
+      markerRef.current?.remove();
+      markerRef.current = null;
+      return;
+    }
+    if (markerRef.current) markerRef.current.setLatLng([lat, lng]);
+    else {
+      markerRef.current = L.marker([lat, lng], {
+        draggable: true,
+        keyboard: false,
+        title: "The place's pin. Drag to adjust.",
+        alt: "The place's pin",
+        icon: L.divIcon({
+          className: "",
+          html: '<span class="trip-pin-wrap"><span class="trip-pin" data-selected="true"></span></span>',
+          iconSize: [36, 36],
+          iconAnchor: [18, 36],
+        }),
+      })
+        // Tapping the pin itself must not reach the map (which would move the pin to the finger).
+        .on("click", L.DomEvent.stopPropagation)
+        .on("dragend", (event) => pick((event.target as L.Marker).getLatLng()))
+        .addTo(map);
+    }
+    if (!map.getBounds().pad(-0.1).contains([lat, lng])) map.panTo([lat, lng]);
+  }, [lat, lng]);
+
+  useEffect(() => {
+    if (focus) mapRef.current?.setView([focus.coords.lat, focus.coords.lng], focus.zoom);
+  }, [focus]);
+
+  // Choosing another city in the form moves the map there, while nothing is pinned.
+  const startKey = start ? `${start.lat},${start.lng}` : "";
+  const firstStartRef = useRef(startKey);
+  useEffect(() => {
+    if (startKey === firstStartRef.current) return;
+    firstStartRef.current = startKey;
+    if (start && lat === null) mapRef.current?.setView([start.lat, start.lng], 14);
+    // Only a new city should move the map.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startKey]);
+
+  return (
+    // `isolate`: the overlay buttons stay inside the map and never cover the form's Save bar.
+    <div className="relative isolate size-full">
+      <div
+        ref={containerRef}
+        role="application"
+        aria-label={label}
+        className="isolate z-0 size-full focus-visible:outline-offset-[-3px]"
+      />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute top-1/2 left-1/2 z-10 size-5 -translate-x-1/2 -translate-y-1/2 text-center text-lg leading-5 font-bold text-foreground/70"
+      >
+        +
+      </span>
+      <button
+        type="button"
+        onClick={() => {
+          const centre = mapRef.current?.getCenter();
+          if (centre) pick(centre);
+        }}
+        className="absolute top-2.5 right-2.5 z-10 min-h-11 rounded-full bg-card px-4 text-sm font-semibold whitespace-nowrap shadow-md"
+      >
+        Pin the middle (+)
+      </button>
+    </div>
   );
 }

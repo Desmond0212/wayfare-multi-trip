@@ -2,7 +2,7 @@
 import { Search } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { inputClass } from "@/components/more/ui";
-import { ExternalLink } from "@/components/ExternalLink";
+import { SearchCredit } from "@/components/places/SearchCredit";
 import { geoSearch, HttpError, type GeoSource, type PlaceCandidate } from "@/lib/api-client";
 import { countryName, flagEmoji, POPULAR_COUNTRIES, searchCountries } from "@/lib/countries";
 import { cn } from "@/lib/utils";
@@ -235,17 +235,7 @@ export function CitySearch({
             </ul>
           )}
           {state === "idle" && shown.length > 0 && source === "geoapify" && (
-            <p className="mt-1 px-1 text-xs text-muted-foreground">
-              Search by{" "}
-              <ExternalLink
-                href="https://www.geoapify.com/"
-                variant="plain"
-                className="min-h-0 text-xs"
-              >
-                Geoapify
-              </ExternalLink>{" "}
-              · © OpenStreetMap contributors
-            </p>
+            <SearchCredit source={source} className="mt-1 px-1 text-xs text-muted-foreground" />
           )}
         </div>
       )}

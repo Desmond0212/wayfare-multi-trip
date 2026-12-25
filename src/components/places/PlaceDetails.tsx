@@ -119,15 +119,14 @@ export function PlaceDetails({ place, onClose }: { place: Place; onClose?: () =>
           onCancel={() => setEditing(false)}
           onSubmit={(values) => {
             const factsChanged = changedFacts(place, values);
+            // "Pin is approximate" is about the pin: only a moved or removed pin clears it.
+            const pinChanged = values.lat !== place.lat || values.lng !== place.lng;
             actions.updatePlace(place.id, {
               ...values,
               ...(factsChanged
-                ? {
-                    factsSource: "traveller" as const,
-                    fetchedOn: todayIsoDate(),
-                    coordinatesApproximate: false,
-                  }
+                ? { factsSource: "traveller" as const, fetchedOn: todayIsoDate() }
                 : {}),
+              ...(pinChanged ? { coordinatesApproximate: false } : {}),
             });
             setEditing(false);
             toast.success("Saved");

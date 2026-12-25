@@ -8,7 +8,8 @@ import {
   type Place,
   type PlaceBranch,
 } from "@/lib/model";
-import { destinationLabel } from "@/lib/place-filters";
+import { PinField, type LinkSpot } from "@/components/places/PinField";
+import { destinationCentre, destinationLabel } from "@/lib/place-filters";
 import { CATEGORY_META } from "@/lib/places";
 
 export interface PlaceFormValues {
@@ -143,12 +144,18 @@ export function PlaceForm({
   submitLabel,
   onSubmit,
   onCancel,
+  openMap = false,
+  mapLookAt = null,
 }: {
   initial: PlaceFormValues;
   destinations: Destination[];
   submitLabel: string;
   onSubmit: (values: PlaceFormValues) => void;
   onCancel: () => void;
+  /** Show the map for setting the pin straight away (the free map didn't know the place). */
+  openMap?: boolean;
+  /** Where the pasted link pointed; the map opens there, but only a tap sets the pin. */
+  mapLookAt?: LinkSpot | null;
 }) {
   const [v, setV] = useState({
     ...initial,
@@ -159,6 +166,12 @@ export function PlaceForm({
   });
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<typeof v>) => setV((current) => ({ ...current, ...patch }));
+  const typedPin = cleanPin(v.latText, v.lngText);
+  const pin =
+    typedPin !== "invalid" && typedPin.lat !== null && typedPin.lng !== null
+      ? { lat: typedPin.lat, lng: typedPin.lng }
+      : null;
+  const destination = destinations.find((d) => d.id === v.destinationId) ?? destinations[0];
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -248,6 +261,45 @@ export function PlaceForm({
           </Field>
         )}
       </div>
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-semibold">Map pin</legend>
+        <PinField
+          pin={pin}
+          onChange={(next) =>
+            set({
+              latText: next ? String(next.lat) : "",
+              lngText: next ? String(next.lng) : "",
+            })
+          }
+          centre={destinationCentre(destination)}
+          countryCode={destination?.countryCode ?? null}
+          startOpen={openMap}
+          lookAt={mapLookAt}
+        />
+        <details className="text-sm">
+          <summary className="min-h-11 cursor-pointer py-3 text-muted-foreground">
+            Type the coordinates instead
+          </summary>
+          <div className="grid grid-cols-2 gap-3 pt-1">
+            <Field label="Latitude">
+              <input
+                className={input}
+                value={v.latText}
+                onChange={(e) => set({ latText: e.target.value })}
+                inputMode="decimal"
+              />
+            </Field>
+            <Field label="Longitude">
+              <input
+                className={input}
+                value={v.lngText}
+                onChange={(e) => set({ lngText: e.target.value })}
+                inputMode="decimal"
+              />
+            </Field>
+          </div>
+        </details>
+      </fieldset>
       <Field label="Your note (optional)">
         <textarea
           className={`${input} h-auto min-h-20 py-2`}
@@ -306,24 +358,6 @@ export function PlaceForm({
             maxLength={80}
           />
         </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Latitude">
-            <input
-              className={input}
-              value={v.latText}
-              onChange={(e) => set({ latText: e.target.value })}
-              inputMode="decimal"
-            />
-          </Field>
-          <Field label="Longitude">
-            <input
-              className={input}
-              value={v.lngText}
-              onChange={(e) => set({ lngText: e.target.value })}
-              inputMode="decimal"
-            />
-          </Field>
-        </div>
       </fieldset>
 
       <Field label="Source link (optional)" hint="Where you found it: a TikTok, blog or Maps link.">

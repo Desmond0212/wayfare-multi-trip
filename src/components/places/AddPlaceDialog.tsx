@@ -1,8 +1,9 @@
 import { ArrowLeft, Check, Link2, Loader2, MapPin, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ExternalLink } from "@/components/ExternalLink";
 import { PlaceForm, emptyPlaceValues, type PlaceFormValues } from "@/components/places/PlaceForm";
+import type { LinkSpot } from "@/components/places/PinField";
+import { SearchCredit } from "@/components/places/SearchCredit";
 import { useTrip } from "@/components/trip/TripContext";
 import {
   Sheet,
@@ -37,6 +38,8 @@ type Step =
       from: "google-link" | "link-title" | "text";
       /** Typed coordinates, which the traveller may keep for a place they add by hand. */
       point: { lat: number; lng: number } | null;
+      /** Where a link pointed: the map for a hand-added place opens there, nothing is saved. */
+      linkPin: LinkSpot | null;
     }
   | {
       kind: "preview";
@@ -45,7 +48,14 @@ type Step =
       loading: boolean;
       source: GeoSource;
     }
-  | { kind: "manual"; name: string; point?: { lat: number; lng: number } | null };
+  | {
+      kind: "manual";
+      name: string;
+      point?: { lat: number; lng: number } | null;
+      /** The free map didn't know the place: open the map so the traveller can pin it. */
+      openMap?: boolean;
+      lookAt?: LinkSpot | null;
+    };
 
 /** The first web address in the text, if any ("Cafe X https://…" counts too). */
 export function linkIn(text: string): string | null {
@@ -195,8 +205,8 @@ function emptyState(step: {
       <>
         <p className="font-semibold">“{step.understood}” isn&apos;t on OpenStreetMap yet.</p>
         <p className="text-muted-foreground">
-          Small shops and new places are often missing from the free map. Add it yourself
-          {fromLink ? " and we'll keep your link with it" : ""}.
+          Small shops and new places are often missing from the free map. Add it yourself and drop
+          its pin on the map{fromLink ? "; we'll keep your link with it" : ""}.
         </p>
       </>
     );
@@ -216,20 +226,6 @@ function emptyState(step: {
         Type the place&apos;s name instead, or add it yourself.
       </p>
     </>
-  );
-}
-
-/** Geoapify's free plan must be credited wherever its results are shown. */
-function SearchCredit({ source }: { source: GeoSource }) {
-  if (source !== "geoapify") return null;
-  return (
-    <p className="text-xs text-muted-foreground">
-      Search by{" "}
-      <ExternalLink href="https://www.geoapify.com/" variant="plain" className="min-h-0 text-xs">
-        Geoapify
-      </ExternalLink>{" "}
-      · © OpenStreetMap contributors
-    </p>
   );
 }
 
@@ -311,6 +307,7 @@ export function AddPlaceDialog({
       const result = await geoResolve({ input: text, near, countryCodes });
       if (id !== request.current) return;
       setSelected(result.candidates.length === 1 ? [result.candidates[0]!.ref] : []);
+      const { lat, lng, exact } = result.understood;
       setStep({
         kind: "choose",
         understood: result.understood.name,
@@ -318,10 +315,10 @@ export function AddPlaceDialog({
         source: result.source,
         from: result.understood.from,
         point:
-          result.understood.from === "text" &&
-          result.understood.lat !== null &&
-          result.understood.lng !== null
-            ? { lat: result.understood.lat, lng: result.understood.lng }
+          result.understood.from === "text" && lat !== null && lng !== null ? { lat, lng } : null,
+        linkPin:
+          result.understood.from !== "text" && lat !== null && lng !== null
+            ? { lat, lng, exact: exact === true }
             : null,
       });
     } catch (err) {
@@ -404,7 +401,12 @@ export function AddPlaceDialog({
     <button
       type="button"
       onClick={() =>
-        setStep({ kind: "manual", name, point: step.kind === "choose" ? step.point : null })
+        setStep({
+          kind: "manual",
+          name,
+          point: step.kind === "choose" ? step.point : null,
+          lookAt: step.kind === "choose" ? step.linkPin : null,
+        })
       }
       className="min-h-11 text-sm font-semibold text-primary underline underline-offset-4"
     >
@@ -519,6 +521,8 @@ export function AddPlaceDialog({
                         kind: "manual",
                         name: step.from === "link-title" ? "" : (step.understood ?? ""),
                         point: step.point,
+                        openMap: !step.point,
+                        lookAt: step.linkPin,
                       })
                     }
                     className="h-12 w-full rounded-2xl bg-primary font-semibold text-primary-foreground"
@@ -732,6 +736,8 @@ export function AddPlaceDialog({
                 submitLabel="Save place"
                 onCancel={() => onOpenChange(false)}
                 onSubmit={saveManual}
+                openMap={step.openMap === true}
+                mapLookAt={step.lookAt ?? null}
               />
             </div>
           )}

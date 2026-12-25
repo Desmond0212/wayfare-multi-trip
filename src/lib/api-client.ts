@@ -282,6 +282,8 @@ export function geoResolve(body: {
       name: string | null;
       lat: number | null;
       lng: number | null;
+      /** True for a dropped pin or typed coordinates; false for where a map was looking. */
+      exact: boolean;
     };
     candidates: PlaceCandidate[];
     source: GeoSource;
