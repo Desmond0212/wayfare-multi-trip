@@ -40,6 +40,11 @@ function contrast(one: string, other: string) {
 }
 
 const css = read("styles.css");
+const SOURCES = import.meta.glob<string>(["/src/components/**/*.tsx", "/src/routes/**/*.tsx"], {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
 function tokens(selector: string): Record<string, string> {
   const block = css.slice(css.indexOf(`\n${selector} {`)).split("\n}")[0]!;
   return Object.fromEntries(
@@ -113,6 +118,21 @@ it("is dark grey at night, never green", () => {
   expect(surfaces).toHaveLength(15);
   for (const name of surfaces)
     expect([name, DARK[name]]).toEqual([name, expect.stringMatching(/ 0 0\)$/)]);
+  // Hotels and nature may be green, but not dark green; nor may a trip's cover.
+  for (const name of ["stay", "nature"])
+    expect(Number(DARK[name]!.match(/[\d.]+/)![0])).toBeGreaterThan(0.5);
+  expect(css).toMatch(/--gradient-trip: linear-gradient\([^;]*\);/);
+  expect(css.match(/--gradient-trip: ([^;]*);/)![1]).not.toMatch(/oklch|#/);
+  expect(read("routes/index.tsx")).toMatch(
+    /to-\[#1f3326\] dark:via-\[#6f9a68\] dark:to-\[#3c3c3c\]/,
+  );
+  // Mint that is faded or thinned over grey is dark green too.
+  expect(css.split("\n.dark .bg-primary:disabled {")[1]).toMatch(/^\s*background: var\(--input\)/);
+  for (const [file, text] of Object.entries(SOURCES))
+    for (const [classes] of text.matchAll(
+      /"[^"\n]*(?<!hover:)\b(?:bg|border)-primary\/\d+[^"\n]*"/g,
+    ))
+      expect([file, classes]).toEqual([file, expect.stringMatching(/dark:(bg|border)-/)]);
   // The browser's bars carry on where the page ends.
   const grey =
     parseInt(readFileSync("src/lib/theme.ts", "utf8").match(/dark: "#(..)/)![1]!, 16) / 255;
@@ -183,7 +203,9 @@ describe("choosing a theme", () => {
   it("gives the browser's bars the same colours", () => {
     const bar = () => document.querySelector("meta")!.content;
     localStorage.setItem(THEME_KEY, "dark");
+    // Already before the app itself has started.
     start();
+    expect(bar()).toBe("#1b1b1b");
     const stop = followTheme();
     expect(bar()).toBe("#1b1b1b");
     setTheme("light");

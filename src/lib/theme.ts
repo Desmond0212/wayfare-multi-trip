@@ -9,11 +9,14 @@ export type Theme = "light" | "dark";
 /** Stays after signing out: it says nothing about anyone, and the sign-in screen uses it too. */
 export const THEME_KEY = "wayfare:theme";
 
-/** Runs before the page is drawn, or a dark screen would flash white first. */
-export const THEME_SCRIPT = `try{if(localStorage.getItem("${THEME_KEY}")==="dark")document.documentElement.classList.add("dark")}catch{}`;
-
 /** The browser's own bars, in the colours of src/styles.css. */
 const BAR: Record<Theme, string> = { light: "#1f3d32", dark: "#1b1b1b" };
+
+/**
+ * Runs before the page is drawn, or a dark screen would flash white first, under a green bar. The
+ * class comes first: it matters more, should the bar's tag be missing.
+ */
+export const THEME_SCRIPT = `try{if(localStorage.getItem("${THEME_KEY}")==="dark"){document.documentElement.classList.add("dark");document.querySelector('meta[name="theme-color"]').content="${BAR.dark}"}}catch{}`;
 
 const listeners = new Set<() => void>();
 /** What was tapped, until the screen has caught up with it. */
@@ -34,7 +37,9 @@ const current = (): Theme =>
 
 function show(theme: Theme) {
   document.documentElement.classList.toggle("dark", theme === "dark");
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", BAR[theme]);
+  // All of them: React adds its own when the script above has already changed the first.
+  for (const bar of document.querySelectorAll('meta[name="theme-color"]'))
+    bar.setAttribute("content", BAR[theme]);
   for (const listener of listeners) listener();
 }
 
