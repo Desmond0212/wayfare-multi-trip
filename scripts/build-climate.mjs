@@ -4,8 +4,8 @@
  * services publish their own cities' averages through the WMO. Its terms ask that the source is
  * credited and the figures are reproduced accurately, so no figure is rounded or adjusted here; a
  * city with a missing or impossible figure is left out. Only wrong positions and heights, which
- * decide who sees a city's averages, are corrected. climate-extra.json adds places the WMO's
- * service doesn't have, typed in from the official table each one links to.
+ * decide who sees a city's averages, are corrected. Taiwan, which that service leaves out, comes
+ * from its own weather service's open data.
  *
  *   node scripts/build-climate.mjs <folder for the downloads>
  *
@@ -15,6 +15,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { join } from "node:path";
 
 const SOURCE = "https://worldweather.wmo.int/en/json";
+/** Open data under Taiwan's Open Government Data License: data.gov.tw/en/datasets/9208. */
+const TAIWAN = "https://cwaopendata.s3.ap-northeast-1.amazonaws.com/Climate";
 const OUT = new URL("../public/climate/", import.meta.url).pathname;
 const HEADERS = { "User-Agent": "travel-planner-climate-build/1.0" };
 const folder = process.argv[2];
@@ -26,6 +28,8 @@ mkdirSync(folder, { recursive: true });
  * town, is given the position of Oaxaca City. Positions are the town's own, from GeoNames.
  */
 const POSITIONS = {
+  // Central Park's own averages, placed at JFK airport: Newark was nearer to the city.
+  278: ["New York City, New York", 40.779, -73.969],
   1038: ["Mahackala", 42.978, 47.5],
   1164: ["Chittagong", 22.338, 91.832],
   1274: ["Wangdi Phodrang", 27.486, 89.899],
@@ -35,6 +39,8 @@ const POSITIONS = {
   1459: ["Shahrekord", 32.326, 50.857],
   1493: ["Lethem", 3.373, -59.8],
   1914: ["Kerry", 51.949, -10.222],
+  // The rainforest station on Maui, placed in the beach town of the same name on Oahu.
+  1991: ["Kailua, Hawaii", 20.891, -156.213],
   2050: ["Kano", 12, 8.517],
   2930: ["Tambacounda", 13.771, -13.667],
   3504: ["Benin", 6.338, 5.626],
@@ -54,6 +60,7 @@ const HEIGHTS = {
   1116: ["Turrialba", 674],
   1189: ["Nueva Concepcion", 339],
   1201: ["Merida", 1436],
+  1275: ["Bumthang", 2587],
   1276: ["Mongar", 1800],
   1312: ["Tuggeranong", 577],
   1335: ["Mokhotlong", 2200],
@@ -64,7 +71,6 @@ const HEIGHTS = {
   1860: ["Tianshui", 1153],
   1868: ["Yushu", 3687],
   1912: ["Ullapool", 16],
-  2072: ["Isola d'Elba", 152],
   2158: ["Taunggyi", 1405],
   2955: ["Samtse", 432],
   2956: ["Thimphu", 2314],
@@ -75,12 +81,34 @@ const HEIGHTS = {
   3509: ["Jomsom", 2927],
 };
 
+/**
+ * Cities the service lists under the country they belong to, which people pick as a place of its
+ * own. They stay in that country's file as well, for whoever picks the country.
+ */
+const TERRITORIES = {
+  305: "GF",
+  306: "GP",
+  307: "MQ",
+  471: "NF",
+  582: "FO",
+  583: "GL",
+  681: "CX",
+  683: "CC",
+  850: "PR",
+  1372: "JE",
+  1373: "GG",
+  1377: "BM",
+  1829: "AW",
+  1954: "GU",
+};
+
 /** Service names that differ from the browser's English country names. */
 const COUNTRY_NAMES = {
   "Antigua and Barbuda": "AG",
   "Bolivia (Plurinational State of)": "BO",
   "Bosnia and Herzegovina": "BA",
-  "British Caribbean Territories": null,
+  // Only the Cayman Islands send averages under this name.
+  "British Caribbean Territories": "KY",
   "Brunei Darussalam": "BN",
   "Cabo Verde": "CV",
   Congo: "CG",
@@ -233,7 +261,10 @@ for (const [country, listed, id] of rows) {
   }
   // Rain days are optional: an impossible count is dropped, the rest of the city stays.
   const length = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  // Fifteen days of rain that bring a few millimetres between them are days with a report, not
+  // days with rain. In the tropics only: a northern winter's drizzle really is that light.
   const goodDays =
+    (Math.abs(lat) >= 30 || days.every((d, i) => d < 15 || rain[i] / d >= 1.5)) &&
     days.every((d, i) => d !== null && d >= 0 && d <= length[i]) &&
     total(days) > 0 &&
     perWetDay < 60;
@@ -288,10 +319,56 @@ for (const [id, [name, metres]] of Object.entries(HEIGHTS)) {
   if (city) city.elevation = metres;
 }
 
-const extra = JSON.parse(readFileSync(new URL("./climate-extra.json", import.meta.url), "utf8"));
-for (const [code, file] of Object.entries(extra))
-  if (byCountry.has(code)) console.log(`${code} is in the WMO's service now: drop it from extras`);
-  else byCountry.set(code, file);
+for (const [code, file] of [...byCountry])
+  for (const city of file.cities) {
+    const territory = TERRITORIES[city.id];
+    if (!territory || territory === code) continue;
+    const own = byCountry.get(territory) ?? { service: file.service, cities: [] };
+    own.cities.push(city);
+    byCountry.set(territory, own);
+  }
+
+// Taiwan isn't in the WMO's service; its own weather service publishes the same kind of averages.
+if (byCountry.has("TW")) console.log("TW is in the WMO's service now: its own file can go");
+else {
+  const file = async (name) => {
+    const path = join(folder, `${name}.json`);
+    if (!existsSync(path)) writeFileSync(path, await text(`${TAIWAN}/${name}.json`));
+    return JSON.parse(readFileSync(path, "utf8")).cwaopendata.resources.resource.data;
+  };
+  const places = new Map(
+    (await file("C-B0074-001")).stationsStatus.station.map((p) => [p.StationID, p]),
+  );
+  const cities = (await file("C-B0027-001")).surfaceObs.location.map(
+    ({ station, stationObsStatistics: { AirTemperature: air, Precipitation: rain } }) => {
+      const place = places.get(station.StationID);
+      const column = (data, key) => {
+        const list = data.monthly.map((m) => figure(m[key]));
+        if (list.length !== 12 || list.includes(null))
+          throw new Error(`${station.StationID} ${key}`);
+        return list;
+      };
+      return {
+        url: "https://data.gov.tw/en/datasets/9208",
+        name: station.StationNameEN.toLowerCase().replace(/(^| )[a-z]/g, (c) => c.toUpperCase()),
+        lat: Number(place.StationLatitude),
+        lng: Number(place.StationLongitude),
+        elevation: Math.round(Number(place.StationAltitude)),
+        years: `${air.StationStartYear}-${air.StationEndYear}`,
+        high: column(air, "Maximum"),
+        low: column(air, "Minimum"),
+        rain: column(rain, "Accumulation"),
+        rainDays: column(rain, "GE01Days"),
+      };
+    },
+  );
+  const service = {
+    name: "Central Weather Administration, Taiwan",
+    // Using it depends on showing this.
+    licence: { name: "Open Government Data License", url: "https://data.gov.tw/license" },
+  };
+  byCountry.set("TW", { service, cities });
+}
 
 mkdirSync(OUT, { recursive: true });
 for (const old of readdirSync(OUT)) if (/^[A-Z]{2}\.json$/.test(old)) rmSync(join(OUT, old));

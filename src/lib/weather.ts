@@ -10,6 +10,7 @@
  */
 import { addDays } from "@/lib/calendar";
 import type { Day, Destination } from "@/lib/model";
+import { readSaved, writeSaved } from "@/lib/saved";
 
 export const WEATHER_URL = "https://open-meteo.com/";
 export const FORECAST_DAYS = 16;
@@ -22,6 +23,14 @@ const HOUR = 3_600_000;
 const FRESH_FOR = HOUR;
 /** Offline, an older copy is shown (with its age) up to this long, then not at all. */
 const KEEP_FOR = 48 * HOUR;
+/** After this a copy still helps, but not as the weather right now. */
+const CURRENT_FOR = 2 * HOUR;
+
+/** "Saved 5 hours ago" for a copy too old to pass as current, else null. */
+export function savedText({ fetchedAt }: Pick<Forecast, "fetchedAt">, now = Date.now()) {
+  const age = now - fetchedAt;
+  return age < CURRENT_FOR ? null : `Saved ${Math.floor(age / HOUR)} hours ago`;
+}
 
 export type Sky =
   | "clear"
@@ -199,9 +208,8 @@ export function spotKey(lat: number, lng: number): string {
 }
 
 function readCache(key: string): Forecast | null {
-  if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(CACHE_PREFIX + key);
+    const raw = readSaved(CACHE_PREFIX + key);
     const saved = raw ? (JSON.parse(raw) as Forecast) : null;
     return saved && Array.isArray(saved.days) && typeof saved.fetchedAt === "number" ? saved : null;
   } catch {
@@ -219,9 +227,27 @@ function writeCache(key: string, forecast: Forecast) {
       const saved = readCache(old.slice(CACHE_PREFIX.length));
       if (!saved || forecast.fetchedAt - saved.fetchedAt > KEEP_FOR) store.removeItem(old);
     }
-    store.setItem(CACHE_PREFIX + key, JSON.stringify(forecast));
   } catch {
-    // storage full or blocked
+    // storage blocked
+  }
+  writeSaved(CACHE_PREFIX + key, JSON.stringify(forecast));
+}
+
+/**
+ * A request that gives up after `seconds`, reading the answer included: a hanging connection
+ * would hold back everything that waits for it, and never offer to try again.
+ */
+export async function askInTime<T>(
+  url: string,
+  seconds: number,
+  read: (response: Response) => Promise<T>,
+): Promise<T> {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), seconds * 1000);
+  try {
+    return await read(await fetch(url, { signal: stop.signal }));
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -240,22 +266,20 @@ function startNext() {
 }
 
 /**
- * Asks Open-Meteo in turn, `later` requests after all others. Gives up after `seconds` (counted
- * from its turn), or a hanging connection would hold back what the device already has.
+ * Asks Open-Meteo in turn, `later` requests after all others. The `seconds` it may take count from
+ * its turn.
  */
 export async function askOpenMeteo(url: string, seconds: number, later = false): Promise<unknown> {
   await new Promise<void>((start) => {
     queue.push({ start, later });
     startNext();
   });
-  const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), seconds * 1000);
   try {
-    const response = await fetch(url, { signal: stop.signal });
-    if (!response.ok) throw new Error(String(response.status));
-    return await response.json();
+    return await askInTime(url, seconds, async (response) => {
+      if (!response.ok) throw new Error(String(response.status));
+      return (await response.json()) as unknown;
+    });
   } finally {
-    clearTimeout(timer);
     active -= 1;
     startNext();
   }

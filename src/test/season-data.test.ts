@@ -19,6 +19,11 @@ const files = new Map(
 const EVEN = new Set([
   "JP Tokyo",
   "CN Changsha",
+  // Taipei's mountains and Taiwan's small islands, wettest in autumn.
+  "TW Anbu",
+  "TW Zhuzihu",
+  "TW Lanyu",
+  "TW Pengjiayu",
   "BN Bandar Seri Begawan",
   "IN Kodaikanal",
   "IN Mysore",
@@ -33,6 +38,7 @@ const EVEN = new Set([
   "VU Sola",
   "SB Auki",
   "US Hilo, Hawaii",
+  // The rainforest station on Maui, not the beach town on Oahu.
   "US Kailua, Hawaii",
 ]);
 
@@ -118,6 +124,16 @@ describe("official seasons", () => {
     ["LK", 5.95, 80.46, "Colombo, Galle and the hill country"],
     ["CN", 31.82, 117.23, "Hefei and the area north of the Yangtze"],
     ["US", 21.31, -157.86, "Hawaii"],
+    ["TW", 25.11, 121.84, "Keelung, Jiufen and Yilan"],
+    ["TW", 24.76, 121.76, "Keelung, Jiufen and Yilan"],
+    ["TW", 25.04, 121.56, "Taiwan"],
+    ["TW", 25.03, 121.62, "Taiwan"],
+    ["OM", 17.02, 54.09, "Salalah and the Dhofar coast"],
+    ["IN", 11.41, 76.7, "Kerala"],
+    ["IN", 11.02, 76.96, "Tamil Nadu"],
+    ["KE", -0.72, 36.43, "Nairobi and most of Kenya"],
+    ["KE", -0.3, 36.08, "western Kenya"],
+    ["KE", 3.12, 35.6, "Nairobi and most of Kenya"],
   ])("puts %s %f,%f in %s", (countryCode, lat, lng, area) => {
     expect(zoneFor({ countryCode, lat, lng })?.area).toBe(area);
   });
@@ -127,6 +143,9 @@ describe("official seasons", () => {
     expect(zoneFor({ countryCode: "MY", lat: 3.14, lng: 101.69 })).toBeNull();
     expect(zoneFor({ countryCode: "ID", lat: -7.25, lng: 112.75 })).toBeNull();
     expect(zoneFor({ countryCode: "US", lat: 40.71, lng: -74.01 })).toBeNull();
+    // Thumrait, in the desert behind Dhofar's mountains, and Muscat.
+    expect(zoneFor({ countryCode: "OM", lat: 17.67, lng: 54.03 })).toBeNull();
+    expect(zoneFor({ countryCode: "OM", lat: 23.59, lng: 58.41 })).toBeNull();
   });
 
   it("names the storm season only on coasts it reaches", () => {
@@ -137,6 +156,13 @@ describe("official seasons", () => {
     expect(storms("VN", 16.05, 108.2)).toEqual(["Typhoon season 06-01"]);
     expect(storms("VN", 12.24, 109.19)).toEqual(["Typhoon season 09-01"]);
     expect(storms("VN", 10.78, 106.7)).toEqual([]);
+    // Da Lat, Oaxaca City and Guadalajara are highlands behind a coast.
+    expect(storms("VN", 11.94, 108.44)).toEqual([]);
+    expect(storms("MX", 17.06, -96.73)).toEqual([]);
+    expect(storms("MX", 20.67, -103.35)).toEqual([]);
+    expect(storms("MX", 21.16, -86.85)).toEqual(["Hurricane season 06-01"]);
+    expect(storms("MX", 20.68, -88.57)).toEqual(["Hurricane season 06-01"]);
+    expect(storms("MX", 20.65, -105.23)).toEqual(["Hurricane season 05-15"]);
     // Not only in its peak months: December's have been among the worst.
     expect(storms("PH", 10.32, 123.89)).toEqual(["Typhoon season 05-01"]);
     expect(storms("US", 25.76, -80.19)).toEqual(["Hurricane season 06-01"]);
@@ -179,7 +205,17 @@ describe("official averages (public/climate)", () => {
     expect(at("BT", 27.4661, 89.6419, 2325)).toBe("Thimphu");
     expect(at("PT", 32.6496, -16.9086, 32)).toBe("Funchal");
     expect(at("BD", 22.3384, 91.8317, 15)).toBe("Chittagong");
+    expect(at("US", 40.7127, -74.006, 10)).toBe("New York City, New York");
+    // A station on a hilltop isn't the beach's; nor is Maui's rainforest Oahu's.
+    expect(at("IT", 42.8129, 10.3167, 5)).toBeNull();
+    expect(at("US", 21.402, -157.739, 5)).toBe("Honolulu, Hawaii");
+    // Places the service lists under the country they belong to.
+    expect(at("FO", 62.01, -6.77, 60)).toBe("Torshavn");
+    expect(at("PR", 18.4663, -66.1057, 5)).toBe("San Juan, Puerto Rico");
+    expect(at("US", 18.4663, -66.1057, 5)).toBe("San Juan, Puerto Rico");
     expect(at("MX", 15.7533, -96.1344, 8)).toBe("Huatulco");
+    // Days with a report, not days with rain: "25 of 30 days" for November's 18 mm.
+    expect(files.get("NP")!.cities.find((c) => c.name === "Pokhara")!.rainDays).toBeNull();
     // The service gives the beach town Huatulco the position of Oaxaca City, in the mountains.
     expect(at("MX", 17.0605, -96.7253, 1555)).not.toBe("Huatulco");
   });

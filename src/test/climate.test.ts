@@ -102,6 +102,7 @@ describe("getNormals", () => {
       service: "Viet Nam Meteorological and Hydrological Administration",
       url: "https://worldweather.wmo.int/en/city.html?cityId=7",
       wmo: true,
+      licence: null,
       years: "1991-2020",
     });
     expect(await getNormals(DALAT, 1475, NOW)).toEqual(normals);
@@ -112,12 +113,19 @@ describe("getNormals", () => {
     const { id: _id, ...taipei } = city("Taipei", 25.03, 121.5, 6);
     serve({
       "/climate/TW.json": {
-        service: { name: "DWD" },
-        cities: [{ ...taipei, url: "https://www.dwd.de/x.pdf" }],
+        service: {
+          name: "Central Weather Administration, Taiwan",
+          licence: { name: "Open Government Data License", url: "https://data.gov.tw/license" },
+        },
+        cities: [{ ...taipei, url: "https://data.gov.tw/en/datasets/9208" }],
       },
     });
     const normals = await getNormals({ countryCode: "TW", lat: 25.03, lng: 121.56 }, 9, NOW);
-    expect(normals?.source).toMatchObject({ url: "https://www.dwd.de/x.pdf", wmo: false });
+    expect(normals?.source).toMatchObject({
+      url: "https://data.gov.tw/en/datasets/9208",
+      wmo: false,
+      licence: { name: "Open Government Data License" },
+    });
   });
 
   it("estimates where no official city is near, and says from which years", async () => {
@@ -147,6 +155,32 @@ describe("getNormals", () => {
     expect(await getNormals(DALAT, 1475, NOW)).toBeNull();
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(localStorage.length).toBe(0);
+  });
+
+  it("gives up on a file that never comes, and can be asked again", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise((_, reject) =>
+            init?.signal?.addEventListener("abort", () => reject(new Error("stopped"))),
+          ),
+      ),
+    );
+    const asked = getNormals(DALAT, 1475, NOW);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await asked).toBeNull();
+    vi.useRealTimers();
+    serve({ "/climate/VN.json": vietnam });
+    expect((await getNormals(DALAT, 1475, NOW))?.source.kind).toBe("official");
+  });
+
+  it("doesn't keep the plain's averages for a hill town whose height came late", async () => {
+    const plain = { ...vietnam, cities: [city("Plain", 11.95, 108.45, 20)] };
+    serve({ "/climate/VN.json": plain });
+    expect((await getNormals(DALAT, null, NOW))?.source).toMatchObject({ city: "Plain" });
+    expect((await getNormals(DALAT, 1475, NOW))?.source.kind).toBe("estimate");
   });
 
   it("asks again after a month, and when the height was missing", async () => {

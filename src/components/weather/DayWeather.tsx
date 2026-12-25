@@ -2,13 +2,14 @@ import { ExternalLink } from "@/components/ExternalLink";
 import { SkyIcon } from "@/components/weather/icons";
 import { usePlaceWeather } from "@/components/weather/use-weather";
 import type { Destination } from "@/lib/model";
-import { WEATHER_URL, chanceText, dateIn, forecastFor, skyLabel } from "@/lib/weather";
+import { WEATHER_URL, chanceText, dateIn, forecastFor, savedText, skyLabel } from "@/lib/weather";
 
 /** The live forecast for one day of the plan. Nothing until the forecast reaches that day. */
 export function DayWeather({ date, destination }: { date: string; destination: Destination }) {
   const { forecast } = usePlaceWeather(destination, { usual: false });
   const day = forecast && forecastFor(forecast, date, date, dateIn(forecast.timeZone))[0];
   if (!day) return null;
+  const saved = savedText(forecast);
   return (
     <div className="mt-1">
       <p className="flex items-center gap-1.5 text-sm">
@@ -16,7 +17,10 @@ export function DayWeather({ date, destination }: { date: string; destination: D
         <span>
           {skyLabel(day.sky)}, {Math.round(day.low)}° to {Math.round(day.high)}°C
           {day.chance !== null && `, ${chanceText(day)}`}
-          {day.rough && <span className="text-muted-foreground"> · rough guide</span>}
+          <span className="text-muted-foreground">
+            {day.rough && " · rough guide"}
+            {saved && ` · ${saved.toLowerCase()}`}
+          </span>
         </span>
       </p>
       <WeatherCredit />

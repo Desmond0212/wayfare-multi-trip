@@ -56,7 +56,11 @@ Cloudflare Pages + D1, built to cost $0.
   whether it's changing, whether it's the rainy season (or typhoon, hurricane or cyclone season),
   the live forecast up to 16 days ahead, what's usual for those months from official averages, and
   what to bring, which can go onto your checklist. The Plan shows each day's forecast. Everything
-  names its source.
+  names its source: Open-Meteo.com for forecasts, national weather services through the WMO's World
+  Weather Information Service for averages, and for Taiwan: Central Weather Administration, 2024,
+  Monthly average - Ground station data (C-B0027-001). The Open Data is made available to the public
+  under the Open Government Data License, User can make use of it when complying to the condition
+  and obligation of its terms. https://data.gov.tw/license
 - **Offline.** The app installs to the home screen and keeps working from the copy saved on the
   phone; changes are sent when you're back online.
 - **Saigon import.** Bring a backup file from the Saigon Travel Companion into a new trip.

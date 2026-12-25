@@ -249,8 +249,63 @@ describe("WeatherCard", () => {
       await within(region).findByText(/The usual weather can't be loaded right now/),
     ).toBeVisible();
     refuse = false;
-    fireEvent.click(within(region).getByRole("button", { name: "Try again" }));
+    const retry = within(region).getByRole("button", { name: "Try again" });
+    retry.focus();
+    fireEvent.click(retry);
+    // It stays where it is while it tries, and says so.
+    expect(retry).toHaveFocus();
+    expect(within(region).getByRole("status")).toHaveTextContent("Trying again…");
     expect(await within(region).findByText("Official averages")).toBeVisible();
+    expect(within(region).getByRole("group", { name: "What's usual" })).toHaveFocus();
+  });
+
+  it("says how far a forecast reaches when there's nothing usual to go by", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.startsWith("/climate/")
+          ? new Response("", { status: 503 })
+          : Response.json(forecast(new Date().toISOString().slice(0, 10))),
+      ),
+    );
+    show("2027-03-01", {}, ["2027-03-15", "2027-03-30"]);
+    const region = await card();
+    await within(region).findByRole("list", { name: /Forecast for Tokyo/ });
+    expect(within(region).getByRole("button", { name: /Tokyo/ })).toHaveTextContent(
+      "5° to 15°Cforecast to 16 Mar",
+    );
+  });
+
+  it("keeps what's on screen when the phone's storage is full and the connection goes", async () => {
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    // A spot no other test uses: this one's copies stay in memory.
+    show("2027-03-10", { destinations: [at("dest-9", "JP", "Tokyo", 35.6, 139.7)] });
+    const region = await card();
+    await within(region).findByText("Official averages");
+    online = false;
+    vi.setSystemTime(new Date("2027-03-10T05:30:00Z"));
+    fireEvent(document, new Event("visibilitychange"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(within(region).getByRole("list", { name: /Forecast for Tokyo/ })).toBeVisible();
+    expect(within(region).getByText("Official averages")).toBeVisible();
+    full.mockRestore();
+  });
+
+  it("looks again while it stays open", async () => {
+    const every = vi.spyOn(globalThis, "setInterval");
+    show("2027-03-10");
+    const region = await card();
+    await within(region).findByText("Updated", { exact: false });
+    const tick = every.mock.calls.find(([, ms]) => ms === 15 * 60_000)![0] as () => void;
+    every.mockRestore();
+    const asked = vi.mocked(fetch).mock.calls.length;
+    vi.setSystemTime(new Date("2027-03-10T05:30:00Z"));
+    tick();
+    await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls.length).toBe(asked + 1));
+    await vi.waitFor(() => expect(region).toHaveTextContent("Now in Tokyo"));
+    expect(region).not.toHaveTextContent("Saved");
   });
 
   it("closes a stay that's already over in the city itself", async () => {
@@ -319,6 +374,17 @@ describe("WeatherCard", () => {
     });
   });
 
+  it("points to the shared checklist when that's where the things are", async () => {
+    const shared = ["Warm coat, sweater and scarf", "Small umbrella"].map(
+      (label) => ({ id: label, label, ownerUserId: null, done: false }) as never,
+    );
+    show("2027-01-05", { checklist: shared });
+    const region = await card();
+    const link = await within(region).findByRole("link", { name: "Open it" });
+    expect(link.closest("p")).toHaveTextContent("On the trip's shared checklist.");
+    expect(link).toHaveAttribute("href", "/trips/trip-1/checklist");
+  });
+
   it("moves on to the checklist link once everything is added", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-10T03:00:00Z") });
     const base = snapshot({ destinations: [TOKYO] });
@@ -353,6 +419,24 @@ describe("WeatherCard", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: "Add to my checklist" }));
     expect(await screen.findByRole("link", { name: "Open it" })).toHaveFocus();
+  });
+
+  it("says once what to know about a rainy season, for a stay in part of it", async () => {
+    const salalah = { ...TOKYO, countryCode: "OM", city: "Salalah", lat: 17.02, lng: 54.09 };
+    const times = (region: HTMLElement) =>
+      region.textContent!.split("It can start weeks late").length - 1;
+    // Out of the season as it changes, all of it, and into it.
+    for (const [from, to] of [
+      ["2027-09-15", "2027-09-27"],
+      ["2027-07-20", "2027-10-25"],
+      ["2027-06-16", "2027-06-26"],
+    ] as const) {
+      show("2026-12-25", { destinations: [salalah] }, [from, to]);
+      const region = await card();
+      expect(region).toHaveTextContent("Khareef (monsoon) for part of your stay");
+      expect(times(region)).toBe(1);
+      cleanup();
+    }
   });
 
   it("still gives the season offline, and offers to try the forecast again", async () => {
@@ -400,6 +484,14 @@ describe("WeatherCard", () => {
     show("2027-01-05", { destinations: [destination("dest-1", "JP", null)] });
     expect(await card()).toHaveTextContent("Weather needs a city. Add one in Japan");
     cleanup();
+    // Someone who can only view the trip can't do either.
+    show("2027-01-05", { canEdit: false }, [null, null]);
+    expect(await card()).toHaveTextContent("show here once the trip has dates");
+    expect(screen.queryByRole("link", { name: /trip dates/ })).toBeNull();
+    cleanup();
+    show("2027-01-05", { canEdit: false, destinations: [destination("dest-1", "JP", null)] });
+    expect(await card()).toHaveTextContent("Its weather shows here once the trip names a city.");
+    cleanup();
     show("2027-03-19");
     expect(await card()).toBeInTheDocument();
     cleanup();
@@ -428,6 +520,15 @@ describe("DayWeather", () => {
     cleanup();
     showDay("2027-03-20");
     expect(await screen.findByText(/Sunny, 5° to 15°C, 5% rain/)).toHaveTextContent("rough guide");
+  });
+  it("gives the age of a copy from yesterday", async () => {
+    showDay("2027-03-12");
+    expect(await screen.findByText(/Sunny, 5° to 15°C/)).not.toHaveTextContent("saved");
+    cleanup();
+    online = false;
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-03-12T02:00:00Z") });
+    render(<DayWeather date="2027-03-12" destination={TOKYO} />);
+    expect(await screen.findByText(/Sunny, 5° to 15°C/)).toHaveTextContent(/saved 47 hours ago/);
   });
   it("shows nothing for a day the forecast doesn't reach", async () => {
     showDay("2027-04-20");

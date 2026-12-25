@@ -5,7 +5,7 @@
  */
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Check, ChevronDown, CloudSun, Luggage, Plus, Tornado } from "lucide-react";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { ExternalLink } from "@/components/ExternalLink";
 import { useTrip } from "@/components/trip/TripContext";
@@ -40,6 +40,7 @@ import {
   dateIn,
   forecastFor,
   placeStays,
+  savedText,
   skyLabel,
   type Forecast,
   type PlaceStay,
@@ -64,14 +65,20 @@ export function WeatherCard({ today }: { today: string }) {
       </h2>
       {stays.length === 0 ? (
         <p className="mt-2 text-sm text-muted-foreground">
-          <Link
-            to="/trips/$tripId/settings"
-            params={{ tripId }}
-            className="font-semibold text-primary underline"
-          >
-            Add your trip dates
-          </Link>{" "}
-          to see the season, the weather and what to pack.
+          {trip.canEdit ? (
+            <>
+              <Link
+                to="/trips/$tripId/settings"
+                params={{ tripId }}
+                className="font-semibold text-primary underline"
+              >
+                Add your trip dates
+              </Link>{" "}
+              to see the season, the weather and what to pack.
+            </>
+          ) : (
+            "The season, the weather and what to pack show here once the trip has dates."
+          )}
         </p>
       ) : (
         <ul className="mt-1 divide-y divide-border">
@@ -98,7 +105,7 @@ function StayWeather({
   today: string;
   startOpen: boolean;
 }) {
-  const { tripId } = useTrip();
+  const { trip, tripId } = useTrip();
   const { destination } = stay;
   const name = destination.city ?? countryName(destination.countryCode);
   const [open, setOpen] = useState(startOpen);
@@ -111,15 +118,21 @@ function StayWeather({
       <div className="py-3">
         <h3 className="font-semibold">{name}</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          Weather needs a city.{" "}
-          <Link
-            to="/trips/$tripId/settings"
-            params={{ tripId }}
-            className="font-semibold text-primary underline"
-          >
-            Add one in {countryName(destination.countryCode)}
-          </Link>{" "}
-          in trip settings.
+          {trip.canEdit ? (
+            <>
+              Weather needs a city.{" "}
+              <Link
+                to="/trips/$tripId/settings"
+                params={{ tripId }}
+                className="font-semibold text-primary underline"
+              >
+                Add one in {countryName(destination.countryCode)}
+              </Link>{" "}
+              in trip settings.
+            </>
+          ) : (
+            "Its weather shows here once the trip names a city."
+          )}
         </p>
       </div>
     );
@@ -146,8 +159,9 @@ function StayWeather({
   const days = forecast ? forecastFor(forecast, from, to, cityToday) : [];
   const months = normals ? usualMonths(normals, from, to) : [];
   const covered = days.length > 0 && days[0]!.date <= from && days.at(-1)!.date >= to;
-  // A day or two of forecast doesn't speak for the whole stay.
+  // A day or two of forecast doesn't speak for the whole stay; without averages it says how far.
   const live = covered || !months.length;
+  const reach = covered ? "forecast" : `forecast to ${shortDate(days.at(-1)?.date ?? to)}`;
   const highs = live ? days.map((d) => d.high) : months.map((m) => m.high);
   const lows = live ? days.map((d) => d.low) : months.map((m) => m.low);
   const change = season?.change ?? null;
@@ -164,7 +178,7 @@ function StayWeather({
         : null;
 
   return (
-    <div className="py-1">
+    <div className="@container py-1">
       <h3>
         <button
           type="button"
@@ -178,30 +192,33 @@ function StayWeather({
           ) : (
             <span className="size-10 shrink-0 rounded-full bg-secondary" aria-hidden />
           )}
-          <span className="min-w-0 flex-1">
-            <span className="block break-words font-semibold">{name}</span>
-            <span className="block text-xs text-muted-foreground">
-              {shortRange(stay.from, stay.to)}
+          {/* On a narrow card the temperatures go below the name, or long names would be split. */}
+          <span className="flex min-w-0 flex-1 flex-col gap-x-3 py-1 @min-[18rem]:flex-row @min-[18rem]:items-center">
+            <span className="min-w-0 @min-[18rem]:flex-1">
+              <span className="block break-words font-semibold">{name}</span>
+              <span className="block text-xs text-muted-foreground">
+                {shortRange(stay.from, stay.to)}
+              </span>
+              {season && !open && (
+                <span className="block text-xs font-semibold">
+                  {change
+                    ? `${change.before.name} to ${lowerFirst(change.after.name)}`
+                    : list.format(season.seasons.map((s) => s.name))}
+                  {alsoRainy && `, ${alsoRainy}`}
+                </span>
+              )}
             </span>
-            {season && !open && (
-              <span className="block text-xs font-semibold">
-                {change
-                  ? `${change.before.name} to ${lowerFirst(change.after.name)}`
-                  : list.format(season.seasons.map((s) => s.name))}
-                {alsoRainy && `, ${alsoRainy}`}
+            {highs.length > 0 && (
+              <span className="flex shrink-0 items-baseline gap-x-1.5 @min-[18rem]:block @min-[18rem]:text-right">
+                <span className="block font-semibold tabular-nums">
+                  {degrees(Math.min(...lows))} to {degrees(Math.max(...highs))}C
+                </span>
+                <span className="block text-xs text-muted-foreground">
+                  {live ? reach : "usually"}
+                </span>
               </span>
             )}
           </span>
-          {highs.length > 0 && (
-            <span className="shrink-0 text-right">
-              <span className="block font-semibold tabular-nums">
-                {degrees(Math.min(...lows))} to {degrees(Math.max(...highs))}C
-              </span>
-              <span className="block text-xs text-muted-foreground">
-                {live ? "forecast" : "usually"}
-              </span>
-            </span>
-          )}
           <ChevronDown
             className={cn("size-4 shrink-0 text-muted-foreground", open && "rotate-180")}
             aria-hidden
@@ -219,30 +236,34 @@ function StayWeather({
             {place && season && (
               <SeasonPart place={place} season={season} rainy={rainy} storms={storms} />
             )}
-            <ForecastPart
-              name={name}
-              from={from}
-              to={to}
-              days={days}
+            <Fetched
+              title="Live forecast"
+              loading={weather.loading.forecast}
+              waiting={`Getting the live weather for ${name}…`}
+              problem={`The forecast${normals || weather.loading.normals ? "" : " and the usual weather"} can't be reached right now.`}
               weather={weather}
-              cityToday={cityToday}
-            />
-            {normals ? (
-              <UsualPart normals={normals} months={months} />
-            ) : weather.loading.normals ? (
-              forecast && (
-                <p className="text-sm text-muted-foreground">Looking up what&apos;s usual…</p>
-              )
-            ) : (
-              forecast && (
-                <div>
-                  <Heading>What&apos;s usual</Heading>
-                  <Unreached
-                    text={`${place ? "The" : "The season and the"} usual weather can't be loaded right now.`}
-                    retry={weather.retry}
-                  />
-                </div>
-              )
+            >
+              {forecast && (
+                <ForecastPart
+                  name={name}
+                  from={from}
+                  to={to}
+                  days={days}
+                  forecast={forecast}
+                  cityToday={cityToday}
+                />
+              )}
+            </Fetched>
+            {(normals || forecast) && (
+              <Fetched
+                title="What's usual"
+                loading={weather.loading.normals}
+                waiting="Looking up what's usual…"
+                problem={`${place ? "The" : "The season and the"} usual weather can't be loaded right now.`}
+                weather={weather}
+              >
+                {normals && <UsualPart normals={normals} months={months} />}
+              </Fetched>
             )}
             <PackingPart
               items={packingFor({
@@ -320,6 +341,9 @@ function SeasonPart({
   storms: StormZone[];
 }) {
   const { change } = season;
+  // The notes shown with the season itself, so its rain doesn't repeat them.
+  const seasons = change ? (change.when === "soon" ? [] : [change.after]) : season.seasons;
+  const told = seasons.flatMap((s) => s.note ?? []);
   return (
     <ul className="space-y-3">
       {change ? (
@@ -336,7 +360,7 @@ function SeasonPart({
           <p>
             The change usually comes around {dayMonth(change.date)}, {CHANGE_WHEN[change.when]}.
           </p>
-          {change.when !== "soon" && change.after.note && (
+          {change.after.note && told.includes(change.after.note) && (
             <p>
               {change.after.name}: {lowerFirst(change.after.note)}
             </p>
@@ -350,7 +374,7 @@ function SeasonPart({
           </Fact>
         ))
       )}
-      {rainy && !isRainyAlready(rainy, season) && <RainyFact rainy={rainy} />}
+      {rainy && !isRainyAlready(rainy, season) && <RainyFact rainy={rainy} told={told} />}
       {storms.map((storm) => (
         <Fact
           key={storm.name + storm.from}
@@ -386,7 +410,7 @@ function isRainyAlready(rainy: RainyAnswer, season: StaySeason): boolean {
   return rainy.state === "yes" && !season.change && season.seasons.every((s) => s.kind === "rainy");
 }
 
-function RainyFact({ rainy }: { rainy: RainyAnswer }) {
+function RainyFact({ rainy, told }: { rainy: RainyAnswer; told: string[] }) {
   switch (rainy.state) {
     case "always-wet":
       return null;
@@ -450,7 +474,8 @@ function RainyFact({ rainy }: { rainy: RainyAnswer }) {
             <p key={spell.from}>
               {rainy.spells.length > 1 && `${spell.name}: `}
               {rainy.spells.length > 1 ? "usually" : "Usually"} {spellDates(spell)}
-              {spell.peak && `, most rain ${spell.peak}`}.{spell.note && ` ${spell.note}`}
+              {spell.peak && `, most rain ${spell.peak}`}.
+              {spell.note && !told.includes(spell.note) && ` ${spell.note}`}
             </p>
           ))}
           {rainy.state === "close" && <p>Rain can start early or run late.</p>}
@@ -469,72 +494,96 @@ function Heading({ children, aside }: { children: ReactNode; aside?: ReactNode }
   );
 }
 
-function updatedText(fetchedAt: number): string {
-  const hours = Math.floor((Date.now() - fetchedAt) / 3_600_000);
-  const time = new Date(fetchedAt).toLocaleTimeString("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  return hours < 2 ? `Updated ${time}` : `Saved ${hours} hours ago`;
-}
-
-function Unreached({ text, retry }: { text: string; retry: () => void }) {
+/**
+ * A part of the card that has to be fetched: its content (`children`), that it's on its way, or
+ * that it can't be reached. "Try again" stays put while it tries, and once it has worked the focus
+ * moves to what it brought, so nobody using a keyboard or screen reader is left behind.
+ */
+function Fetched({
+  title,
+  loading,
+  waiting,
+  problem,
+  weather: { retry, retried },
+  children,
+}: {
+  title: string;
+  loading: boolean;
+  waiting: string;
+  problem: string;
+  weather: PlaceWeather;
+  children: ReactNode;
+}) {
+  const part = useRef<HTMLDivElement>(null);
+  const asked = useRef(false);
+  const here = Boolean(children);
+  useEffect(() => {
+    if (!here || !asked.current) return;
+    asked.current = false;
+    if (document.activeElement === document.body) part.current?.focus({ preventScroll: true });
+  }, [here]);
+  if (!here && loading && !retried)
+    return <p className="text-sm text-muted-foreground">{waiting}</p>;
   return (
-    <p className="mt-1 text-sm text-muted-foreground">
-      {text}{" "}
-      <button
-        type="button"
-        onClick={retry}
-        className="min-h-11 font-semibold text-primary underline"
-      >
-        Try again
-      </button>
-    </p>
+    <div ref={part} role="group" aria-label={title} tabIndex={-1} className="outline-none">
+      {here ? (
+        children
+      ) : (
+        <>
+          <Heading>{title}</Heading>
+          <div className="mt-1 text-sm text-muted-foreground">
+            <p role="status">{loading ? "Trying again…" : problem}</p>
+            <button
+              type="button"
+              aria-disabled={loading}
+              onClick={() => {
+                if (loading) return;
+                asked.current = true;
+                retry();
+              }}
+              className="min-h-11 font-semibold text-primary underline aria-disabled:opacity-60"
+            >
+              Try again
+            </button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
-/** How old "now" may be. After that the copy still helps, but not as the weather right now. */
-const NOW_FOR = 2 * 3_600_000;
+function updatedText(forecast: Forecast): string {
+  const time = new Date(forecast.fetchedAt).toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return savedText(forecast) ?? `Updated ${time}`;
+}
 
 function ForecastPart({
   name,
   from,
   to,
   days,
-  weather: { forecast, normals, loading, retry },
+  forecast,
   cityToday,
 }: {
   name: string;
   from: string;
   to: string;
   days: ReturnType<typeof forecastFor>;
-  weather: PlaceWeather;
+  forecast: Forecast;
   cityToday: string;
 }) {
-  if (!forecast) {
-    if (loading.forecast)
-      return <p className="text-sm text-muted-foreground">Getting the live weather for {name}…</p>;
-    return (
-      <div>
-        <Heading>Live forecast</Heading>
-        <Unreached
-          text={`The forecast${normals || loading.normals ? "" : " and the usual weather"} can't be reached right now.`}
-          retry={retry}
-        />
-      </div>
-    );
-  }
   const { now } = forecast;
-  const fresh = Date.now() - forecast.fetchedAt < NOW_FOR;
+  const fresh = savedText(forecast) === null;
   const firstRough = days.findIndex((d) => d.rough);
   const last = days.at(-1);
   // The day the forecast first reaches the stay.
   const opens = addDays(from, 1 - FORECAST_DAYS);
   return (
-    <div>
-      <Heading aside={updatedText(forecast.fetchedAt)}>
-        {fresh ? "Live forecast" : "Saved forecast"}
-      </Heading>
+    <>
+      <Heading aside={updatedText(forecast)}>{fresh ? "Live forecast" : "Saved forecast"}</Heading>
       {now && fresh && (
         <p className="mt-1.5 flex items-center gap-2 text-sm">
           <SkyIcon sky={now.sky} day={now.day} className="size-5" />
@@ -600,8 +649,17 @@ function ForecastPart({
           )}
         </>
       )}
-    </div>
+    </>
   );
+}
+
+/** "9 Jan" */
+function shortDate(iso: string): string {
+  return new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
 }
 
 /** "Fri 12" */
@@ -657,14 +715,15 @@ function PackingPart({ items }: { items: PackingItem[] }) {
   const used = useRef(false);
   if (!items.length) return null;
   // Already on a list this person sees, whoever added it.
-  const listed = new Set(
-    trip.checklist
-      .filter(
-        (i) => i.ownerUserId === null || i.ownerUserId === me.user.id || i.ownerUserId === "me",
-      )
-      .map((i) => i.label.trim().toLowerCase()),
+  const labels = (which: typeof trip.checklist) =>
+    new Set(which.map((i) => i.label.trim().toLowerCase()));
+  const own = labels(
+    trip.checklist.filter((i) => i.ownerUserId === me.user.id || i.ownerUserId === "me"),
   );
-  const missing = items.filter((i) => !listed.has(i.label.toLowerCase()));
+  const shared = labels(trip.checklist.filter((i) => i.ownerUserId === null));
+  const isOwn = (i: PackingItem) => own.has(i.label.toLowerCase());
+  const missing = items.filter((i) => !isOwn(i) && !shared.has(i.label.toLowerCase()));
+  const onOwn = items.some(isOwn);
   const addAll = () => {
     used.current = true;
     for (const item of missing)
@@ -696,11 +755,12 @@ function PackingPart({ items }: { items: PackingItem[] }) {
         </button>
       ) : (
         <p className="mt-1 flex min-h-11 flex-wrap items-center gap-x-1.5 text-sm">
-          <Check className="size-4 text-primary" aria-hidden /> On your checklist.
+          <Check className="size-4 text-primary" aria-hidden />{" "}
+          {onOwn ? "On your checklist." : "On the trip's shared checklist."}
           <Link
             to="/trips/$tripId/checklist"
             params={{ tripId }}
-            search={{ list: "mine" }}
+            search={onOwn ? { list: "mine" } : {}}
             ref={(link: HTMLAnchorElement | null) => {
               if (!link || !used.current) return;
               used.current = false;
@@ -751,8 +811,16 @@ function Sources({
             {official.service} for {official.city}
             {official.wmo && ", World Weather Information Service"}
           </ExternalLink>
-          {official.years && ` (${official.years})`}.
-          {official.wmo && " The same page has the official forecast, where there is one."}
+          {official.years && ` (${official.years})`}
+          {official.licence && (
+            <>
+              , under the{" "}
+              <ExternalLink href={official.licence.url} variant="plain" className={sourceLink}>
+                {official.licence.name}
+              </ExternalLink>
+            </>
+          )}
+          .{official.wmo && " The same page has the official forecast, where there is one."}
         </p>
       )}
       {place && (

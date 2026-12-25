@@ -164,9 +164,9 @@ describe("getForecast", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(
-        (_url: string, { signal }: RequestInit) =>
+        (_url: string, init?: RequestInit) =>
           new Promise((_, reject) =>
-            signal!.addEventListener("abort", () => reject(signal!.reason)),
+            init?.signal?.addEventListener("abort", () => reject(new Error("stopped"))),
           ),
       ),
     );

@@ -20,7 +20,7 @@ const month = (extra: Partial<UsualMonth> = {}): UsualMonth => ({
   days: 8,
   high: 22,
   low: 20,
-  rain: 0,
+  rain: 100,
   rainDays: 0,
   ...extra,
 });
@@ -59,9 +59,12 @@ describe("packingFor", () => {
   it("packs for the rainy season, and for rain where there's none", () => {
     const rains = pack({
       months: [month({ rainDays: 20 })],
-      rainy: { state: "partly", spells: [spell] },
+      rainy: { state: "yes", spells: [spell] },
     });
     expect(rains).toContain("Umbrella and a light raincoat: Your dates are in the rainy season");
+    expect(pack({ months: [month()], rainy: { state: "partly", spells: [spell] } })).toContain(
+      "Umbrella and a light raincoat: Part of your stay is in the rainy season",
+    );
     expect(rains).toContain("Shoes that dry quickly: Streets stay wet after rain");
     expect(pack({ months: [month({ rainDays: 15 })], rainy: { state: "always-wet" } })).toContain(
       "Umbrella and a light raincoat: It rains here all year",
@@ -90,8 +93,33 @@ describe("packingFor", () => {
   it("doesn't take one wet day of forecast for the whole of a long stay", () => {
     const wet = day({ chance: 95, wet: 40 });
     expect(pack({ forecast: [wet], months: [month({ rainDays: 1 })] })).toContain(
-      "Small umbrella: Rain on about 1 day in 10",
+      "Small umbrella: Rain is likely on the one day forecast so far",
     );
+    // Three wet days don't make it rain ten days in ten.
+    expect(
+      pack({ forecast: [wet, wet, wet], months: [month({ rain: 60, rainDays: 5 })] }),
+    ).toContain("Umbrella and a light raincoat: Rain is likely on 3 of the 3 days forecast so far");
+  });
+  it("goes by the month's rain where rainy days aren't counted", () => {
+    // Singapore in April and November, and a month with next to nothing.
+    const only = (rain: number, rainy: PackingInput["rainy"] = null) =>
+      pack({ months: [month({ month: 3, high: 32, low: 25, rain, rainDays: null })], rainy });
+    expect(only(164)).toContain("Umbrella and a light raincoat: 164 mm of rain is usual in April");
+    expect(only(50)).toContain("Small umbrella: 50 mm of rain is usual in April");
+    expect(only(8).join()).not.toContain("mbrella");
+    expect(only(110, { state: "still-wet", spells: [spell], months: [3] })).toContain(
+      "Umbrella and a light raincoat: 110 mm of rain is usual in April",
+    );
+  });
+  it("brings no rain gear for a month with hardly any rain, whatever the season is called", () => {
+    // Broome in October, and Riyadh's many light showers in April.
+    const broome = month({ high: 33, low: 23, rain: 0.5, rainDays: 0.2 });
+    expect(pack({ months: [broome], rainy: { state: "yes", spells: [spell] } }).join()).not.toMatch(
+      /mbrella|dry quickly/,
+    );
+    const riyadh = pack({ months: [month({ rain: 26, rainDays: 12.4 })] });
+    expect(riyadh).toContain("Small umbrella: Rain on about 4 days in 10");
+    expect(riyadh.join()).not.toContain("dry quickly");
   });
   it("packs for real rain on a short stay, and for snow rather than rain in the cold", () => {
     const wet = day({ chance: 95, wet: 40 });
@@ -111,6 +139,9 @@ describe("packingFor", () => {
   it("adds snow, sun, heat and storm advice from the numbers", () => {
     expect(pack({ forecast: [day({ sky: "snow", high: 1, low: -4 })], covered: true })).toContain(
       "Waterproof shoes with good grip: Snow is forecast",
+    );
+    expect(pack({ forecast: [day({ sky: "sleet", high: 2, low: -1 })], covered: true })).toContain(
+      "Waterproof shoes with good grip: Freezing rain is forecast",
     );
     const hot = pack({
       forecast: [day({ high: 34, low: 27, uv: 11.2, feelsHigh: 41 })],

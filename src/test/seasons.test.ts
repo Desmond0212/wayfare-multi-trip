@@ -46,15 +46,20 @@ describe("rainSeasons", () => {
   });
   it("finds two rainy seasons a year", () => {
     expect(names([50, 40, 90, 210, 180, 40, 20, 25, 30, 130, 170, 50])).toEqual([
-      "rainy 04-01",
+      "rainy 03-01",
       "dry 06-01",
       "rainy 10-01",
       "dry 12-01",
     ]);
   });
+  it("counts the wetter-than-average months at the ends of a season", () => {
+    // Harare.
+    const rain = [190.8, 176.3, 99.1, 37.2, 7.4, 1.8, 2.3, 2.9, 6.5, 40.4, 93.2, 182.7];
+    expect(names(rain)).toEqual(["dry 04-01", "rainy 11-01"]);
+  });
   it("keeps one short wet peak in a dry year, and joins months around one odd month", () => {
     // Praia and Cancún.
-    expect(names([1, 2, 0, 0, 0, 1, 8, 60, 112, 21, 7, 8])).toEqual(["rainy 09-01", "dry 10-01"]);
+    expect(names([1, 2, 0, 0, 0, 1, 8, 60, 112, 21, 7, 8])).toEqual(["rainy 08-01", "dry 10-01"]);
     expect(
       names([136.4, 45.7, 52.7, 37.9, 88, 137.5, 57, 109.5, 224.6, 221.1, 131.6, 95.7]),
     ).toEqual(["dry 02-01", "rainy 06-01"]);
@@ -195,6 +200,35 @@ describe("rainyAnswer", () => {
       ask(official(TOKYO), "2027-01-10", "2027-02-10", [...rain].fill(59, 0, 2)),
     ).toMatchObject({ state: "no", dry: true });
   });
+  it("calls a month wet when the rainy season has drier ones", () => {
+    // Colombo.
+    const rain = [58, 73, 128, 246, 392, 185, 122, 120, 245, 365, 414, 176];
+    const colombo = seasonsFor({ countryCode: "LK", lat: 6.93, lng: 79.85 }, { rain })!;
+    expect(ask(colombo, "2027-04-08", "2027-04-16", rain)).toMatchObject({
+      state: "still-wet",
+      months: [3],
+    });
+    expect(ask(colombo, "2027-01-20", "2027-01-26", rain)).toMatchObject({ state: "no" });
+  });
+  it("calls 200 mm a wet month, however wet the season is", () => {
+    // Keelung: its rainy season is to February, but it rains on 19 days of March too.
+    const rain = [328, 350, 274, 211, 284, 290, 120, 211, 390, 378, 397, 357];
+    const keelung = seasonsFor({ countryCode: "TW", lat: 25.13, lng: 121.74 }, { rain })!;
+    expect(ask(keelung, "2027-03-18", "2027-03-22", rain)).toMatchObject({
+      state: "still-wet",
+      months: [2],
+    });
+    expect(ask(keelung, "2027-07-18", "2027-07-22", rain)).toMatchObject({ state: "no" });
+  });
+  it("keeps what the source says about a rainy season with its rain", () => {
+    const seasons = [
+      { kind: "rainy" as const, name: "Khareef", from: "06-21", note: "Drizzle and fog." },
+      { kind: "dry" as const, name: "Dry", from: "09-22" },
+    ];
+    expect(rainySpells({ seasons, rains: [] })).toEqual([
+      { name: "Khareef", from: "06-21", to: "09-21", note: "Drizzle and fog." },
+    ]);
+  });
   it("falls back to the wettest months where no season has a name", () => {
     const paris = seasonsFor({ countryCode: "FR", lat: 48.86, lng: 2.35 }, null)!;
     expect(ask(paris, "2027-07-01", "2027-07-05")).toBeNull();
@@ -215,6 +249,13 @@ describe("rainyAnswer", () => {
     const rain = [15, 8, 25, 35, 5, 0, 0, 0, 0, 1, 13, 20];
     const riyadh = seasonsFor({ countryCode: "SA", lat: 24.71, lng: 46.68 }, { rain })!;
     expect(ask(riyadh, "2027-01-05", "2027-01-09", rain)).toEqual({ state: "always-dry" });
+    // Murun gets little in a year, but nearly all of it in summer.
+    const summer = [1, 1, 2, 6, 14, 45, 73, 52, 16, 5, 3, 2];
+    const murun = seasonsFor({ countryCode: "MN", lat: 49.64, lng: 100.17 }, { rain: summer })!;
+    expect(ask(murun, "2027-07-05", "2027-07-12", summer)).toMatchObject({
+      state: "wettest",
+      stay: "all",
+    });
   });
   it("says rain or dry all year as it is", () => {
     const place = (kind: "always-wet" | "always-dry"): PlaceSeasons => ({

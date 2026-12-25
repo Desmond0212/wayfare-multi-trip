@@ -102,22 +102,32 @@ export function fourSeasons(lat: number): Season[] {
   });
 }
 
+/** The usual line for a dry month, in mm. */
+const DRY_MONTH = 60;
+/** And for a wet one. */
+const WET_MONTH = 200;
+
 const monthStart = (month: number) => `${String(month + 1).padStart(2, "0")}-01`;
 
 /**
  * Wet and dry months from a place's averages. A wet month has at least 100 mm and at least three
- * quarters of the average month's rain. Places where no month is truly dry, or none is wet, have
+ * quarters of the average month's rain, or isn't dry and brings more than the average month, as
+ * March and November do around Victoria Falls. Places where no month is truly dry, or none is wet, have
  * no seasons to name.
  */
 export function rainSeasons(rain: number[]): Season[] {
   const average = rain.reduce((sum, mm) => sum + mm, 0) / 12;
   const max = Math.max(...rain);
   const min = Math.min(...rain);
-  if (max < 60) return [{ kind: "always-dry", name: "Dry all year", from: "01-01" }];
+  if (max < DRY_MONTH) return [{ kind: "always-dry", name: "Dry all year", from: "01-01" }];
   const allYear: Season[] = [{ kind: "always-wet", name: "Rain all year", from: "01-01" }];
   if (min >= 80 || max < min * 2) return allYear;
   const month = (i: number) => (i + 12) % 12;
-  const raw = rain.map((mm) => mm >= Math.min(100, max * 0.6) && mm >= average * 0.75);
+  const raw = rain.map(
+    (mm) =>
+      (mm >= Math.min(100, max * 0.6) && mm >= average * 0.75) ||
+      (mm >= DRY_MONTH && mm >= average),
+  );
   // One odd month isn't a season of its own: first a drier month between two wet ones is counted
   // as wet, then a wet month still on its own is dropped, unless it's the only one there is.
   const filled = raw.map((isWet, i) => isWet || (raw[month(i - 1)]! && raw[month(i + 1)]!));
@@ -294,6 +304,7 @@ export function rainySpells({ seasons, rains }: Pick<PlaceSeasons, "seasons" | "
       name: joined ? "Rainy season" : season.name,
       from: season.from,
       to: dayBefore(seasons[next % count]!.from),
+      ...(!joined && season.note ? { note: season.note } : {}),
     });
   });
   return [...spells, ...rains];
@@ -339,14 +350,11 @@ export function rainyAnswer(
   }
   const close = timed.find((t) => t.timing.state === "near");
   if (close) return { state: "close", spells: [close.spell] };
-  const stillWet = rain ? wetMonths(rain, from, to) : [];
+  const stillWet = rain ? wetMonths(rain, spells, from, to) : [];
   return stillWet.length
     ? { state: "still-wet", spells, months: stillWet }
     : { state: "no", spells, dry: isDry(rain, from, to) };
 }
-
-/** The usual line for a dry month, in mm. */
-const DRY_MONTH = 60;
 
 function isDry(rain: number[] | null, from: string, to: string): boolean {
   return rain !== null && monthsOf(from, to).every(({ month }) => rain[month]! < DRY_MONTH);
@@ -354,14 +362,21 @@ function isDry(rain: number[] | null, from: string, to: string): boolean {
 
 /**
  * Months of the stay that get a lot of rain without being in a named season, like Tokyo's October:
- * at least 100 mm, and either among the three wettest or well above the average month.
+ * 200 mm, like Keelung's March, or at least 100 mm and either among the three wettest, well above
+ * the average month, or no drier than the rainy season itself can be, like Colombo's April.
  */
-function wetMonths(rain: number[], from: string, to: string): number[] {
+function wetMonths(rain: number[], spells: Spell[], from: string, to: string): number[] {
   const wettest = rainExtremes(rain, "wettest");
   const average = rain.reduce((sum, mm) => sum + mm, 0) / 12;
+  const inSeason = rain.filter((_, month) => {
+    const first = `2027-${monthStart(month)}`;
+    const last = addDays(`${month === 11 ? 2028 : 2027}-${monthStart((month + 1) % 12)}`, -1);
+    return spells.some((spell) => spellTiming(spell, first, last).state === "all");
+  });
+  const enough = Math.min(WET_MONTH, 1.2 * average, ...inSeason);
   return monthsOf(from, to)
     .map(({ month }) => month)
-    .filter((m) => rain[m]! >= 100 && (wettest.includes(m) || rain[m]! >= 1.2 * average));
+    .filter((m) => rain[m]! >= 100 && (wettest.includes(m) || rain[m]! >= enough));
 }
 
 /** A year with less rain than this (mm) is a desert's. */
@@ -369,7 +384,9 @@ const DESERT = 250;
 
 /** The three wettest months stand out when they bring at least twice the rain of the driest. */
 function wettestAnswer(rain: number[], from: string, to: string): RainyAnswer {
-  if (rain.reduce((sum, mm) => sum + mm, 0) < DESERT) return { state: "always-dry" };
+  // Not where a few months hold most of it, like Mongolia's July.
+  if (rain.reduce((sum, mm) => sum + mm, 0) < DESERT && Math.max(...rain) < DRY_MONTH)
+    return { state: "always-dry" };
   const months = rainExtremes(rain, "wettest");
   const total = (list: number[]) => list.reduce((sum, m) => sum + rain[m]!, 0);
   if (total(months) < 2 * total(rainExtremes(rain, "driest"))) return { state: "even" };

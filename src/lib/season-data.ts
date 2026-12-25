@@ -335,6 +335,45 @@ export const ZONES: Zone[] = [
     },
   },
   {
+    // The months the north-east monsoon prevails, when this coast has clearly more rainy days than
+    // the rest of Taiwan: question 18, cwa.gov.tw/V8/C/K/Encyclopedia/climate/climate2-11.txt.
+    // The plum rains are the whole island's, above.
+    country: "TW",
+    area: "Keelung, Jiufen and Yilan",
+    near: [
+      [25.13, 121.74],
+      [25.11, 121.84],
+      [25.22, 121.64],
+      [25.02, 121.94],
+      [24.86, 121.82],
+      [24.76, 121.76],
+      [24.68, 121.77],
+      [24.6, 121.86],
+      [24.46, 121.8],
+    ],
+    // Taipei begins 16 km away.
+    within: 14,
+    seasons: "four",
+    rains: [
+      {
+        name: "North-east monsoon rains",
+        from: "09-01",
+        to: "02-28",
+        note: "Rain on more than half the days, clearly more often than in Taipei.",
+      },
+      {
+        name: "Plum rains (meiyu)",
+        from: "05-01",
+        to: "06-30",
+        peak: "mid-May to mid-June",
+      },
+    ],
+    source: {
+      name: "Central Weather Administration",
+      url: "https://www.cwa.gov.tw/V8/C/K/Encyclopedia/climate/climate2_list.html",
+    },
+  },
+  {
     // The peak months: hko.gov.hk/en/cis/climahk.htm
     country: "HK",
     area: "Hong Kong",
@@ -982,6 +1021,8 @@ export const ZONES: Zone[] = [
       [9.93, 76.27],
       [10.09, 77.06],
       [11.25, 75.78],
+      // Ooty and Coonoor: in Tamil Nadu, but on the rainy side of the mountains.
+      [11.41, 76.7],
     ],
     seasons: [
       season("cool", "01-01", "Winter", "Warm and mostly dry."),
@@ -1187,6 +1228,32 @@ export const ZONES: Zone[] = [
     },
   },
 
+  {
+    // Only the coast below the Dhofar mountains; the desert behind them stays dry and hot. The late
+    // start (15 July in 2025) and August are from the Civil Aviation Authority's 2025 climate report.
+    country: "OM",
+    area: "Salalah and the Dhofar coast",
+    near: [
+      [17.02, 54.09],
+      [16.99, 54.69],
+      [16.88, 53.77],
+    ],
+    within: 40,
+    seasons: [
+      season(
+        "rainy",
+        "06-21",
+        "Khareef (monsoon)",
+        "Drizzle and fog rather than heavy rain, cooler than the rest of Oman, with a rough sea. It can start weeks late, and is usually at its height in August.",
+      ),
+      season("dry", "09-22", "Dry season"),
+    ],
+    source: {
+      name: "Oman News Agency",
+      url: "https://omannews.gov.om/topics/en/128/show/117492",
+    },
+  },
+
   // Africa and the Indian Ocean
   {
     country: "KE",
@@ -1199,6 +1266,8 @@ export const ZONES: Zone[] = [
       [-3.4, 38.56],
       [-0.42, 36.95],
       [0.57, 37.53],
+      // Naivasha: nearer to Nakuru, but as dry in July as Nairobi.
+      [-0.72, 36.43],
     ],
     seasons: [
       season("rainy", "03-01", "Long rains", "April is usually the wettest month."),
@@ -1211,6 +1280,8 @@ export const ZONES: Zone[] = [
   {
     country: "KE",
     area: "western Kenya",
+    // Not the northern desert.
+    within: 120,
     near: [
       [-0.09, 34.77],
       [0.28, 34.75],
@@ -1522,7 +1593,8 @@ export const STORMS: StormZone[] = [
       [12.24, 109.19],
       [10.93, 108.1],
     ],
-    within: 150,
+    // Not Da Lat, up in the mountains behind this coast.
+    within: 80,
     name: "Typhoon season",
     from: "09-01",
     to: "01-31",
@@ -1587,7 +1659,7 @@ export const STORMS: StormZone[] = [
     source: NHC,
   },
   {
-    countries: ["US", "MX"],
+    countries: ["US"],
     near: [
       [25.76, -80.19],
       [24.56, -81.78],
@@ -1601,9 +1673,6 @@ export const STORMS: StormZone[] = [
       [32.08, -81.09],
       [32.78, -79.93],
       [34.21, -77.89],
-      [21.16, -86.85],
-      [20.97, -89.62],
-      [19.17, -96.13],
     ],
     name: "Hurricane season",
     from: "06-01",
@@ -1612,15 +1681,49 @@ export const STORMS: StormZone[] = [
     source: NHC,
   },
   {
+    // Mexico's Caribbean and Gulf coasts, and flat Yucatán, but not the highlands behind them.
+    countries: ["MX"],
+    near: [
+      [21.16, -86.85],
+      [20.21, -87.46],
+      [20.69, -88.2],
+      [20.97, -89.62],
+      [18.5, -88.3],
+      [19.85, -90.53],
+      [18.64, -91.83],
+      [18.14, -94.45],
+      [19.17, -96.13],
+      [20.95, -97.4],
+      [22.23, -97.86],
+      [23.77, -97.77],
+      [25.87, -97.5],
+    ],
+    within: 80,
+    name: "Hurricane season",
+    from: "06-01",
+    to: "11-30",
+    peak: "mid-August to mid-October",
+    source: NHC,
+  },
+  {
+    // Mexico's Pacific coast.
     countries: ["MX"],
     near: [
       [22.89, -109.92],
       [24.14, -110.31],
+      [26.01, -111.35],
+      [24.8, -107.7],
       [23.25, -106.41],
+      [21.54, -105.28],
       [20.65, -105.23],
+      [19.05, -104.32],
+      [17.97, -102.2],
+      [17.64, -101.55],
       [16.86, -99.88],
       [15.86, -97.07],
+      [16.18, -95.2],
     ],
+    within: 80,
     name: "Hurricane season",
     from: "05-15",
     to: "11-30",

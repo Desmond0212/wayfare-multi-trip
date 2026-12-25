@@ -10,6 +10,8 @@ export interface PlaceWeather {
   loading: { forecast: boolean; normals: boolean };
   /** Asks again, for when something couldn't be reached. */
   retry: () => void;
+  /** It has been asked for again at least once. */
+  retried: boolean;
 }
 
 interface Found {
@@ -19,11 +21,13 @@ interface Found {
   forecastDone: boolean;
   normalsDone: boolean;
 }
+/** How often an app left open looks again; the service itself is asked once an hour at most. */
+const LOOK_AGAIN = 15 * 60_000;
 const NOTHING = { forecast: null, normals: null, forecastDone: false, normalsDone: false };
 
 /**
  * Live and usual weather for a destination. What the device has shows at once; the newest replaces
- * it when it arrives, and again when the app comes back to the front.
+ * it when it arrives, again when the app comes back to the front, and now and then while it's open.
  */
 export function usePlaceWeather(
   destination: Pick<Destination, "countryCode" | "lat" | "lng"> | null,
@@ -62,8 +66,10 @@ export function usePlaceWeather(
     };
     document.addEventListener("visibilitychange", again);
     window.addEventListener("online", again);
+    const timer = setInterval(again, LOOK_AGAIN);
     return () => {
       live = false;
+      clearInterval(timer);
       document.removeEventListener("visibilitychange", again);
       window.removeEventListener("online", again);
     };
@@ -81,5 +87,6 @@ export function usePlaceWeather(
       setFound((was) => ({ ...was, forecastDone: false, normalsDone: false }));
       setTries((n) => n + 1);
     }, []),
+    retried: tries > 0,
   };
 }

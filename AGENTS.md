@@ -73,9 +73,11 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   figure of theirs. A forecast never reaches past what the service gives, and an average is never
   called a forecast.
 - "What's usual" is official monthly averages: `public/climate/*.json`, written only by
-  `scripts/build-climate.mjs` (run it about once a year; `scripts/climate-extra.json` holds the few
-  places it can't download). The WMO's terms ask for credit and unchanged figures. Places without an
-  official city nearby get an estimate, labelled as one.
+  `scripts/build-climate.mjs` (run it about once a year), from the WMO's World Weather Information
+  Service and, for Taiwan, its weather service's open data. Both ask for credit and unchanged
+  figures. The script corrects positions and heights the service has wrong: check a town finds its
+  own averages after a rebuild. Places without an official city nearby get an estimate, labelled as
+  one.
 - Seasons and storm seasons with official dates are in `src/lib/season-data.ts`, each with the page
   it came from. Leave a country out rather than guess: `src/lib/seasons.ts` then uses the calendar
   seasons or the place's own monthly rain. A test compares every zone with the official rain. When

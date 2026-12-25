@@ -6,8 +6,9 @@
  * A place too far from such a city, or much higher or lower than it, gets an estimate from ten
  * years of modelled weather (Open-Meteo's archive) instead, and the screen says so.
  */
-import { askOpenMeteo, spotKey } from "@/lib/weather";
 import { distanceKm } from "@/lib/places";
+import { readSaved, writeSaved } from "@/lib/saved";
+import { askInTime, askOpenMeteo, spotKey } from "@/lib/weather";
 
 export const CLIMATE_URL = "https://worldweather.wmo.int/";
 
@@ -21,7 +22,7 @@ const SAME_TOWN_KM = 12;
 const MODEL_YEARS = 10;
 
 export interface ClimateCity {
-  /** Its number at the WMO's service; `url` instead for the few places from elsewhere. */
+  /** Its number at the WMO's service; `url` instead for a city from elsewhere. */
   id?: number;
   url?: string;
   name: string;
@@ -36,8 +37,14 @@ export interface ClimateCity {
   rainDays: number[] | null;
 }
 
+interface Licence {
+  name: string;
+  url: string;
+}
+
 export interface ClimateFile {
-  service: { name: string };
+  /** `licence` when the service wants it named wherever its figures show. */
+  service: { name: string; licence?: Licence };
   cities: ClimateCity[];
 }
 
@@ -57,6 +64,7 @@ export interface Normals {
         /** The city's page at the WMO, or the table its figures come from. */
         url: string;
         wmo: boolean;
+        licence: Licence | null;
         years: string | null;
       }
     | { kind: "estimate"; years: string };
@@ -141,10 +149,8 @@ export function daysInMonth(month: number): number {
 
 /** The copy on the device, if it's recent enough. */
 export function savedNormals(lat: number, lng: number, now = Date.now()): Normals | null {
-  const key = spotKey(lat, lng);
-  if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(CACHE_PREFIX + key);
+    const raw = readSaved(CACHE_PREFIX + spotKey(lat, lng));
     const saved = raw ? (JSON.parse(raw) as { at: number; normals: Normals }) : null;
     return saved && saved.normals.high.length === 12 && now - saved.at < KEEP_FOR
       ? saved.normals
@@ -154,24 +160,16 @@ export function savedNormals(lat: number, lng: number, now = Date.now()): Normal
   }
 }
 
-function writeCache(key: string, normals: Normals, at: number) {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ at, normals }));
-  } catch {
-    // storage full or blocked
-  }
-}
-
 /** The country's official cities; null when it has none. Throws when it can't be reached. */
 async function officialCities(countryCode: string): Promise<ClimateFile | null> {
   if (!/^[A-Z]{2}$/.test(countryCode)) return null;
-  const response = await fetch(`/climate/${countryCode}.json`);
-  if (response.status === 404) return null;
-  if (!response.ok) throw new Error(String(response.status));
-  // Hosting can answer for a missing file with a page instead of a 404.
-  if (!response.headers.get("content-type")?.includes("json")) return null;
-  return (await response.json()) as ClimateFile;
+  return askInTime(`/climate/${countryCode}.json`, 10, async (response) => {
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(String(response.status));
+    // Hosting can answer for a missing file with a page instead of a 404.
+    if (!response.headers.get("content-type")?.includes("json")) return null;
+    return (await response.json()) as ClimateFile;
+  });
 }
 
 async function estimate(lat: number, lng: number, now: Date): Promise<Normals | null> {
@@ -219,13 +217,15 @@ export function getNormals(
                 service: file.service.name,
                 url: city.url ?? `${CLIMATE_URL}en/city.html?cityId=${city.id}`,
                 wmo: !city.url,
+                licence: file.service.licence ?? null,
                 years: city.years,
               },
             }
           : await estimate(spot.lat, spot.lng, now);
-      // Without the height a nearby city may have been passed over, so look again next time.
-      if (normals && (elevation !== null || normals.source.kind === "official"))
-        writeCache(key, normals, now.getTime());
+      // Without the height it may be the wrong city, or a nearby one may have been passed over, so
+      // look again next time.
+      if (normals && elevation !== null)
+        writeSaved(CACHE_PREFIX + key, JSON.stringify({ at: now.getTime(), normals }));
       return normals;
     } catch {
       return null;
