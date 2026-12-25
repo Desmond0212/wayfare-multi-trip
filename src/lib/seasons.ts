@@ -363,7 +363,7 @@ function isDry(rain: number[] | null, from: string, to: string): boolean {
 /**
  * Months of the stay that get a lot of rain without being in a named season, like Tokyo's October:
  * 200 mm, like Keelung's March, or at least 100 mm and either among the three wettest, well above
- * the average month, or no drier than the rainy season itself can be, like Colombo's April.
+ * the average month, or no drier than the rainy season itself can be, like Colombo's March.
  */
 function wetMonths(rain: number[], spells: Spell[], from: string, to: string): number[] {
   const wettest = rainExtremes(rain, "wettest");

@@ -204,9 +204,9 @@ describe("rainyAnswer", () => {
     // Colombo.
     const rain = [58, 73, 128, 246, 392, 185, 122, 120, 245, 365, 414, 176];
     const colombo = seasonsFor({ countryCode: "LK", lat: 6.93, lng: 79.85 }, { rain })!;
-    expect(ask(colombo, "2027-04-08", "2027-04-16", rain)).toMatchObject({
+    expect(ask(colombo, "2027-03-20", "2027-04-16", rain)).toMatchObject({
       state: "still-wet",
-      months: [3],
+      months: [2, 3],
     });
     expect(ask(colombo, "2027-01-20", "2027-01-26", rain)).toMatchObject({ state: "no" });
   });
