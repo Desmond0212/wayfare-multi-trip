@@ -1,9 +1,11 @@
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Compass, FlaskConical } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { ConfirmButton } from "@/components/more/ui";
 import { apiFetch, useAuthOptions, useMe } from "@/lib/api-client";
+import { clearTripCopies, hasDeviceCopies } from "@/lib/trip-store";
 
 const ERRORS: Record<string, string> = {
   cancelled: "Sign-in was cancelled.",
@@ -125,6 +127,8 @@ function SignIn() {
           </div>
         )}
 
+        <DeviceCopies />
+
         <p className="mt-auto pt-6 text-center text-xs text-muted-foreground">
           No password to remember. Your trips are private until you share them.{" "}
           <Link to="/privacy" className="underline">
@@ -132,6 +136,36 @@ function SignIn() {
           </Link>
         </p>
       </div>
+    </div>
+  );
+}
+
+/**
+ * A session that ran out, or an account deleted elsewhere, leaves this device's copies in place
+ * so unsent changes survive signing in again. Whoever holds the phone can clear them here.
+ */
+function DeviceCopies() {
+  const [present, setPresent] = useState(false);
+  useEffect(() => setPresent(hasDeviceCopies()), []);
+  if (!present) return null;
+  return (
+    <div className="mt-2 rounded-2xl border border-border bg-card px-4 py-3 text-sm">
+      <p className="text-muted-foreground">
+        This device still has trips and travel details from the last sign-in. They open again when
+        the same person signs in.
+      </p>
+      <ConfirmButton
+        className="mt-1 min-h-11 font-semibold text-destructive underline underline-offset-4"
+        title="Remove everything saved on this device?"
+        description="Trips stay safe in the account. Passport details typed here, and changes that weren't sent yet, are gone for good."
+        confirmLabel="Remove"
+        onConfirm={() => {
+          clearTripCopies();
+          setPresent(false);
+        }}
+      >
+        Remove them from this device
+      </ConfirmButton>
     </div>
   );
 }

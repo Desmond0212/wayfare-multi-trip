@@ -70,6 +70,8 @@ export default defineConfig({
               urlPattern: ({ request, url }) =>
                 request.mode === "navigate" && !url.pathname.startsWith("/api/"),
               handler: "NetworkFirst",
+              // "?country=TH" is the same screen: its copy opens for every search.
+              options: { matchOptions: { ignoreSearch: true } },
             },
             {
               urlPattern: ({ url, sameOrigin }) =>

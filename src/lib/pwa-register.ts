@@ -22,6 +22,22 @@ async function unregisterAppWorkers() {
   );
 }
 
+/**
+ * Keeps this screen for opening or reloading without a connection. Moving around inside the app
+ * never loads a page, so the service worker alone wouldn't have a copy.
+ */
+export function keepScreenOffline(path: string) {
+  if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
+  void (async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (!registration) return;
+    const cache = await caches.open(`workbox-runtime-${registration.scope}`);
+    if (!(await cache.match(path))) await cache.add(path);
+  })().catch(() => {
+    // Offline or blocked: kept on a later visit instead.
+  });
+}
+
 export async function registerOfflineSupport() {
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
   const refused =

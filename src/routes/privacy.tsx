@@ -42,6 +42,12 @@ function Privacy() {
               comments, checklists and the photos you add.
             </li>
             <li>
+              <strong>Arrival cards you save:</strong> the QR code, PDF or reference number, the
+              name you give the card and the arrival date. These often show passport details, so
+              save one only if you&apos;re comfortable with Wayfare storing it. Wayfare&apos;s
+              operator can technically reach stored files, as with any hosted service.
+            </li>
+            <li>
               <strong>Your settings:</strong> home currency, starred places and walking limit.
             </li>
             <li>
@@ -50,8 +56,13 @@ function Privacy() {
             </li>
           </ul>
           <p>
-            Your phone or browser also keeps a copy of your trips so they work offline. Signing out
-            removes it.
+            Your phone or browser also keeps a copy of your trips and saved arrival cards so they
+            work offline. Signing out removes it.
+          </p>
+          <p>
+            The passport, contact and travel details you type to prepare an arrival card are kept
+            only on that device. They are never sent to Wayfare, and signing out removes them.
+            Health and criminal-record questions are explained but never recorded.
           </p>
         </Part>
 
@@ -60,6 +71,11 @@ function Privacy() {
             A trip is private until you share it. People you invite see that trip, including your
             name and picture, and can change it if you gave them &quot;can edit&quot;. Your private
             checklist stays yours. Nobody else sees your email address.
+          </p>
+          <p>
+            A saved arrival card is visible only to you until you switch on &quot;Show to everyone
+            on this trip&quot;. Then everyone on it, including people who join later, can open and
+            keep it. Switching it off hides it again, but not copies someone already saved.
           </p>
         </Part>
 
@@ -100,13 +116,18 @@ function Privacy() {
           <ul className="list-disc space-y-1.5 pl-5">
             <li>
               <strong>A trip:</strong> the owner can delete it from the trip&apos;s More tab.
-              Everything in it, photos included, is removed.
+              Everything in it, photos and saved arrival cards included, is removed. Phones that had
+              saved a shared card forget it the next time they load their trips.
+            </li>
+            <li>
+              <strong>A saved arrival card:</strong> open it and tap Delete card. Yours are also
+              removed when you leave the trip or are taken off it.
             </li>
             <li>
               <strong>Your account:</strong> Account → Delete account. Your name, email, picture,
-              settings, private checklists and trips nobody else is in are removed. Trips you share
-              with others pass to another member, and comments or places you added to those trips
-              stay there, shown as &quot;Former member&quot;.
+              settings, private checklists, saved arrival cards and trips nobody else is in are
+              removed. Trips you share with others pass to another member, and comments or places
+              you added to those trips stay there, shown as &quot;Former member&quot;.
             </li>
           </ul>
         </Part>

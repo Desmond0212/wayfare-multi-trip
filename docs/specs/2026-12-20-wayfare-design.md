@@ -57,6 +57,12 @@ own. Invites are links the traveller shares themselves (WhatsApp, Telegram…).
 8. **Accept invite:** sign in if needed, see the trip and the role, then Join or Not now.
 9. **View-only:** editing controls are hidden. A viewer keeps personal tools (directions, ★ list, location) and can "Copy this trip to my own".
 
+10. **Arrival cards (More):** the trip's countries in arrival order with what each needs and when
+    its form opens. A country shows the official link with its domain in view, the person's own
+    answers to fill in and copy, a filled-in sample for a Malaysian passport, and the finished
+    cards. Wayfare never submits a form: governments offer no way to, and the declaration is the
+    traveller's own.
+
 - **Add place A–D:**
   - **A:** paste a link or type a name.
   - **B:** confirm the match (pick several to save them as branches).
@@ -91,6 +97,8 @@ Bottom tabs inside a trip: Home · Map · Places · Plan · More. Outside a trip
 - walking limit
 - address language
 - personal checklist
+- saved arrival cards, until the person shares one with the trip
+- passport and travel details for arrival cards (kept on the device only)
 - location (used on the device; saved only when the traveller taps "pin where I am" while
   adding or editing a place, and never sent with a search)
 
@@ -118,6 +126,8 @@ photo             id, trip_id, place_id?, mime, width, height, bytes BLOB, credi
                   source_url?, uploaded_by, created_at
 comment           id, trip_id, stop_id?, place_id?, user_id, body, created_at, deleted_at?
 checklist_item    id, trip_id, owner_user_id? (null = shared), label, category?, done, position
+arrival_card      id, trip_id, user_id, country_code, traveller, reference?, arrival_date?, mime?,
+                  size, shared, created_at   -- the file is in PHOTOS_DB photo_blob, same id
 member_pref       trip_id, user_id, starred_place_ids JSON, walk_limit_km, english_addresses
 user_pref         user_id, home_currency, rate_overrides JSON
 trip_change       trip_id, version INTEGER   -- bumped on every write, for cheap polling
@@ -209,6 +219,9 @@ can be changed.
 - Invite tokens are 32 random bytes, stored as SHA-256 hashes; making a new link revokes the old
   one.
 - Photo uploads are capped at 400 KB after resizing, and only image types are accepted.
+- Arrival cards are capped at 1.4 MB, and the file type is read from its first bytes. A card
+  that isn't yours or shared with a trip you're on answers 404. Files are sent `no-store` and are
+  outside the service worker's caches; the offline copy is the app's own and goes on sign-out.
 - The link resolver only follows redirects to Google Maps hosts, with a 5 s timeout and no
   cookies.
 

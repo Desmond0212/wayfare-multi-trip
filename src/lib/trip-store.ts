@@ -8,6 +8,7 @@
  * The last change to reach the server wins per field; different rows never overwrite each other.
  */
 import { useSyncExternalStore } from "react";
+import { forgetAllCardFiles, forgetTripCards } from "@/lib/card-files";
 import type {
   ChecklistItem,
   Comment,
@@ -157,6 +158,8 @@ export class TripStore {
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private retryMs = 5_000;
   private polling = false;
+  /** This trip has been saved on the device. */
+  private kept = false;
   private flushing = false;
   private users = 0;
 
@@ -222,6 +225,7 @@ export class TripStore {
       const raw = window.localStorage.getItem(this.storageKey);
       if (!raw) return;
       const saved = JSON.parse(raw) as Persisted;
+      this.kept = true;
       this.version = saved.version ?? 0;
       this.trip = saved.trip ?? null;
       this.myRole = saved.myRole ?? null;
@@ -244,6 +248,8 @@ export class TripStore {
 
   private persist() {
     if (typeof window === "undefined" || !this.trip) return;
+    // Signed out in another tab: this one must not write the trip back.
+    if (this.kept && window.localStorage.getItem(this.storageKey) === null) return;
     const data: Persisted = {
       version: this.version,
       trip: this.trip,
@@ -258,6 +264,7 @@ export class TripStore {
     };
     try {
       window.localStorage.setItem(this.storageKey, JSON.stringify(data));
+      this.kept = true;
     } catch {
       // Storage full or blocked: the trip still works online.
     }
@@ -358,6 +365,7 @@ export class TripStore {
         this.inFlight = [];
         this.pending = [];
         this.status = "gone";
+        if (error.code === "trip-not-found") forgetTripCards(this.tripId);
         this.changed();
         return;
       }
@@ -655,14 +663,32 @@ export function useTripSnapshot(tripId: string): TripSnapshot {
   );
 }
 
+/**
+ * The id of the last person signed in here. It outlives signing out, so that when someone else
+ * signs in, anything a second tab or a slow download put back is cleared too.
+ */
+export const LAST_USER_KEY = "wayfare:last-user";
+
+/** Trips or passport details are still on this device (its session ended without signing out). */
+export function hasDeviceCopies(): boolean {
+  try {
+    return Object.keys(window.localStorage).some((key) =>
+      /^wayfare:(trip|arrival-cards|traveller-details):/.test(key),
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Forget every trip copy on this device (signing out, so the next person can't see them). */
 export function clearTripCopies() {
   stores.clear();
   if (typeof window === "undefined") return;
   for (let i = window.localStorage.length - 1; i >= 0; i--) {
     const key = window.localStorage.key(i);
-    if (key?.startsWith("wayfare:")) window.localStorage.removeItem(key);
+    if (key?.startsWith("wayfare:") && key !== LAST_USER_KEY) window.localStorage.removeItem(key);
   }
+  forgetAllCardFiles();
 }
 
 export function __resetStoresForTests() {

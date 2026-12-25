@@ -757,29 +757,68 @@ export async function setMemberRole(
   await bump(db, tripId);
 }
 
+/**
+ * Deletes the files of a person's saved arrival cards, in one trip or everywhere. Done before
+ * their membership goes: if the file database fails, they're still on the trip and can retry,
+ * and no passport details stay behind out of their reach.
+ */
+async function deleteCardFiles(
+  db: D1Database,
+  photosDb: D1Database | undefined,
+  userId: string,
+  tripId?: string,
+) {
+  if (!photosDb) return;
+  const { results } = await db
+    .prepare(`SELECT id FROM arrival_card WHERE user_id = ?${tripId ? " AND trip_id = ?" : ""}`)
+    .bind(...(tripId ? [userId, tripId] : [userId]))
+    .all<{ id: string }>();
+  for (let i = 0; i < results.length; i += 90) {
+    const ids = results.slice(i, i + 90).map((r) => r.id);
+    await photosDb
+      .prepare(`DELETE FROM photo_blob WHERE id IN (${ids.map(() => "?").join(",")})`)
+      .bind(...ids)
+      .run();
+  }
+}
+
+/** Ends a (non-owner) membership together with the person's saved arrival cards. */
+async function endMembership(
+  db: D1Database,
+  photosDb: D1Database | undefined,
+  tripId: string,
+  userId: string,
+) {
+  await deleteCardFiles(db, photosDb, userId, tripId);
+  await db.batch([
+    db.prepare("DELETE FROM arrival_card WHERE trip_id = ? AND user_id = ?").bind(tripId, userId),
+    db.prepare("DELETE FROM trip_member WHERE trip_id = ? AND user_id = ?").bind(tripId, userId),
+    db.prepare("UPDATE trip SET version = version + 1 WHERE id = ?").bind(tripId),
+  ]);
+}
+
 export async function removeMember(
   db: D1Database,
+  photosDb: D1Database | undefined,
   tripId: string,
   ownerId: string,
   memberId: string,
 ) {
   await requireRole(db, tripId, ownerId, "owner");
-  if (memberId === ownerId) throw new TripError(400, "owner-cannot-leave");
-  await db
-    .prepare("DELETE FROM trip_member WHERE trip_id = ? AND user_id = ? AND role != 'owner'")
-    .bind(tripId, memberId)
-    .run();
-  await bump(db, tripId);
+  if ((await roleIn(db, tripId, memberId)) === "owner")
+    throw new TripError(400, "owner-cannot-leave");
+  await endMembership(db, photosDb, tripId, memberId);
 }
 
-export async function leaveTrip(db: D1Database, tripId: string, userId: string) {
+export async function leaveTrip(
+  db: D1Database,
+  photosDb: D1Database | undefined,
+  tripId: string,
+  userId: string,
+) {
   const role = await requireRole(db, tripId, userId, "viewer");
   if (role === "owner") throw new TripError(400, "owner-cannot-leave");
-  await db
-    .prepare("DELETE FROM trip_member WHERE trip_id = ? AND user_id = ?")
-    .bind(tripId, userId)
-    .run();
-  await bump(db, tripId);
+  await endMembership(db, photosDb, tripId, userId);
 }
 
 export async function transferOwnership(
@@ -823,6 +862,7 @@ const TRIP_CHILD_TABLES = [
   "checklist_item",
   "place",
   "invite_link",
+  "arrival_card",
   "member_pref",
   "trip_member",
   "trip_destination",
@@ -842,7 +882,7 @@ async function purgeTrip(db: D1Database, photosDb: D1Database | undefined, tripI
 /**
  * Deletes an account. Trips the person owns go to another member (an editor first, then the
  * longest-standing viewer), or are deleted when nobody else is in them. Their memberships,
- * private checklist items, settings and sessions are removed, and the account row keeps only
+ * private checklist items, arrival cards, settings and sessions are removed, and the account row keeps only
  * an id with the name "Former member", so shared trips that mention them still load.
  * Comments and places they added to trips that live on stay with those trips.
  */
@@ -851,6 +891,7 @@ export async function deleteAccount(
   photosDb: D1Database | undefined,
   userId: string,
 ) {
+  await deleteCardFiles(db, photosDb, userId);
   const { results: owned } = await db
     .prepare("SELECT trip_id FROM trip_member WHERE user_id = ? AND role = 'owner'")
     .bind(userId)
@@ -881,6 +922,7 @@ export async function deleteAccount(
     .all<{ trip_id: string }>();
   await db.batch([
     db.prepare("DELETE FROM checklist_item WHERE owner_user_id = ?").bind(userId),
+    db.prepare("DELETE FROM arrival_card WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM member_pref WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM trip_member WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM session WHERE user_id = ?").bind(userId),

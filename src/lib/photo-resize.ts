@@ -57,6 +57,7 @@ export class PhotoError extends Error {}
 /** Reads, shrinks and re-encodes a picked image. */
 export async function resizePhoto(
   file: File,
+  limits: { maxSide?: number; target?: number; hardLimit?: number } = {},
 ): Promise<{ blob: Blob; width: number; height: number }> {
   if (!file.type.startsWith("image/")) throw new PhotoError("That file isn't a photo.");
   let bitmap: ImageBitmap;
@@ -67,7 +68,7 @@ export async function resizePhoto(
   } catch {
     throw new PhotoError("This photo couldn't be read. Try a JPEG or PNG.");
   }
-  const base = fitWithin(bitmap.width, bitmap.height);
+  const base = fitWithin(bitmap.width, bitmap.height, limits.maxSide);
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d");
   if (!context) throw new PhotoError("This browser can't resize photos.");
@@ -86,9 +87,12 @@ export async function resizePhoto(
     };
     canvas.width = size.width;
     canvas.height = size.height;
+    // A see-through background would turn black as a JPEG, hiding a black QR code completely.
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, size.width, size.height);
     context.drawImage(bitmap, 0, 0, size.width, size.height);
     return canvasBlob(canvas, type, quality);
-  });
+  }, limits);
   bitmap.close?.();
   if (!result) throw new PhotoError("This photo is too large even after shrinking it.");
   return {

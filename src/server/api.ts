@@ -1,4 +1,11 @@
 import {
+  createCard,
+  deleteCard,
+  listCards,
+  readCardFile,
+  updateCard,
+} from "@/server/arrival-cards";
+import {
   DEV_USERS,
   SignInError,
   devSignIn,
@@ -336,6 +343,27 @@ export async function handleApi(
       return json(200, { photos: await photoUsage(photosDb), limitBytes: 500 * 1024 * 1024 });
     }
 
+    // ---- one saved arrival card's file (its owner, or the trip when shared) ----
+    const cardFile = /^\/api\/arrival-cards\/([A-Za-z0-9_-]+)$/.exec(path);
+    if (cardFile && method === "GET") {
+      const user = await requireUser(db, request);
+      const { mime, bytes } = await readCardFile(
+        db,
+        await photosDatabase(env),
+        cardFile[1]!,
+        user.id,
+      );
+      return new Response(bytes, {
+        headers: {
+          "content-type": mime,
+          // Passport details: the browser keeps no copy of its own. The app keeps one for
+          // offline use, which signing out removes (src/lib/arrival-cards.ts).
+          "cache-control": "private, no-store",
+          "x-content-type-options": "nosniff",
+        },
+      });
+    }
+
     // ---- one trip ----
     const trip = /^\/api\/trips\/([A-Za-z0-9_-]+)(?:\/([a-z-]+))?(?:\/([A-Za-z0-9_-]+))?$/.exec(
       path,
@@ -365,7 +393,7 @@ export async function handleApi(
         return json(201, await copyTrip(db, tripId, user.id));
       }
       if (action === "leave" && method === "POST") {
-        await leaveTrip(db, tripId, user.id);
+        await leaveTrip(db, await optionalPhotosDatabase(env), tripId, user.id);
         return json(200, { ok: true });
       }
       if (action === "transfer" && method === "POST") {
@@ -377,7 +405,7 @@ export async function handleApi(
         return json(200, { ok: true });
       }
       if (action === "members" && extra && method === "DELETE") {
-        await removeMember(db, tripId, user.id, extra);
+        await removeMember(db, await optionalPhotosDatabase(env), tripId, user.id, extra);
         return json(200, { ok: true });
       }
       if (action === "links" && !extra && method === "GET") {
@@ -388,6 +416,21 @@ export async function handleApi(
       }
       if (action === "links" && extra && method === "DELETE") {
         await revokeLink(db, tripId, user.id, extra);
+        return json(200, { ok: true });
+      }
+      if (action === "arrival-cards" && !extra && method === "GET") {
+        return json(200, { cards: await listCards(db, tripId, user.id) });
+      }
+      if (action === "arrival-cards" && !extra && method === "POST") {
+        const files = () => photosDatabase(env);
+        return json(201, { card: await createCard(db, files, tripId, user.id, request) });
+      }
+      if (action === "arrival-cards" && extra && method === "PUT") {
+        const body = await readJson(request);
+        return json(200, { card: await updateCard(db, tripId, extra, user.id, body) });
+      }
+      if (action === "arrival-cards" && extra && method === "DELETE") {
+        await deleteCard(db, await optionalPhotosDatabase(env), tripId, extra, user.id);
         return json(200, { ok: true });
       }
       if (action === "photos" && method === "POST") {

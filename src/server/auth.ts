@@ -14,6 +14,7 @@ const GOOGLE_USERINFO = "https://openidconnect.googleapis.com/v1/userinfo";
 export const DEV_USERS = {
   alex: { name: "Alex Tester", email: "alex@example.test" },
   mei: { name: "Mei Tester", email: "mei@example.test" },
+  sam: { name: "Sam Tester", email: "sam@example.test" },
 } as const;
 export type DevUserKey = keyof typeof DEV_USERS;
 
