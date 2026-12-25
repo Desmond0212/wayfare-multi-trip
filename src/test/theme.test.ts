@@ -1,5 +1,10 @@
 import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { act, render, waitFor } from "@testing-library/react";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CATEGORY_STYLE } from "@/components/places/category-style";
+import { Toaster } from "@/components/ui/sonner";
 import { THEME_KEY, THEME_SCRIPT, followTheme, setTheme } from "@/lib/theme";
 import { LAST_USER_KEY, clearTripCopies } from "@/lib/trip-store";
 
@@ -7,8 +12,13 @@ const read = (path: string) => readFileSync(`src/${path}`, "utf8");
 type Colour = [number, number, number];
 
 /** Linear sRGB, cut to what a screen can show. */
-function rgb(oklch: string): Colour {
-  const [l, c, h] = oklch.match(/[\d.]+/g)!.map(Number) as Colour;
+function rgb(colour: string): Colour {
+  if (colour.startsWith("#"))
+    return [1, 3, 5].map((at) => {
+      const v = parseInt(colour.slice(at, at + 2), 16) / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    }) as Colour;
+  const [l, c, h] = colour.match(/[\d.]+/g)!.map(Number) as Colour;
   const a = c * Math.cos((h * Math.PI) / 180);
   const b = c * Math.sin((h * Math.PI) / 180);
   const L = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
@@ -88,8 +98,8 @@ describe.each(THEMES)("%s colours", (theme, colours) => {
 });
 
 it("gives every colour a night version", () => {
-  // These three belong to the banners, which are dark in both.
-  const banners = ["hero-foreground", "brand", "brand-glow"];
+  // These belong to the banners, which are dark in both.
+  const banners = ["hero-foreground", "brand", "brand-foreground", "brand-glow"];
   const day = Object.keys(LIGHT).filter((name) => !banners.includes(name));
   expect(day.filter((name) => !DARK[name])).toEqual([]);
 });
@@ -101,6 +111,27 @@ it("keeps white words readable on every sky and on a trip's header", () => {
   const trip = css.slice(css.indexOf("--gradient-trip")).split(");\n")[0]!;
   const stops = [LIGHT["brand"]!, trip.match(/oklch\([^)]*\)/)![0]];
   for (const stop of stops) expect(contrast(LIGHT["hero-foreground"]!, stop)).toBeGreaterThan(4.5);
+  expect(contrast(LIGHT["brand-foreground"]!, LIGHT["brand"]!)).toBeGreaterThan(4.5);
+});
+
+it("turns the whole map dark, and gives its pins an edge that shows", () => {
+  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
+  // Leaflet's own light grey wins over anything weaker than this.
+  expect(rule(".dark .leaflet-container")).toContain("background: var(--muted)");
+  expect(rule(".dark .trip-pin")).toContain("border-color: var(--brand-foreground)");
+  for (const { pin } of Object.values(CATEGORY_STYLE))
+    expect(contrast(LIGHT["brand-foreground"]!, pin)).toBeGreaterThan(3);
+  expect(contrast(LIGHT["brand-foreground"]!, DARK["muted"]!)).toBeGreaterThan(3);
+});
+
+it("shows short messages in the theme's colours, also after a switch", async () => {
+  render(createElement(Toaster));
+  act(() => void toast("Copied"));
+  const box = () => document.querySelector("[data-sonner-toaster]")!;
+  await waitFor(() => expect(box()).toHaveAttribute("data-sonner-theme", "light"));
+  act(() => setTheme("dark"));
+  expect(box()).toHaveAttribute("data-sonner-theme", "dark");
+  act(() => setTheme("light"));
 });
 
 describe("choosing a theme", () => {
@@ -155,6 +186,45 @@ describe("choosing a theme", () => {
     stop();
     tell("dark");
     expect(isDark()).toBe(false);
+  });
+
+  it("puts dark back when React has drawn the page anew", () => {
+    setTheme("dark");
+    document.documentElement.className = "";
+    followTheme()();
+    expect(isDark()).toBe(true);
+  });
+
+  it("keeps up with quick taps while the colours spread, and lets a touch end it", async () => {
+    // Browsers run the change a moment later, and always, even when the next one cuts it short.
+    const changes: { run: () => void; end: () => void; skipTransition: () => void }[] = [];
+    const root = document.documentElement;
+    root.animate = vi.fn();
+    document.startViewTransition = ((run: () => void) => {
+      let end = () => {};
+      const finished = new Promise<void>((done) => (end = done));
+      const change = { run, end, skipTransition: vi.fn() };
+      changes.push(change);
+      return { ready: Promise.resolve(), finished, skipTransition: change.skipTransition };
+    }) as never;
+    const at = { x: 10, y: 10 };
+    setTheme("dark", at);
+    setTheme("light", at);
+    expect(changes).toHaveLength(2);
+    for (const { run } of changes) run();
+    expect(isDark()).toBe(false);
+    expect(localStorage.getItem(THEME_KEY)).toBeNull();
+
+    window.dispatchEvent(new Event("pointerdown"));
+    expect(changes[1]!.skipTransition).toHaveBeenCalled();
+    changes[0]!.end();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(root).toHaveAttribute("data-theme-switch");
+    changes[1]!.end();
+    await vi.waitFor(() => expect(root).not.toHaveAttribute("data-theme-switch"));
+    // @ts-expect-error jsdom has none of its own.
+    delete document.startViewTransition;
   });
 
   it("still switches when storage is blocked", () => {

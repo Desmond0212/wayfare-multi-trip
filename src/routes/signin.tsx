@@ -60,7 +60,7 @@ function SignIn() {
 
   return (
     <div className="flex min-h-svh flex-col">
-      <section className="relative isolate overflow-hidden rounded-b-[2rem] bg-brand px-6 pb-10 pt-[calc(2.5rem+env(safe-area-inset-top))] text-hero-foreground">
+      <section className="relative isolate overflow-hidden rounded-b-[2rem] bg-brand px-6 pb-10 pt-[calc(2.5rem+env(safe-area-inset-top))] text-brand-foreground">
         <div
           aria-hidden
           className="absolute -bottom-16 -right-16 -z-10 size-64 rounded-full bg-[radial-gradient(circle,var(--brand-glow)_0%,transparent_70%)] opacity-70"

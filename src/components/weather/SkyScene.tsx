@@ -42,9 +42,9 @@ const FLAKES: Partial<Record<Sky, number>> = { sleet: 9, snow: 22 };
 
 /** The nearest cloud first. It's drawn last, in front of the others. */
 const CLOUD_SHAPES = [
-  { top: "1.6rem", right: "1.4rem", width: "6.5rem", opacity: 0.96 },
-  { top: "0.1rem", right: "5.5rem", width: "5rem", opacity: 0.5 },
-  { top: "3.4rem", right: "7rem", width: "4.25rem", opacity: 0.35 },
+  { top: "1.4em", right: "1.4em", width: "6.5em", opacity: 0.96 },
+  { top: "0.4em", right: "5.6em", width: "4.6em", opacity: 0.3 },
+  { top: "3.6em", right: "6.4em", width: "3.8em", opacity: 0.2 },
 ];
 const STARS = [
   [12, 62],
@@ -57,7 +57,9 @@ const STARS = [
   [84, 76],
 ] as const;
 
-/** Spread evenly but not in rows: each step lands in the widest gap left so far. */
+/** Two steps that together fill a square evenly, without drops or flakes standing in rows. */
+const ACROSS = 75.49;
+const DOWN = 56.98;
 const spread = (index: number, step: number) => ((index + 0.5) * step) % 100;
 const style = (values: Record<string, string | number>) => values as CSSProperties;
 
@@ -92,8 +94,8 @@ export function SkyScene({ sky, day, children }: { sky: Sky; day: boolean; child
             key={`drop-${i}`}
             className="wx-drop"
             style={style({
-              left: `${spread(i, 61.8)}%`,
-              "--wx-rest": spread(i, 38.2),
+              left: `${spread(i, ACROSS)}%`,
+              "--wx-rest": spread(i, DOWN),
               "--wx-time": `${(sky === "drizzle" ? 1.5 : 0.8) + (i % 5) * 0.09}s`,
             })}
           />
@@ -103,23 +105,16 @@ export function SkyScene({ sky, day, children }: { sky: Sky; day: boolean; child
             key={`flake-${i}`}
             className="wx-flake"
             style={style({
-              left: `${spread(i, 61.8)}%`,
+              left: `${spread(i, ACROSS)}%`,
               width: `${3 + (i % 3) * 1.5}px`,
               height: `${3 + (i % 3) * 1.5}px`,
               opacity: 0.6 + (i % 3) * 0.2,
-              "--wx-rest": spread(i, 38.2),
+              "--wx-rest": spread(i, DOWN),
               "--wx-time": `${6 + (i % 4) * 1.1}s`,
             })}
           />
         ))}
-        {sky === "thunder" && (
-          <>
-            <span className="wx-flash" />
-            <svg className="wx-bolt" viewBox="0 0 20 26">
-              <path d="M12 0 1 15h7l-3 11L19 10h-8z" />
-            </svg>
-          </>
-        )}
+        {sky === "thunder" && <span className="wx-flash" />}
         {CLOUD_SHAPES.slice(0, CLOUDS[sky])
           .reverse()
           .map((cloud, i) => (
@@ -132,8 +127,13 @@ export function SkyScene({ sky, day, children }: { sky: Sky; day: boolean; child
               <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
             </svg>
           ))}
+        {sky === "thunder" && (
+          <svg className="wx-bolt" viewBox="0 0 20 26">
+            <path d="M12 0 1 15h7l-3 11L19 10h-8z" />
+          </svg>
+        )}
         {sky === "fog" &&
-          [18, 45, 72].map((top, i) => (
+          [10, 32, 54].map((top, i) => (
             <span key={top} className="wx-mist" style={style({ top: `${top}%`, "--wx-i": i })} />
           ))}
       </div>

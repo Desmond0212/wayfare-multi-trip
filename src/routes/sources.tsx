@@ -1,5 +1,11 @@
 /** Where the weather and seasons come from. Kept off the weather card, which only has room for figures. */
-import { createFileRoute, Link, useHydrated } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Link,
+  useCanGoBack,
+  useHydrated,
+  useRouter,
+} from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { ExternalLink } from "@/components/ExternalLink";
@@ -42,20 +48,27 @@ function byCountry(): { country: string; code: string; entries: Entry[] }[] {
     .sort((a, b) => a.country.localeCompare(b.country));
 }
 
+const back = "inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground";
 const link =
   "inline min-h-0 text-[length:inherit] underline [&>svg]:inline [&>svg]:size-3 [&>svg]:align-[-1px]";
 
 function Sources() {
   // Browsers and the server don't name every country the same, so the list waits for the browser.
   const hydrated = useHydrated();
+  // Back to the trip it was opened from, when there is one.
+  const router = useRouter();
+  const canGoBack = useCanGoBack();
   return (
     <div className="px-5 pb-12 pt-[calc(1.25rem+env(safe-area-inset-top))]">
-      <Link
-        to="/"
-        className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground"
-      >
-        <ArrowLeft className="size-4" aria-hidden /> Wayfare
-      </Link>
+      {canGoBack ? (
+        <button type="button" onClick={() => router.history.back()} className={back}>
+          <ArrowLeft className="size-4" aria-hidden /> Back
+        </button>
+      ) : (
+        <Link to="/" className={back}>
+          <ArrowLeft className="size-4" aria-hidden /> Wayfare
+        </Link>
+      )}
       <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight">Weather sources</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         Where the forecast, the usual weather and the season dates come from.
@@ -76,7 +89,8 @@ function Sources() {
             >
               CC BY 4.0
             </ExternalLink>
-            . Wayfare rounds the figures. It asks again every hour while you&apos;re using it.
+            . Wayfare asks again every hour while you&apos;re using it, and shows all figures
+            rounded.
           </p>
         </Part>
 
@@ -106,7 +120,7 @@ function Sources() {
           </p>
           <p>
             <strong>Estimated averages</strong> are worked out from Open-Meteo&apos;s records of the
-            last ten years, for places without an official city nearby.
+            last ten years, for places without an official city nearby at about the same height.
           </p>
         </Part>
 

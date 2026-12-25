@@ -113,6 +113,11 @@ describe("WeatherCard", () => {
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAccessibleName(/Weather data by Open-Meteo/);
     expect(links[0]).toHaveAttribute("href", "https://open-meteo.com/");
+    expect(
+      within(links[0]!)
+        .getByText(/Open-Meteo\.com$/)
+        .closest(".sr-only"),
+    ).toBeNull();
     expect(region).not.toHaveTextContent(/Averages:|Seasons:|checked/);
   });
 

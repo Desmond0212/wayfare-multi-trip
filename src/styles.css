@@ -76,6 +76,7 @@
   --color-clay-soft: var(--clay-soft);
   --color-hero-foreground: var(--hero-foreground);
   --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
   --color-brand-glow: var(--brand-glow);
   --shadow-card: var(--shadow-card);
   --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
@@ -118,6 +119,7 @@
   );
   /* Behind Wayfare's and a trip's name. The same day and night, as their text is always light. */
   --brand: oklch(0.34 0.055 162);
+  --brand-foreground: oklch(0.975 0.016 85);
   --brand-glow: oklch(0.56 0.13 42);
   --gradient-trip: linear-gradient(
     140deg,
@@ -394,7 +396,11 @@
   background: var(--muted);
 }
 
-/* The free map only comes in light colours, so at night its pictures are turned dark here. */
+/* The free map only comes in light colours, so at night its pictures are turned dark here.
+   These start with .dark so they also win over Leaflet's own stylesheet, which loads later. */
+.dark .leaflet-container {
+  background: var(--muted);
+}
 .dark .leaflet-tile-pane {
   filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.88) saturate(0.7);
 }
@@ -403,11 +409,29 @@
   background: var(--card);
   color: var(--foreground);
 }
+.dark .leaflet-container .leaflet-bar a.leaflet-disabled {
+  background: var(--muted);
+  color: color-mix(in oklab, var(--foreground) 40%, transparent);
+}
 .dark .leaflet-container .leaflet-control-attribution a {
   color: var(--primary);
 }
 .dark .leaflet-popup-tip {
   background: var(--card);
+}
+/* The pins' own colours are deep, so on the dark map a cream edge is what makes them stand out. */
+.dark .trip-pin {
+  border-color: var(--brand-foreground);
+}
+.dark .trip-pin:not([data-selected="true"])::after {
+  background: var(--brand-foreground);
+}
+
+/* The short messages at the top (src/components/ui/sonner.tsx) are plain black at night by default. */
+.dark [data-sonner-toaster][data-sonner-theme="dark"] {
+  --normal-bg: var(--popover);
+  --normal-text: var(--popover-foreground);
+  --normal-border: var(--border);
 }
 
 /* Switching between light and dark spreads out from the switch (src/lib/theme.ts). */

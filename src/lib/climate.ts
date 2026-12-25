@@ -43,7 +43,7 @@ interface Licence {
 }
 
 export interface ClimateFile {
-  /** `licence` when the service wants it named wherever its figures show. */
+  /** Credited on the /sources page, with its licence when it has one. */
   service: { name: string; licence?: Licence };
   cities: ClimateCity[];
 }
@@ -56,18 +56,8 @@ export interface Normals {
   rain: number[];
   /** Days with rain in the month, when known. */
   rainDays: number[] | null;
-  source:
-    | {
-        kind: "official";
-        city: string;
-        service: string;
-        /** The city's page at the WMO, or the table its figures come from. */
-        url: string;
-        wmo: boolean;
-        licence: Licence | null;
-        years: string | null;
-      }
-    | { kind: "estimate"; years: string };
+  /** From the nearest official city, or worked out from daily history. */
+  source: { kind: "official"; city: string } | { kind: "estimate" };
 }
 
 export function nearestCity(
@@ -184,7 +174,7 @@ async function estimate(lat: number, lng: number, now: Date): Promise<Normals | 
     true,
   );
   const months = monthlyFromDaily(answer as ArchiveAnswer, lat);
-  return months && { ...months, source: { kind: "estimate", years: `${first}-${last}` } };
+  return months && { ...months, source: { kind: "estimate" } };
 }
 
 const running = new Map<string, Promise<Normals | null>>();
@@ -211,15 +201,7 @@ export function getNormals(
               low: city.low,
               rain: city.rain,
               rainDays: city.rainDays,
-              source: {
-                kind: "official",
-                city: city.name,
-                service: file.service.name,
-                url: city.url ?? `${CLIMATE_URL}en/city.html?cityId=${city.id}`,
-                wmo: !city.url,
-                licence: file.service.licence ?? null,
-                years: city.years,
-              },
+              source: { kind: "official", city: city.name },
             }
           : await estimate(spot.lat, spot.lng, now);
       // Without the height it may be the wrong city, or a nearby one may have been passed over, so

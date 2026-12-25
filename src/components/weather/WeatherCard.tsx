@@ -62,15 +62,16 @@ export function WeatherCard({ today }: { today: string }) {
       className="rounded-2xl border border-border bg-card p-4 shadow-card"
       aria-labelledby="weather-title"
     >
-      <div className="flex items-center justify-between gap-3">
+      <OnScreen className="flex flex-wrap items-center justify-between gap-x-3">
         <h2
           id="weather-title"
-          className="flex items-center gap-2 font-display text-lg font-semibold"
+          className="flex items-center gap-2 font-display text-base font-semibold min-[380px]:text-lg"
         >
-          <CloudSun className="wx-icon size-4 text-primary" aria-hidden /> Weather and season
+          <CloudSun className="wx-icon size-4 shrink-0 text-primary" aria-hidden /> Weather and
+          season
         </h2>
         {ahead.some((stay) => stay.destination.lat !== null) && <WeatherCredit />}
-      </div>
+      </OnScreen>
       {stays.length === 0 ? (
         <p className="mt-2 text-sm text-muted-foreground">
           {trip.canEdit ? (
@@ -242,7 +243,7 @@ function StayWeather({
       <div id={panel} hidden={!open} className={cn(open && tapped && "wx-unfold")}>
         {open && (
           // The side padding keeps the day list and focus rings from being cut off as it unfolds.
-          <div className="-mx-4 min-h-0 space-y-5 overflow-hidden px-4 pb-3 pt-1">
+          <div className="-mx-5 min-h-0 space-y-5 overflow-hidden px-5 pb-3 pt-1">
             {stay.wholeTrip && (
               <p className="text-xs text-muted-foreground">
                 No days are linked to {name} yet, so this covers the whole trip.
@@ -609,17 +610,18 @@ function ForecastPart({
       {now && fresh && (
         <div className="wx-rise mt-2">
           <SkyScene sky={now.sky} day={now.day}>
-            <p className="flex min-h-36 flex-col justify-end p-4 text-sm">
-              <span className="max-w-[75%] break-words font-semibold">
+            {/* The place is read first but stands under the picture, where a long name has room. */}
+            <p className="flex min-h-40 flex-col p-4 text-sm">
+              <span className="order-2 mt-auto break-words font-semibold">
                 Now in {name}
                 <span className="sr-only">: </span>
               </span>
-              <span className="font-display text-5xl font-semibold leading-tight tabular-nums">
+              <span className="order-1 min-h-[5.6rem] font-display text-5xl font-semibold leading-tight tabular-nums">
                 {degrees(now.temperature)}
                 <span className="text-2xl">C</span>
                 <span className="sr-only">, </span>
               </span>
-              <span>
+              <span className="order-3">
                 {skyLabel(now.sky, now.day)}
                 {now.feels !== null &&
                   Math.abs(now.feels - now.temperature) >= 2 &&
@@ -652,7 +654,9 @@ function ForecastPart({
                 )}
               >
                 <span className="block font-semibold">{shortDay(d.date)}</span>
-                <SkyIcon sky={d.sky} className="mx-auto my-1.5 size-6" />
+                <OnScreen>
+                  <SkyIcon sky={d.sky} className="mx-auto my-1.5 size-6" />
+                </OnScreen>
                 <span className="block min-h-8 leading-4">
                   {d.sky === "thunder" ? "Storms" : skyLabel(d.sky)}
                 </span>

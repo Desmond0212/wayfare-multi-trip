@@ -6,6 +6,7 @@
 
 /* The sky behind the weather now. White text stands on every one: test-checked at 4.5 to 1. */
 .wx-scene {
+  container-type: inline-size;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -38,11 +39,22 @@
   --wx-to: oklch(0.38 0.08 280);
 }
 
-/* Everything drawn fades out towards the words on the left. */
+/* The words stand under the picture, on a darker foot of the sky. */
+.wx-scene::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  z-index: -1;
+  height: 4.5rem;
+  background: linear-gradient(to top, var(--wx-from) 45%, transparent);
+}
+
+/* The picture. It shrinks on a narrow card, and fades out towards the temperature on the left. */
 .wx-sky {
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: -2;
+  font-size: clamp(0.72rem, 4.9cqw, 1rem);
   -webkit-mask-image: linear-gradient(to right, rgb(0 0 0 / 0.2) 30%, black 65%);
   mask-image: linear-gradient(to right, rgb(0 0 0 / 0.2) 30%, black 65%);
 }
@@ -51,21 +63,21 @@
 }
 
 .wx-sun {
-  top: 1rem;
-  right: 1.25rem;
-  width: 3.75rem;
-  height: 3.75rem;
+  top: 1em;
+  right: 1.25em;
+  width: 3.75em;
+  height: 3.75em;
 }
 .wx-sun > * {
   position: absolute;
   border-radius: 9999px;
 }
 .wx-sun-glow {
-  inset: -2.75rem;
+  inset: -2.75em;
   background: radial-gradient(closest-side, oklch(0.9 0.13 88 / 0.55), transparent);
 }
 .wx-sun-rays {
-  inset: -1.25rem;
+  inset: -1.25em;
   background: repeating-conic-gradient(oklch(0.93 0.12 90 / 0.75) 0 6deg, transparent 6deg 30deg);
   -webkit-mask-image: radial-gradient(closest-side, transparent 72%, black 73% 92%, transparent);
   mask-image: radial-gradient(closest-side, transparent 72%, black 73% 92%, transparent);
@@ -76,10 +88,10 @@
 }
 
 .wx-moon {
-  top: 1rem;
-  right: 1.5rem;
-  width: 3.25rem;
-  height: 3.25rem;
+  top: 1em;
+  right: 1.5em;
+  width: 3.25em;
+  height: 3.25em;
   color: oklch(0.94 0.05 95);
   filter: drop-shadow(0 0 14px oklch(0.94 0.05 95 / 0.55));
 }
@@ -124,10 +136,10 @@
   filter: blur(5px);
 }
 .wx-bolt {
-  top: 3.1rem;
-  right: 3.4rem;
-  width: 2rem;
-  height: 2.6rem;
+  top: 4.4em;
+  right: 3.6em;
+  width: 1.7em;
+  height: 2.2em;
   fill: oklch(0.92 0.15 95);
   stroke: none;
 }
@@ -332,10 +344,10 @@
 }
 @keyframes wx-drift {
   from {
-    transform: translateX(-0.9rem);
+    transform: translateX(-0.8em);
   }
   to {
-    transform: translateX(1.1rem);
+    transform: translateX(0.8em);
   }
 }
 @keyframes wx-mist {

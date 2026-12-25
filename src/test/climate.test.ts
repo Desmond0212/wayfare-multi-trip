@@ -96,42 +96,15 @@ describe("getNormals", () => {
   it("uses the country's official figures, then the copy on the device", async () => {
     const fetch = serve({ "/climate/VN.json": vietnam });
     const normals = await getNormals(DALAT, 1475, NOW);
-    expect(normals?.source).toEqual({
-      kind: "official",
-      city: "Da Lat",
-      service: "Viet Nam Meteorological and Hydrological Administration",
-      url: "https://worldweather.wmo.int/en/city.html?cityId=7",
-      wmo: true,
-      licence: null,
-      years: "1991-2020",
-    });
+    expect(normals?.source).toEqual({ kind: "official", city: "Da Lat" });
     expect(await getNormals(DALAT, 1475, NOW)).toEqual(normals);
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("links to the table of a city from outside the WMO's service", async () => {
-    const { id: _id, ...taipei } = city("Taipei", 25.03, 121.5, 6);
-    serve({
-      "/climate/TW.json": {
-        service: {
-          name: "Central Weather Administration, Taiwan",
-          licence: { name: "Open Government Data License", url: "https://data.gov.tw/license" },
-        },
-        cities: [{ ...taipei, url: "https://data.gov.tw/en/datasets/9208" }],
-      },
-    });
-    const normals = await getNormals({ countryCode: "TW", lat: 25.03, lng: 121.56 }, 9, NOW);
-    expect(normals?.source).toMatchObject({
-      url: "https://data.gov.tw/en/datasets/9208",
-      wmo: false,
-      licence: { name: "Open Government Data License" },
-    });
-  });
-
-  it("estimates where no official city is near, and says from which years", async () => {
+  it("estimates from the last ten full years where no official city is near", async () => {
     const fetch = serve({});
     const normals = await getNormals(DALAT, 1475, NOW);
-    expect(normals?.source).toEqual({ kind: "estimate", years: "2017-2026" });
+    expect(normals?.source).toEqual({ kind: "estimate" });
     const url = new URL(fetch.mock.calls[1]![0]);
     expect(url.searchParams.get("start_date")).toBe("2017-01-01");
     expect(url.searchParams.get("end_date")).toBe("2026-12-31");

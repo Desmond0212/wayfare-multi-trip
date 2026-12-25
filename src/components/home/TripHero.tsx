@@ -83,7 +83,7 @@ export function TripHero({ today }: { today: string }) {
                   key={m.userId}
                   name={m.name}
                   url={m.avatarUrl ?? null}
-                  className="size-8 ring-2 ring-[oklch(0.42_0.07_160)]"
+                  className="size-8 ring-2 ring-brand"
                 />
               ))}
             </span>

@@ -16,6 +16,18 @@ export const THEME_SCRIPT = `try{if(localStorage.getItem("${THEME_KEY}")==="dark
 const BAR: Record<Theme, string> = { light: "#1f3d32", dark: "#0f1a15" };
 
 const listeners = new Set<() => void>();
+/** What was tapped, until the screen has caught up with it. */
+let pending: Theme | null = null;
+let latest: ViewTransition | null = null;
+
+/** The choice on this device; null when its storage is blocked. */
+function saved(): Theme | null {
+  try {
+    return localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
+  } catch {
+    return null;
+  }
+}
 
 const current = (): Theme =>
   document.documentElement.classList.contains("dark") ? "dark" : "light";
@@ -28,7 +40,8 @@ function show(theme: Theme) {
 
 /** Keeps the browser's bars and other open tabs in step. Returns the clean-up. */
 export function followTheme(): () => void {
-  show(current());
+  // Not the class alone: React takes it off when it has to draw the whole page again.
+  show(saved() ?? current());
   const changed = (event: StorageEvent) => {
     if (event.key === THEME_KEY || event.key === null)
       show(event.newValue === "dark" ? "dark" : "light");
@@ -39,7 +52,7 @@ export function followTheme(): () => void {
 
 /** Switches the colours. With motion on, the new ones spread from `from`, where it was tapped. */
 export function setTheme(theme: Theme, from?: { x: number; y: number }) {
-  if (theme === current()) return;
+  if (theme === (pending ?? current())) return;
   try {
     if (theme === "dark") localStorage.setItem(THEME_KEY, theme);
     else localStorage.removeItem(THEME_KEY);
@@ -53,7 +66,15 @@ export function setTheme(theme: Theme, from?: { x: number; y: number }) {
   }
   const root = document.documentElement;
   root.dataset["themeSwitch"] = "";
-  const change = document.startViewTransition(() => show(theme));
+  pending = theme;
+  const change = document.startViewTransition(() => {
+    if (pending === theme) pending = null;
+    show(theme);
+  });
+  latest = change;
+  // The page can't be tapped while the colours spread, so a touch ends it.
+  const skip = () => change.skipTransition();
+  window.addEventListener("pointerdown", skip, { capture: true });
   const far = Math.hypot(
     Math.max(from.x, window.innerWidth - from.x),
     Math.max(from.y, window.innerHeight - from.y),
@@ -63,12 +84,15 @@ export function setTheme(theme: Theme, from?: { x: number; y: number }) {
     .then(() =>
       root.animate(
         { clipPath: [`circle(0 ${at})`, `circle(${far}px ${at})`] },
-        { duration: 550, easing: "ease-in-out", pseudoElement: "::view-transition-new(root)" },
+        { duration: 450, easing: "ease-in-out", pseudoElement: "::view-transition-new(root)" },
       ),
     )
     // Skipped, for example by a second tap: the colours have changed all the same.
     .catch(() => {});
-  void change.finished.finally(() => delete root.dataset["themeSwitch"]);
+  void change.finished.finally(() => {
+    window.removeEventListener("pointerdown", skip, { capture: true });
+    if (latest === change) delete root.dataset["themeSwitch"];
+  });
 }
 
 function subscribe(listener: () => void) {

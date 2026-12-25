@@ -332,7 +332,10 @@ function About() {
         </li>
         <li>
           Weather and seasons:{" "}
-          <Link to="/sources" className="font-semibold text-primary underline">
+          <Link
+            to="/sources"
+            className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4"
+          >
             see every source
           </Link>
         </li>
