@@ -353,6 +353,39 @@ describe("sharing", () => {
     );
   });
 
+  it("takes a new line or comment again when the phone missed the first answer", async () => {
+    const { tripId } = await newTrip();
+    const stop = (await state("alex", tripId)).body.rows!.stop?.[0]?.id ?? null;
+    const [line, comment, later] = [id(), id(), id()];
+    const first = [
+      {
+        op: "put",
+        type: "checklist",
+        id: line,
+        fields: { label: "K-ETA for South Korea", personal: true, done: true, position: 3 },
+      },
+      { op: "put", type: "comment", id: comment, fields: { body: "Noted", stopId: stop } },
+    ];
+    expect((await ops("alex", tripId, first)).status).toBe(200);
+    // The same again, with something typed since. Nothing may be lost.
+    const again = await ops("alex", tripId, [
+      ...first,
+      { op: "put", type: "checklist", id: later, fields: { label: "Adapter", position: 4 } },
+    ]);
+    expect(again.status).toBe(200);
+    const rows = (await state("alex", tripId)).body.rows!;
+    expect(rows.checklist!.filter((c) => c.id === line)).toHaveLength(1);
+    expect(rows.checklist!.some((c) => c.id === later)).toBe(true);
+
+    // Still refused: showing a private line to everyone, hiding a shared one, moving a comment.
+    for (const change of [
+      { op: "put", type: "checklist", id: line, fields: { personal: false } },
+      { op: "put", type: "checklist", id: later, fields: { personal: true } },
+      { op: "put", type: "comment", id: comment, fields: { placeId: id() } },
+    ])
+      expect((await ops("alex", tripId, [change])).status).toBe(400);
+  });
+
   it("previews an invite, never downgrades a member, and stops working when replaced", async () => {
     const { tripId } = await newTrip();
     const editorToken = await invite(tripId, "editor");
