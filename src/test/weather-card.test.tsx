@@ -6,49 +6,7 @@ import { TripProvider, useTrip } from "@/components/trip/TripContext";
 import { WeatherCard } from "@/components/weather/WeatherCard";
 import type { Destination } from "@/lib/model";
 import { day, destination, renderInTrip, snapshot } from "@/test/plan-fixtures";
-
-const at = (id: string, code: string, city: string, lat: number, lng: number, position = 0) =>
-  ({ ...destination(id, code, city), lat, lng, position }) satisfies Destination;
-const TOKYO = at("dest-1", "JP", "Tokyo", 35.68, 139.76);
-const HANOI = at("dest-2", "VN", "Hanoi", 21.03, 105.85, 1);
-
-const twelve = (value: number) => Array<number>(12).fill(value);
-const averages = {
-  service: { name: "Official Weather Service" },
-  cities: [TOKYO, HANOI].map((d, i) => ({
-    id: i + 1,
-    name: d.city,
-    lat: d.lat,
-    lng: d.lng,
-    elevation: 10,
-    years: "1991-2020",
-    high: [10, 11, 14, 19, 24, 26, 30, 31, 28, 22, 17, 12],
-    low: [1, 2, 5, 10, 15, 19, 23, 24, 21, 15, 9, 4],
-    rain: [60, 57, 116, 134, 140, 168, 156, 155, 225, 235, 96, 58],
-    rainDays: twelve(9.3),
-  })),
-};
-
-/** The service's answer for 16 days from `today`. */
-function forecast(today: string, timezone = "Asia/Tokyo") {
-  const start = Date.parse(`${today}T00:00:00Z`);
-  const fill = (value: number) => Array<number>(16).fill(value);
-  return {
-    elevation: 40,
-    timezone,
-    current: { temperature_2m: 11.4, apparent_temperature: 8.9, weather_code: 2, is_day: 1 },
-    daily: {
-      time: fill(0).map((_, i) => new Date(start + i * 86_400_000).toISOString().slice(0, 10)),
-      weather_code: [63, ...fill(0).slice(1)],
-      temperature_2m_max: fill(14.6),
-      temperature_2m_min: fill(5.2),
-      precipitation_sum: [8, ...fill(0).slice(1)],
-      precipitation_probability_max: [90, ...fill(5).slice(1)],
-      cloud_cover_mean: fill(20),
-      uv_index_max: fill(5),
-    },
-  };
-}
+import { HANOI, TOKYO, at, averages, forecast, twelve } from "@/test/weather-fixtures";
 
 let online = true;
 beforeEach(() => {
@@ -143,7 +101,6 @@ describe("WeatherCard", () => {
     const region = await card();
     expect(region).toHaveTextContent("SummerUsually 1 June to 31 August here.");
     expect(region).toHaveTextContent("Rainy season (tsuyu)Usually 7 June to 19 July");
-    expect(await within(region).findByText(/your dates are in the rainy season/)).toBeVisible();
   });
 
   it("doesn't call a very wet month dry because it's outside the rainy season", async () => {
@@ -235,7 +192,6 @@ describe("WeatherCard", () => {
     expect(first).toHaveTextContent("Fri 12Snow-1° -7°90% snow");
     expect(await within(region).findByText("Official averages")).toBeVisible();
     expect(region).toHaveTextContent("rain or snow on 9 of 31 days");
-    expect(region).not.toHaveTextContent("mbrella");
   });
 
   it("says so when the usual weather can't be loaded, and tries again", async () => {
@@ -330,7 +286,6 @@ describe("WeatherCard", () => {
     expect(region).toHaveTextContent(
       "Typhoon seasonUsually 1 July to 31 October, most often August and September.",
     );
-    expect(await within(region).findByText(/Check storm warnings/)).toBeVisible();
   });
 
   it("gives each place its own dates, opened one at a time", async () => {
@@ -352,77 +307,11 @@ describe("WeatherCard", () => {
     expect(await within(region).findByText(/Dry season/, { selector: "p" })).toBeVisible();
   });
 
-  it("adds the packing advice to the person's own list, once", async () => {
-    const { actions } = show("2026-12-25", {
-      checklist: [
-        {
-          id: "c1",
-          version: 1,
-          deleted: false,
-          updatedAt: 0,
-          updatedBy: null,
-          label: "warm coat, sweater and scarf",
-          done: false,
-          ownerUserId: null,
-          category: null,
-          position: 0,
-        } as never,
-      ],
-    });
+  it("leaves what to bring to the checklist, also in a storm season", async () => {
+    show("2027-01-05", {}, ["2027-08-20", "2027-08-27"]);
     const region = await card();
-    fireEvent.click(await within(region).findByRole("button", { name: "Add to my checklist" }));
-    expect(actions.addChecklistItem).toHaveBeenCalledTimes(1);
-    expect(actions.addChecklistItem).toHaveBeenCalledWith("Small umbrella", {
-      personal: true,
-      category: "Clothing",
-    });
-  });
-
-  it("points to the shared checklist when that's where the things are", async () => {
-    const shared = ["Warm coat, sweater and scarf", "Small umbrella"].map(
-      (label) => ({ id: label, label, ownerUserId: null, done: false }) as never,
-    );
-    show("2027-01-05", { checklist: shared });
-    const region = await card();
-    const link = await within(region).findByRole("link", { name: "Open it" });
-    expect(link.closest("p")).toHaveTextContent("On the trip's shared checklist.");
-    expect(link).toHaveAttribute("href", "/trips/trip-1/checklist");
-  });
-
-  it("moves on to the checklist link once everything is added", async () => {
-    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-10T03:00:00Z") });
-    const base = snapshot({ destinations: [TOKYO] });
-    /** A trip that takes the additions in, as the real one does. */
-    function Live() {
-      const outer = useTrip();
-      const [checklist, setChecklist] = useState(outer.trip.checklist);
-      const addChecklistItem: typeof outer.actions.addChecklistItem = (label) => {
-        setChecklist((was) => [
-          ...was,
-          { id: label, label, ownerUserId: "me", done: false } as never,
-        ]);
-        return crypto.randomUUID();
-      };
-      return (
-        <TripProvider
-          value={{
-            ...outer,
-            trip: { ...outer.trip, checklist },
-            actions: { ...outer.actions, addChecklistItem },
-          }}
-        >
-          <WeatherCard today="2027-01-10" />
-        </TripProvider>
-      );
-    }
-    render(
-      renderInTrip(() => <Live />, {
-        ...base,
-        trip: { ...base.trip!, startDate: "2027-03-12", endDate: "2027-03-19" },
-      }).element,
-    );
-    fireEvent.click(await screen.findByRole("button", { name: "Add to my checklist" }));
-    expect(await screen.findByRole("link", { name: "Open it" })).toHaveFocus();
+    expect(await within(region).findByText("Official averages")).toBeInTheDocument();
+    expect(region).not.toHaveTextContent(/bring|pack|umbrella|checklist/i);
   });
 
   it("says once what to know about a rainy season, for a stay in part of it", async () => {

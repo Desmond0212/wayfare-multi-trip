@@ -38,9 +38,9 @@ const DROPS: Partial<Record<Sky, number>> = {
   rain: 15,
   showers: 18,
   thunder: 17,
-  sleet: 7,
+  sleet: 15,
 };
-const FLAKES: Partial<Record<Sky, number>> = { sleet: 6, snow: 13 };
+const FLAKES: Partial<Record<Sky, number>> = { snow: 13 };
 
 /**
  * The nearest cloud first. It's drawn last, in front of the others, and stays about where it is.
@@ -107,10 +107,12 @@ function Falling({ kind, count, near }: { kind: "rain" | "snow"; count: number; 
 }
 
 function Cloud({
-  time,
+  shape: { time, ...place },
   children,
-  ...place
-}: (typeof CLOUD_SHAPES)[number] & { children?: ReactNode }) {
+}: {
+  shape: (typeof CLOUD_SHAPES)[number];
+  children?: ReactNode;
+}) {
   return (
     <div className={time ? "wx-pass" : "wx-near"} style={style({ "--wx-time": `${time}s` })}>
       <svg className="wx-cloud" viewBox="2 4 20 15" style={place}>
@@ -170,11 +172,11 @@ export function SkyScene({ sky, day, children }: { sky: Sky; day: boolean; child
         {sky === "thunder" && <span className="wx-flash" />}
         {falling(false)}
         {others.map((cloud) => (
-          <Cloud key={cloud.top} {...cloud} />
+          <Cloud key={cloud.top} shape={cloud} />
         ))}
         {falling(true)}
         {nearest && (
-          <Cloud {...nearest}>
+          <Cloud shape={nearest}>
             {sky === "thunder" && (
               <svg className="wx-bolt" viewBox="0 0 20 26">
                 <path d="M12 0 1 15h7l-3 11L19 10h-8z" />

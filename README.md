@@ -41,7 +41,8 @@ Cloudflare Pages + D1, built to cost $0.
 - **Sharing.** Invite links for "can edit" or "can view", roles (owner, editor, viewer) checked
   on the server, change roles, remove people, hand over ownership. Changes sync between phones
   every few seconds; you can see who is active.
-- **Checklist.** A shared list for the group plus a private list only you see.
+- **Checklist (More).** A shared list for the group plus a private list only you see. Above them,
+  what to bring for the weather on your dates, for all places together, to add with one tap.
 - **Arrival cards (More).** For each country of the trip: whether a card is needed, when it
   opens for your dates, and the government's own link. Type your passport and travel details
   once (they stay on the device), see what each question means and what a Malaysian passport
@@ -54,10 +55,9 @@ Cloudflare Pages + D1, built to cost $0.
   the cost and what to have ready. Marking it as done takes the reminder away.
 - **Weather and season.** The trip's home shows each place on your dates: the weather there right
   now as a moving picture, the season with its icon, whether it's changing, whether it's the rainy
-  season (or typhoon, hurricane or cyclone season), the live forecast up to 16 days ahead, what's
-  usual for those months from official averages, and what to bring, which can go onto your
-  checklist. The Plan shows each day's forecast. More → About links to a page with every source:
-  Open-Meteo.com for forecasts, national weather services through the WMO's World Weather
+  season (or typhoon, hurricane or cyclone season), the live forecast up to 16 days ahead, and
+  what's usual for those months from official averages. The Plan shows each day's forecast.
+  More → About links to a page with every source: Open-Meteo.com for forecasts, national weather services through the WMO's World Weather
   Information Service for averages, and for Taiwan: Central Weather Administration, 2024, Monthly
   average - Ground station data (C-B0027-001). The Open Data is made available to the public under
   the Open Government Data License, User can make use of it when complying to the condition and

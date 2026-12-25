@@ -39,22 +39,26 @@
   --wx-to: oklch(0.38 0.08 280);
 }
 
-/* The words stand under the picture, on a darker foot of the sky. */
-.wx-scene::before {
+/* The words stand under the picture, on a darker foot of the sky. It hangs on their first line, so
+   it grows with a name that needs two. */
+.wx-foot {
+  position: relative;
+}
+.wx-foot::before {
   content: "";
   position: absolute;
-  inset: auto 0 0;
+  inset: -1rem -1rem -100vh;
   z-index: -1;
-  height: 4.5rem;
-  background: linear-gradient(to top, var(--wx-from) 45%, transparent);
+  background: linear-gradient(to bottom, transparent, var(--wx-from) 2rem);
 }
 
-/* The picture. It shrinks on a narrow card, and fades out towards the temperature on the left. */
+/* The picture. It shrinks on a narrow card, also when the words are set larger, and fades out
+   towards the temperature on the left. */
 .wx-sky {
   position: absolute;
   inset: 0;
   z-index: -2;
-  font-size: clamp(0.72rem, 4.9cqw, 1rem);
+  font-size: min(4.9cqw, 1rem);
   --wx-fade: rgb(0 0 0 / 0.2);
   -webkit-mask-image: linear-gradient(to right, var(--wx-fade) 30%, black 65%);
   mask-image: linear-gradient(to right, var(--wx-fade) 30%, black 65%);
@@ -122,9 +126,11 @@
   border-radius: 9999px;
   background: white;
 }
+/* A picture and not a clip-path, which would be cut out again for every frame. */
 .wx-big {
   border-radius: 0;
-  clip-path: polygon(50% 0, 59% 41%, 100% 50%, 59% 59%, 50% 100%, 41% 59%, 0 50%, 41% 41%);
+  background: center / 100% 100% no-repeat
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='%23fff' d='M50 0 59 41 100 50 59 59 50 100 41 59 0 50 41 41z'/%3E%3C/svg%3E");
 }
 /* Shooting stars. Out of sight except for the moment they fall. */
 .wx-meteor {
@@ -267,8 +273,10 @@
   .wx-moon > svg {
     animation: wx-rock 5s ease-in-out infinite alternate;
   }
+  /* Half a round apart, and the birds a whole one: the page wakes up each time a round ends, so
+     the many small parts end theirs together. */
   .wx-star {
-    animation: wx-sparkle 1.4s ease-in-out calc(var(--wx-i) * -0.55s) infinite alternate;
+    animation: wx-sparkle 1.4s ease-in-out calc(var(--wx-i) * -0.7s) infinite alternate;
   }
   .wx-meteor {
     animation: wx-meteor 6s linear -4.8s infinite;
@@ -283,15 +291,15 @@
   .wx-near {
     animation: wx-drift 4.5s ease-in-out infinite alternate;
   }
-  /* It starts from where the cloud stands when nothing moves. */
+  /* It starts from where the cloud stands when nothing moves: 70% of the 170% it goes. */
   .wx-pass {
-    animation: wx-pass var(--wx-time) linear calc(var(--wx-time) * -0.37) infinite;
+    animation: wx-pass var(--wx-time) linear calc(var(--wx-time) * -0.412) infinite;
   }
   .wx-flock {
-    animation: wx-flock 14s linear -5s infinite;
+    animation: wx-flock 22s linear -9s infinite;
   }
   .wx-bird {
-    animation: wx-flap 0.42s ease-in-out calc(var(--wx-i) * -0.27s) infinite alternate;
+    animation: wx-flap 0.42s ease-in-out calc(var(--wx-i) * -0.42s) infinite alternate;
   }
   .wx-rain {
     animation: wx-gust 5s ease-in-out infinite alternate;
@@ -323,7 +331,7 @@
   .wx-mist {
     animation: wx-mist 6.5s ease-in-out calc(var(--wx-i) * -4s) infinite alternate;
   }
-  /* One double blink every five seconds, far below what can trouble anyone. */
+  /* Two blinks every five seconds. More than three in one second is unsafe (WCAG 2.3.1). */
   .wx-bolt {
     animation: wx-bolt 5s linear infinite;
   }
@@ -491,21 +499,22 @@
     transform: translate(30%, 6%);
   }
 }
-/* From past the right edge to past the left one, on any width of card. */
+/* From past the right edge to past the left one, on any width of card. The last cloud needs 14em. */
 @keyframes wx-pass {
   from {
-    transform: translateX(52%);
+    transform: translateX(max(70%, 14em));
   }
   to {
-    transform: translateX(-88%);
+    transform: translateX(-100%);
   }
 }
+/* The birds go the other way, also from out of sight to out of sight. */
 @keyframes wx-flock {
   from {
-    transform: translate(-65%, 0.9em);
+    transform: translate(-110%, 0.9em);
   }
   to {
-    transform: translate(60%, -0.7em);
+    transform: translate(105%, -0.7em);
   }
 }
 @keyframes wx-flap {

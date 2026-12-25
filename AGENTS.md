@@ -72,7 +72,8 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   licence needs a visible link to Open-Meteo.com next to its figures on every screen (`WeatherCredit`).
   A forecast never reaches past what the service gives, and an average is never called a forecast.
 - Where averages and seasons come from is on `/sources` (linked from More), not on the weather card:
-  the owner wants the card free of source notes. The page lists `ZONES` and `STORMS` by itself; a
+  the owner wants the card free of source notes. What to bring isn't on it either: the owner wants
+  that in More, on the checklist (`WhatToBring.tsx`). The page lists `ZONES` and `STORMS` by itself; a
   new kind of weather data needs its credit added there.
 - Weather motion lives in `src/weather-motion.css`. It only adds to what's there: everything must
   show with "reduce motion" on, and parts off the screen hold still (`OnScreen`).

@@ -87,7 +87,7 @@ export function MoreScreen() {
               tripId={tripId}
               icon={ListChecks}
               label="Checklist"
-              hint="Packing and to-dos"
+              hint="What to bring, and to-dos"
             />
             <MenuLink
               to="/trips/$tripId/arrival"

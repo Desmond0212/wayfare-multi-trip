@@ -73,12 +73,16 @@ own. Invites are links the traveller shares themselves (WhatsApp, Telegram…).
     usual start date falls in the stay or within two weeks of it), and always answers "is it the
     rainy season?" (or says which months are wettest, where no season has a name), with storm
     seasons where they apply. Then the live forecast (16 days at most; past the first week it's
-    marked a rough guide), what's usual for the months, and what to bring, worked out from those
-    figures. The weather there right now is a moving picture. A forecast and an average never share a
-    heading. Only Open-Meteo's link is on the card; every source is on its own page (More → About).
+    marked a rough guide), and what's usual for the months. The weather there right now is a moving
+    picture. A forecast and an average never share a heading. Only Open-Meteo's link is on the card; every source is on its own page (More → About).
     Offline, a saved forecast shows its age and disappears after two days. On a plan day without a
     city, no weather shows.
-13. **Light and dark (Your trips, Account, More):** light unless the person switches; the choice stays
+13. **What to bring (More → Checklist):** above the lists, one list for all places still to come,
+    worked out from the same forecast and averages, with the reason for each thing. One tap adds
+    what isn't on a list yet to the person's own list. Deleting it there is a "no": this device
+    doesn't suggest it again. The card keeps its height while the weather loads, so the lists below
+    never move by themselves.
+14. **Light and dark (Your trips, Account, More):** light unless the person switches; the choice stays
     on the device.
 
 - **Add place A–D:**
