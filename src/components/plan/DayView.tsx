@@ -3,6 +3,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-
 import { CSS } from "@dnd-kit/utilities";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { useTrip } from "@/components/trip/TripContext";
+import { DayWeather } from "@/components/weather/DayWeather";
 import { LegRow } from "@/components/plan/LegRow";
 import { StopCard, type DragHandle } from "@/components/plan/StopCard";
 import { setStartsFromDevice, startsFromDevice, stopTitle } from "@/components/plan/plan-utils";
@@ -108,6 +109,7 @@ export function DayView({
               {heading}
             </h2>
             {day.label && <p className="text-sm text-muted-foreground">{day.label}</p>}
+            {day.date && destination && <DayWeather date={day.date} destination={destination} />}
           </div>
           {canEdit && (
             <button

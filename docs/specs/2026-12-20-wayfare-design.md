@@ -35,6 +35,7 @@ one city on one device.
 | Place auto-fill | Nominatim + Wikidata/Wikimedia Commons; Google Places later                       | 1 req/s to Nominatim                                                                                                    |
 | Money           | ExchangeRate-API Open Access (as Saigon), any home currency                       | daily rate                                                                                                              |
 | Country facts   | Bundled dataset with a source per field                                           | no network                                                                                                              |
+| Weather         | Open-Meteo forecast from the browser; WMO monthly averages bundled per country    | no key; free without ads or paid plans, under 10,000 calls/day; credit link needed                                      |
 
 Sign-in is written in-house rather than with an auth library: with one provider and no
 passwords or email it is about 250 lines, fully tested, and has no database adapter to trust.
@@ -67,6 +68,13 @@ own. Invites are links the traveller shares themselves (WhatsApp, Telegram…).
     and a button to the government's own page. It goes away when the person marks it as done (a line
     on their own checklist) or the visit is over, and isn't shown to someone whose saved passports
     are all from another country. It's a reminder inside the app, not a phone notification.
+12. **Weather and season (Home; a line per day in Plan):** one part per place still to come, for the
+    dates the trip is there. It names the season with its icon, says when the season is changing (a
+    usual start date falls in the stay or within two weeks of it), and always answers "is it the
+    rainy season?", with storm seasons where they apply. Then the live forecast (16 days at most;
+    past the first week it's marked a rough guide), what's usual for the months, and what to bring,
+    worked out from those figures. A forecast and an average never share a heading, and every part
+    links to its source. Offline, a saved forecast shows its age and disappears after two days.
 
 - **Add place A–D:**
   - **A:** paste a link or type a name.

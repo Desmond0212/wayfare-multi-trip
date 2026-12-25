@@ -66,6 +66,19 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   some; otherwise it's Wayfare's own margin, and `when` says so. Set `earliest` when a permit taken
   too soon would run out before the trip, and `closes` for the government's own last day. "Done" is
   a ticked line with exactly the permit's name on the person's own checklist.
+- Weather (`src/lib/weather.ts`, Open-Meteo) is asked for by the browser with a city's rounded
+  coordinates, at most hourly. Its free tier is for apps without ads or paid plans, and its licence
+  needs the visible "Weather data by Open-Meteo.com" link wherever a figure of theirs shows on the
+  trip's home. A forecast never reaches past what the service gives, and an average is never called
+  a forecast.
+- "What's usual" is official monthly averages: `public/climate/*.json`, written only by
+  `scripts/build-climate.mjs` (run it about once a year; `scripts/climate-extra.json` holds the few
+  places it can't download). The WMO's terms ask for credit and unchanged figures. Places without an
+  official city nearby get an estimate, labelled as one.
+- Seasons and storm seasons with official dates are in `src/lib/season-data.ts`, each with the page
+  it came from. Leave a country out rather than guess: `src/lib/seasons.ts` then uses the calendar
+  seasons or the place's own monthly rain. A test compares every zone with the official rain. When
+  you re-check the data, update `SEASONS_CHECKED`.
 - Leaflet is imported only in `src/components/map/TripMap.tsx` (the trip map and the
   `PinPickerMap` for setting a place's pin), loaded lazily on the client through
   `src/components/map/LazyTripMap.tsx`. Why: Leaflet touches `window` at import.

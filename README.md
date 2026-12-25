@@ -52,6 +52,11 @@ Cloudflare Pages + D1, built to cost $0.
   travel permit first (such as Korea's K-ETA), the trip's home page says so, with the date to apply
   by and a button to the government's own application page. The country's page adds who needs it,
   the cost and what to have ready. Marking it as done takes the reminder away.
+- **Weather and season.** The trip's home shows each place on your dates: the season with its icon,
+  whether it's changing, whether it's the rainy season (or typhoon, hurricane or cyclone season),
+  the live forecast up to 16 days ahead, what's usual for those months from official averages, and
+  what to bring, which can go onto your checklist. The Plan shows each day's forecast. Everything
+  names its source.
 - **Offline.** The app installs to the home screen and keeps working from the copy saved on the
   phone; changes are sent when you're back online.
 - **Saigon import.** Bring a backup file from the Saigon Travel Companion into a new trip.
