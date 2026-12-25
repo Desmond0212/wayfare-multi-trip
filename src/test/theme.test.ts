@@ -40,6 +40,11 @@ function contrast(one: string, other: string) {
 }
 
 const css = read("styles.css");
+const SOURCES = import.meta.glob<string>(["/src/components/**/*.tsx", "/src/routes/**/*.tsx"], {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
 function tokens(selector: string): Record<string, string> {
   const block = css.slice(css.indexOf(`\n${selector} {`)).split("\n}")[0]!;
   return Object.fromEntries(
@@ -98,20 +103,51 @@ describe.each(THEMES)("%s colours", (theme, colours) => {
 });
 
 it("gives every colour a night version", () => {
-  // These belong to the banners, which are dark in both.
-  const banners = ["hero-foreground", "brand", "brand-foreground", "brand-glow"];
+  // These belong to the banners, whose text is light in both.
+  const banners = ["hero-foreground", "brand-foreground", "brand-glow"];
   const day = Object.keys(LIGHT).filter((name) => !banners.includes(name));
   expect(day.filter((name) => !DARK[name])).toEqual([]);
+});
+
+it("is dark grey at night, never green", () => {
+  const surfaces = Object.keys(DARK).filter((name) =>
+    /^(background|card|popover|secondary|muted|accent|border|input|brand|brand-mid|sidebar|sidebar-(accent|border)|(sidebar-)?primary-foreground)$/.test(
+      name,
+    ),
+  );
+  expect(surfaces).toHaveLength(15);
+  for (const name of surfaces)
+    expect([name, DARK[name]]).toEqual([name, expect.stringMatching(/ 0 0\)$/)]);
+  // Hotels and nature may be green, but not dark green; nor may a trip's cover.
+  for (const name of ["stay", "nature"])
+    expect(Number(DARK[name]!.match(/[\d.]+/)![0])).toBeGreaterThan(0.5);
+  expect(css).toMatch(/--gradient-trip: linear-gradient\([^;]*\);/);
+  expect(css.match(/--gradient-trip: ([^;]*);/)![1]).not.toMatch(/oklch|#/);
+  expect(read("routes/index.tsx")).toMatch(
+    /to-\[#1f3326\] dark:via-\[#6f9a68\] dark:to-\[#3c3c3c\]/,
+  );
+  // Mint that is faded or thinned over grey is dark green too.
+  expect(css.split("\n.dark .bg-primary:disabled {")[1]).toMatch(/^\s*background: var\(--input\)/);
+  for (const [file, text] of Object.entries(SOURCES))
+    for (const [classes] of text.matchAll(
+      /"[^"\n]*(?<!hover:)\b(?:bg|border)-primary\/\d+[^"\n]*"/g,
+    ))
+      expect([file, classes]).toEqual([file, expect.stringMatching(/dark:(bg|border)-/)]);
+  // The browser's bars carry on where the page ends.
+  const grey =
+    parseInt(readFileSync("src/lib/theme.ts", "utf8").match(/dark: "#(..)/)![1]!, 16) / 255;
+  expect(((grey + 0.055) / 1.055) ** 2.4).toBeCloseTo(rgb(DARK["background"]!)[0], 3);
 });
 
 it("keeps white words readable on every sky and on a trip's header", () => {
   const skies = [...read("weather-motion.css").matchAll(/--wx-(?:from|to): (oklch\([^)]*\));/g)];
   expect(skies).toHaveLength(12);
   for (const [, sky] of skies) expect(contrast("oklch(1 0 0)", sky!)).toBeGreaterThan(4.5);
-  const trip = css.slice(css.indexOf("--gradient-trip")).split(");\n")[0]!;
-  const stops = [LIGHT["brand"]!, trip.match(/oklch\([^)]*\)/)![0]];
-  for (const stop of stops) expect(contrast(LIGHT["hero-foreground"]!, stop)).toBeGreaterThan(4.5);
-  expect(contrast(LIGHT["brand-foreground"]!, LIGHT["brand"]!)).toBeGreaterThan(4.5);
+  for (const [, { brand, "brand-mid": mid }] of THEMES) {
+    for (const stop of [brand!, mid!])
+      expect(contrast(LIGHT["hero-foreground"]!, stop)).toBeGreaterThan(4.5);
+    expect(contrast(LIGHT["brand-foreground"]!, brand!)).toBeGreaterThan(4.5);
+  }
 });
 
 it("turns the whole map dark, and gives its pins an edge that shows", () => {
@@ -119,8 +155,10 @@ it("turns the whole map dark, and gives its pins an edge that shows", () => {
   // Leaflet's own light grey wins over anything weaker than this.
   expect(rule(".dark .leaflet-container")).toContain("background: var(--muted)");
   expect(rule(".dark .trip-pin")).toContain("border-color: var(--brand-foreground)");
-  for (const { pin } of Object.values(CATEGORY_STYLE))
-    expect(contrast(LIGHT["brand-foreground"]!, pin)).toBeGreaterThan(3);
+  for (const { pin } of Object.values(CATEGORY_STYLE)) {
+    const colour = pin.startsWith("#") ? pin : DARK[pin.match(/--(\w+)/)![1]!]!;
+    expect(contrast(LIGHT["brand-foreground"]!, colour)).toBeGreaterThan(3);
+  }
   expect(contrast(LIGHT["brand-foreground"]!, DARK["muted"]!)).toBeGreaterThan(3);
 });
 
@@ -165,9 +203,11 @@ describe("choosing a theme", () => {
   it("gives the browser's bars the same colours", () => {
     const bar = () => document.querySelector("meta")!.content;
     localStorage.setItem(THEME_KEY, "dark");
+    // Already before the app itself has started.
     start();
+    expect(bar()).toBe("#1b1b1b");
     const stop = followTheme();
-    expect(bar()).toBe("#0f1a15");
+    expect(bar()).toBe("#1b1b1b");
     setTheme("light");
     expect(bar()).toBe("#1f3d32");
     stop();

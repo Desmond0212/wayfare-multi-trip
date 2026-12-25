@@ -90,7 +90,7 @@ const SEASON_ICONS: Record<SeasonKind, { icon: LucideIcon; look: string }> = {
   },
   cool: {
     icon: Wind,
-    look: "bg-[oklch(0.94_0.03_190)] text-[oklch(0.43_0.07_195)] dark:bg-[oklch(0.34_0.045_195)] dark:text-[oklch(0.87_0.06_190)]",
+    look: "bg-[oklch(0.94_0.03_190)] text-[oklch(0.43_0.07_195)] dark:bg-[oklch(0.34_0.045_225)] dark:text-[oklch(0.87_0.06_215)]",
   },
   between: {
     icon: CloudLightning,

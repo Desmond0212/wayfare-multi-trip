@@ -365,7 +365,7 @@ function DayTarget({
 /** The small card that follows the pointer while a stop is dragged. */
 function DragChip({ title, note }: { title: string; note: boolean }) {
   return (
-    <div className="flex max-w-64 cursor-grabbing items-center gap-2 rounded-2xl border border-primary/30 bg-card px-3 py-2.5 text-sm font-semibold shadow-xl">
+    <div className="flex max-w-64 cursor-grabbing items-center gap-2 rounded-2xl border border-primary/30 bg-card dark:border-input px-3 py-2.5 text-sm font-semibold shadow-xl">
       {note ? (
         <StickyNote className="size-4 shrink-0 text-muted-foreground" aria-hidden />
       ) : (

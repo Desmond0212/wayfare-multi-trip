@@ -79,7 +79,9 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   show with "reduce motion" on, and parts off the screen hold still (`OnScreen`).
 - Light and dark: `src/lib/theme.ts` keeps the choice on the device (light unless chosen) and puts
   the `dark` class on `<html>`. Use the colour tokens of `src/styles.css`, which have a value for
-  each; a fixed colour needs its own `dark:` one. `theme.test.ts` checks that text stays readable.
+  each; a fixed colour needs its own `dark:` one. Dark mode is plain dark grey, never dark green (the
+  owner's choice); mint is only for buttons, links and what's selected. `theme.test.ts` checks both
+  that and that text stays readable.
 - How to get from stop to stop is decided in `src/lib/travel.ts` (numbers marked "ours" are judgement;
   tune them there) and worded in `src/components/plan/hop-text.ts`. Never show a time nobody gave:
   without a timetable the plan says so and suggests nothing, not even a taxi. Driving times are shown
@@ -110,8 +112,8 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   seasons or the place's own monthly rain. A test compares every zone with the official rain. When
   you re-check the data, update `SEASONS_CHECKED`.
 - Leaflet is imported only in `src/components/map/TripMap.tsx` (the trip map, the
-  `PinPickerMap` for setting a place's pin and the `RouteMap` of a train or bus route), loaded lazily on the client through
-  `src/components/map/LazyTripMap.tsx`. Why: Leaflet touches `window` at import.
+  `PinPickerMap` for setting a place's pin and the `RouteMap` of a train or bus route), loaded lazily
+  on the client through `src/components/map/LazyTripMap.tsx`. Why: Leaflet touches `window` at import.
 - A place's pin is only ever what the free map returned or where the traveller put it (tap, drag,
   "pin the middle", or "pin where I am"). A searched street or a pasted link's pin only moves the
   map; it never becomes the pin by itself. Why: data honesty.

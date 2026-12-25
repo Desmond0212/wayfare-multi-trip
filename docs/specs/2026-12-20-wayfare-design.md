@@ -84,7 +84,7 @@ own. Invites are links the traveller shares themselves (WhatsApp, Telegram…).
     doesn't suggest it again. The card keeps its height while the weather loads, so the lists below
     never move by themselves.
 14. **Light and dark (Your trips, Account, More):** light unless the person switches; the choice stays
-    on the device.
+    on the device. Dark is a plain dark grey with mint for buttons and links.
 
 - **Add place A–D:**
   - **A:** paste a link or type a name.
@@ -181,10 +181,11 @@ when to leave). A tap compares all three ways. Who decides, in this order:
 **Times.** Walks are the routing service's. Drives are a range, as that service knows no traffic.
 Trains and buses come from Transitous: the day itself in its last week, before that the same weekday
 next week, compared with one three weeks back when next week looks poor, because timetables end
-without notice. Those are labelled "a typical Wednesday" and show no clock times. On the day's own timetable,
-"leave by" counts the real departure, so an hourly bus isn't missed. After midnight it's the next
-day's timetable, and while a city's time zone is only a guess nothing counts as the day's own. Nothing is ever estimated: where no
-timetable is known, the traveller opens the local map app and types the minutes.
+without notice. Those are labelled "a typical Wednesday" and show no clock times. On the day's own
+timetable, "leave by" counts the real departure, so an hourly bus isn't missed. After midnight it's
+the next day's timetable, and while a city's time zone is only a guess nothing counts as the day's
+own. Nothing is ever estimated: where no timetable is known, the traveller opens the local map app
+and types the minutes.
 
 **Light use.** A day asks for one walk or drive per hop, and for trains only beyond the walking
 limit. The other ways are asked for when a hop is opened. Answers stay on the device.
