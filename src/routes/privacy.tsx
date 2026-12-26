@@ -79,16 +79,17 @@ function Privacy() {
             If the group&apos;s admin makes a view-only link, anyone who has that link can see the
             trip&apos;s dates, plan, places, notes and photos, and the admin&apos;s name, without an
             account. They don&apos;t see who else is on the trip, comments, checklists or arrival
-            cards. When the admin turns the link off, the trip closes on their screen within about
-            half a minute, or the next time their device is online. Wayfare keeps nothing about
-            people who look this way; their own browser keeps the link and a copy of the trip until
-            they remove it under More.
+            cards. Wayfare keeps nothing about people who look this way; their own browser keeps the
+            link, their stars and a copy of the trip until they remove it under More. When the admin
+            turns the link off, the trip closes on their screen within about half a minute, or the
+            next time their device is online, and the copy goes too. Their stars stay on the device
+            for when they get a new link.
           </p>
           <p>
             Opening an invite link never adds you to a trip by itself: you&apos;re asked first. The
             admin can also remove people. The trip then closes to them, and the copy on their device
-            is deleted the next time they open Wayfare with a connection. What they added to the
-            plan stays with the trip.
+            is deleted the next time they open that trip or their list of trips with a connection.
+            What they added to the plan stays with the trip.
           </p>
           <p>
             A saved arrival card is visible only to you until you switch on &quot;Show to everyone

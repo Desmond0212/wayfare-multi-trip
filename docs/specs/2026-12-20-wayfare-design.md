@@ -152,7 +152,8 @@ doesn't mean having to join.
 
 They have no name, so they aren't in the group's list; the list says instead that the link is on.
 Turning the link off, or making a new one, closes the trip to them at the next check (every 30
-seconds) and takes the copy off their device. There is no "manage" link: only the admin adds and
+seconds) and takes the copy off their device; only their own stars and walking limit wait there for
+a new link. There is no "manage" link: only the admin adds and
 removes people and changes access, and makes somebody else the admin from the Share screen.
 
 ## Data model (D1)

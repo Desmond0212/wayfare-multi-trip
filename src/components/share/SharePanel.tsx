@@ -222,6 +222,7 @@ function InviteLinks({ tripId, title }: { tripId: string; title: string }) {
             title={title}
             role={role}
             active={links.data?.links.some((l) => l.role === role) ?? null}
+            checkedAt={links.dataUpdatedAt}
             onChange={() => void links.refetch()}
           />
         ))}
@@ -235,6 +236,7 @@ function InviteLinkCard({
   title,
   role,
   active,
+  checkedAt,
   onChange,
 }: {
   tripId: string;
@@ -242,13 +244,15 @@ function InviteLinkCard({
   role: LinkRole;
   /** null while unknown (loading or offline). */
   active: boolean | null;
+  /** When the server last said which links are on. */
+  checkedAt: number;
   onChange: () => void;
 }) {
   const [token, setToken] = useState(() => savedLinkToken(tripId, role));
   const [busy, setBusy] = useState(false);
   const shown = active === false ? null : token;
   // Another device may have replaced the link kept here since. The list of links can't tell: it
-  // only says that there is one, so the link itself is tried.
+  // only says that there is one, so the link itself is tried each time the list is read again.
   useEffect(() => {
     if (!token) return;
     previewInvite(token).catch((error: unknown) => {
@@ -256,7 +260,7 @@ function InviteLinkCard({
       if (savedLinkToken(tripId, role) === token) forgetLinkToken(tripId, role);
       setToken((now) => (now === token ? null : now));
     });
-  }, [tripId, role, token]);
+  }, [tripId, role, token, checkedAt]);
   const url = shown ? inviteUrl(shown) : null;
 
   async function makeLink() {

@@ -204,6 +204,20 @@ describe("Share", () => {
     expect(JSON.parse(localStorage.getItem("wayfare:links:t1")!)).toEqual({});
   });
 
+  it("notices a replaced link when somebody comes back to a page left open", async () => {
+    localStorage.setItem("wayfare:links:t1", JSON.stringify({ viewer: "a".repeat(43) }));
+    wrap(
+      <SharePanel tripId="t1" title="Kyoto" members={members} myRole="owner" myUserId="u-owner" />,
+    );
+    expect(await screen.findByDisplayValue(/join/)).toBeVisible();
+    await waitFor(() => expect(api.listInviteLinks).toHaveBeenCalledTimes(1));
+    // Meanwhile a new link was made on the phone: the list reads the same as before.
+    api.previewInvite.mockRejectedValue(new HttpError(404, "invite-not-found"));
+    window.dispatchEvent(new Event("visibilitychange"));
+    expect(await screen.findByText(/Active — make a new link/)).toBeInTheDocument();
+    expect(screen.queryByDisplayValue(/join/)).toBeNull();
+  });
+
   it("keeps showing its link when it can't be checked", async () => {
     localStorage.setItem("wayfare:links:t1", JSON.stringify({ viewer: "a".repeat(43) }));
     api.previewInvite.mockRejectedValue(new TypeError("Failed to fetch"));

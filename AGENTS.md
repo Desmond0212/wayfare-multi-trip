@@ -43,6 +43,7 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   confirm step like a group chat's.
 - On screen the `owner` role is the group's "Admin"; in code, the API and the database it stays `owner`.
 - When the server says a trip is closed (404 `trip-not-found`), its copy on the device goes too.
+  Only a guest's own stars and walking limit stay, for a new link or for when they join.
 - On the device a trip seen through a view-only link is `trip.guest` (also for somebody signed in who
   hasn't joined; `isStandIn(me)` tells the two apart): it has a store and a copy of its own
   (`getTripStore(tripId, guestToken)`, `wayfare:guest-trip:`), never a member's, and sends nothing.

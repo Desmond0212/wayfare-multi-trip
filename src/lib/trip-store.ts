@@ -183,6 +183,8 @@ export class TripStore {
   private confirmed = false;
   /** This trip has been saved on the device. */
   private kept = false;
+  /** A guest starred something here, and it isn't in the device's copy yet. */
+  private prefsUnsaved = false;
   private flushing = false;
   private users = 0;
 
@@ -281,6 +283,7 @@ export class TripStore {
     if (typeof window === "undefined" || !this.trip) return;
     // Signed out in another tab: this one must not write the trip back.
     if (this.kept && window.localStorage.getItem(this.storageKey) === null) return;
+    this.readGuestPrefs();
     const data: Persisted = {
       version: this.version,
       trip: this.trip,
@@ -297,8 +300,34 @@ export class TripStore {
     try {
       window.localStorage.setItem(this.storageKey, JSON.stringify(data));
       this.kept = true;
+      this.prefsUnsaved = false;
     } catch {
       // Storage full or blocked: the trip still works online.
+    }
+  }
+
+  /**
+   * What a guest starred is kept nowhere but on this device, and another window may have saved
+   * more since this one read it.
+   */
+  private readGuestPrefs() {
+    if (!this.guestToken || this.prefsUnsaved) return;
+    this.prefs = savedPrefs(this.storageKey) ?? this.prefs;
+  }
+
+  /**
+   * Takes the trip off this device. What a guest starred is their own: it stays for when they get
+   * a new link, or join.
+   */
+  private dropCopy() {
+    this.readGuestPrefs();
+    const theirs = this.guestToken !== null && savedPrefs(this.storageKey) !== null;
+    removeCopy(this.storageKey);
+    if (!theirs || Object.keys(changedPrefs(this.prefs)).length === 0) return;
+    try {
+      window.localStorage.setItem(this.storageKey, JSON.stringify({ prefs: this.prefs }));
+    } catch {
+      // Storage full or blocked: they last until the page is closed.
     }
   }
 
@@ -397,7 +426,7 @@ export class TripStore {
     this.version = 0;
     // The trip may have been opened with a newer link since, in another tab: that copy stays.
     const newer = this.guestToken !== null && guestLink(this.tripId);
-    if (!newer || newer === this.guestToken) removeCopy(this.storageKey);
+    if (!newer || newer === this.guestToken) this.dropCopy();
     // Invited again later, all of this may be needed again.
     this.kept = false;
     this.confirmed = false;
@@ -541,6 +570,7 @@ export class TripStore {
   async setPrefs(next: Partial<MyTripPrefs>) {
     const previous = this.prefs;
     this.prefs = { ...this.prefs, ...next };
+    this.prefsUnsaved = this.guestToken !== null;
     this.changed();
     if (this.guestToken) return;
     try {
@@ -789,12 +819,23 @@ export function guestTrips(): { tripId: string; title: string }[] {
 /** What a guest starred and changed on this device, to take along when they join the group. */
 export function guestPrefs(tripId: string): Partial<MyTripPrefs> {
   const token = guestLink(tripId);
-  if (!token) return {};
-  const { starred, walkLimitKm } = getTripStore(tripId, token).getSnapshot().prefs;
+  return token ? changedPrefs(getTripStore(tripId, token).getSnapshot().prefs) : {};
+}
+
+function changedPrefs({ starred, walkLimitKm }: MyTripPrefs): Partial<MyTripPrefs> {
   return {
     ...(starred.length > 0 ? { starred } : {}),
     ...(walkLimitKm !== EMPTY_PREFS.walkLimitKm ? { walkLimitKm } : {}),
   };
+}
+
+function savedPrefs(key: string): MyTripPrefs | null {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(key) ?? "null") as Persisted | null;
+    return saved?.prefs ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Adds that to what the person has as a member, perhaps from being in the group before. */

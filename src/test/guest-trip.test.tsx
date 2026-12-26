@@ -14,9 +14,11 @@ import type { TripStateResponse } from "@/lib/model";
 import { tripActions } from "@/lib/trip-actions";
 import {
   __resetStoresForTests,
+  checkGuestTrips,
   clearGuestCopy,
   clearTripCopies,
   getTripStore,
+  guestPrefs,
   guestTrips,
 } from "@/lib/trip-store";
 import { routeTree } from "@/routeTree.gen";
@@ -269,6 +271,67 @@ describe("a guest's copy of the trip", () => {
     expect(older.getSnapshot().status).toBe("gone");
     expect(localStorage.getItem(`wayfare:guest-trip:${TRIP}`)).not.toBeNull();
     expect(guestLink(TRIP)).toBe(NEWER);
+  });
+
+  it("goes when the link is turned off, but what they starred waits for a new one", async () => {
+    const NEWER = "n".repeat(43);
+    rememberGuestLink(TRIP, TOKEN);
+    await getTripStore(TRIP, TOKEN).poll();
+    tripActions(TRIP, getTripStore(TRIP, TOKEN)).toggleStar("p1");
+    // Opened again later, on the sign-in page: it asks whether its trips are still shared.
+    __resetStoresForTests();
+    answers[`/api/view/${TOKEN}/state`] = () => reply(404, { error: "invite-not-found" });
+    await checkGuestTrips();
+    expect(guestTrips()).toEqual([]);
+    expect(JSON.parse(localStorage.getItem(`wayfare:guest-trip:${TRIP}`)!)).toEqual({
+      prefs: { starred: ["p1"], walkLimitKm: 1.2 },
+    });
+    // Signing in loads the page again. Joining takes them along, and so does a new link.
+    __resetStoresForTests();
+    expect(guestPrefs(TRIP)).toEqual({ starred: ["p1"] });
+    rememberGuestLink(TRIP, NEWER);
+    answers[`/api/view/${NEWER}/state`] = () => reply(200, shared());
+    const store = getTripStore(TRIP, NEWER);
+    await store.poll();
+    expect(store.getSnapshot().trip?.title).toBe("Tokyo in spring");
+    expect(store.getSnapshot().prefs.starred).toEqual(["p1"]);
+  });
+
+  it("leaves nothing behind when the link is turned off and nothing was starred", async () => {
+    rememberGuestLink(TRIP, TOKEN);
+    await getTripStore(TRIP, TOKEN).poll();
+    answers[`/api/view/${TOKEN}/state`] = () => reply(404, { error: "invite-not-found" });
+    await checkGuestTrips();
+    expect(localStorage.getItem(`wayfare:guest-trip:${TRIP}`)).toBeNull();
+  });
+
+  it("keeps the stars another window has saved since", async () => {
+    rememberGuestLink(TRIP, TOKEN);
+    const here = getTripStore(TRIP, TOKEN);
+    await here.poll();
+    __resetStoresForTests();
+    const there = getTripStore(TRIP, TOKEN);
+    tripActions(TRIP, there).toggleStar("p1");
+    answers[`/api/view/${TOKEN}/state`] = () => reply(500, { error: "server-error" });
+    await here.poll();
+    expect(here.getSnapshot().prefs.starred).toEqual(["p1"]);
+    answers[`/api/view/${TOKEN}/state`] = () => reply(200, shared());
+    await here.poll();
+    expect(here.getSnapshot().prefs.starred).toEqual(["p1"]);
+    __resetStoresForTests();
+    expect(getTripStore(TRIP, TOKEN).getSnapshot().prefs.starred).toEqual(["p1"]);
+  });
+
+  it("keeps a star the device has no room to save", async () => {
+    const store = getTripStore(TRIP, TOKEN);
+    await store.poll();
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    tripActions(TRIP, store).toggleStar("p1");
+    await store.poll();
+    full.mockRestore();
+    expect(store.getSnapshot().prefs.starred).toEqual(["p1"]);
   });
 
   it("goes once the server says this person is on the trip", async () => {
