@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Settings, Share2 } from "lucide-react";
-import { UserAvatar } from "@/components/UserAvatar";
 import { useTrip } from "@/components/trip/TripContext";
+import { TripGroup } from "@/components/trip/TripGroup";
 import { countdown } from "@/components/home/home-utils";
 import { countryName, flagEmoji } from "@/lib/countries";
 import { formatIsoDate } from "@/lib/places";
@@ -20,7 +20,6 @@ export function TripHero({ today }: { today: string }) {
       : info?.startDate
         ? formatIsoDate(info.startDate)
         : "No dates yet";
-  const shown = trip.members.slice(0, 5);
 
   return (
     <section
@@ -46,14 +45,16 @@ export function TripHero({ today }: { today: string }) {
               <Share2 className="size-5" aria-hidden />
             </Link>
           ) : null}
-          <Link
-            to="/trips/$tripId/settings"
-            params={{ tripId }}
-            aria-label="Trip settings"
-            className="grid size-11 place-items-center rounded-full hover:bg-white/10"
-          >
-            <Settings className="size-5" aria-hidden />
-          </Link>
+          {!trip.guest && (
+            <Link
+              to="/trips/$tripId/settings"
+              params={{ tripId }}
+              aria-label="Trip settings"
+              className="grid size-11 place-items-center rounded-full hover:bg-white/10"
+            >
+              <Settings className="size-5" aria-hidden />
+            </Link>
+          )}
         </div>
       </div>
       <h1 className="mt-3 break-words font-display text-3xl font-semibold leading-tight tracking-tight">
@@ -70,30 +71,7 @@ export function TripHero({ today }: { today: string }) {
             {when}
           </span>
         )}
-        {shown.length > 0 && (
-          <Link
-            to="/trips/$tripId/share"
-            params={{ tripId }}
-            className="flex min-h-11 items-center"
-            aria-label={`${trip.members.length} member${trip.members.length === 1 ? "" : "s"}`}
-          >
-            <span className="flex -space-x-2">
-              {shown.map((m) => (
-                <UserAvatar
-                  key={m.userId}
-                  name={m.name}
-                  url={m.avatarUrl ?? null}
-                  className="size-8 ring-2 ring-brand"
-                />
-              ))}
-            </span>
-            {trip.members.length > shown.length && (
-              <span className="ml-2 text-xs font-semibold">
-                +{trip.members.length - shown.length}
-              </span>
-            )}
-          </Link>
-        )}
+        <TripGroup />
       </div>
     </section>
   );

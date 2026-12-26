@@ -5,7 +5,7 @@ import { ExternalLink } from "@/components/ExternalLink";
 
 /** Where people can reach whoever runs this copy of Wayfare. */
 const CONTACT_URL = "https://github.com/Desmond0212/wayfare-multi-trip/issues";
-const UPDATED = "25 December 2026";
+const UPDATED = "26 December 2026";
 
 export const Route = createFileRoute("/privacy")({
   head: () => ({ meta: [{ title: "Privacy · Wayfare" }] }),
@@ -74,6 +74,14 @@ function Privacy() {
             A trip is private until you share it. People you invite see that trip, including your
             name and picture, and can change it if you gave them &quot;can edit&quot;. Your private
             checklist stays yours. Nobody else sees your email address.
+          </p>
+          <p>
+            If the trip&apos;s owner makes a view-only link, anyone who has that link can see the
+            trip&apos;s dates, plan, places, notes and photos, and the owner&apos;s name, without an
+            account. They don&apos;t see who else is on the trip, comments, checklists or arrival
+            cards. The owner can turn the link off, which closes the trip to them at once. Wayfare
+            keeps nothing about people who look this way; their own browser keeps the link and a
+            copy of the trip until they remove it under More.
           </p>
           <p>
             A saved arrival card is visible only to you until you switch on &quot;Show to everyone

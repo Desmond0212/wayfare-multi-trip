@@ -1,13 +1,14 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { Me } from "@/lib/api-client";
 import { tripActions, type TripActions } from "@/lib/trip-actions";
-import type { TripSnapshot } from "@/lib/trip-store";
+import { getTripStore, type TripSnapshot } from "@/lib/trip-store";
 
 export interface TripContextValue {
   tripId: string;
   /** Everything on this device for the trip; updates live as changes arrive. */
   trip: TripSnapshot;
   actions: TripActions;
+  /** The signed-in person; a stand-in (`guestMe`) while `trip.guest`. */
   me: Me;
 }
 
@@ -30,6 +31,6 @@ export function useTrip(): TripContextValue {
   return value;
 }
 
-export function makeActions(tripId: string): TripActions {
-  return tripActions(tripId);
+export function makeActions(tripId: string, guestToken: string | null = null): TripActions {
+  return tripActions(tripId, getTripStore(tripId, guestToken));
 }

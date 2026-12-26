@@ -44,6 +44,7 @@ import {
   tripState,
   uploadPhoto,
 } from "@/server/trips";
+import { previewSignedOut, viewLinkPhoto, viewLinkState } from "@/server/view-link";
 
 export interface ApiOptions {
   /** True only on the local dev server: enables the test sign-in. */
@@ -119,9 +120,13 @@ export interface TripSummary {
   endDate: string | null;
   role: "owner" | "editor" | "viewer";
   memberCount: number;
+  /** The first few people on it, in the order they joined, for the pictures on the trip's card. */
+  members: { userId: string; name: string; avatarUrl: string | null }[];
   countries: string[];
   ownerName: string | null;
 }
+
+const CARD_FACES = 5;
 
 const MAX_BODY_BYTES = 1_500_000;
 
@@ -165,6 +170,23 @@ async function listTrips(db: D1Database, userId: string): Promise<TripSummary[]>
       owner_name: string | null;
       countries: string | null;
     }>();
+  const people = await db
+    .prepare(
+      `SELECT m.trip_id, m.user_id, u.name, u.avatar_url
+       FROM trip_member mine
+       JOIN trip_member m ON m.trip_id = mine.trip_id
+       JOIN user u ON u.id = m.user_id
+       WHERE mine.user_id = ? ORDER BY m.joined_at, m.rowid`,
+    )
+    .bind(userId)
+    .all<{ trip_id: string; user_id: string; name: string; avatar_url: string | null }>();
+  const faces = new Map<string, TripSummary["members"]>();
+  for (const p of people.results) {
+    const list = faces.get(p.trip_id) ?? [];
+    if (list.length < CARD_FACES)
+      list.push({ userId: p.user_id, name: p.name, avatarUrl: p.avatar_url });
+    faces.set(p.trip_id, list);
+  }
   return results.map((row) => ({
     id: row.id,
     title: row.title,
@@ -172,6 +194,7 @@ async function listTrips(db: D1Database, userId: string): Promise<TripSummary[]>
     endDate: row.end_date,
     role: row.role,
     memberCount: row.member_count,
+    members: faces.get(row.id) ?? [],
     countries: row.countries ? row.countries.split(",") : [],
     ownerName: row.owner_name,
   }));
@@ -314,10 +337,35 @@ export async function handleApi(
     // ---- invites ----
     const invite = /^\/api\/invites\/([A-Za-z0-9_-]+)(\/accept)?$/.exec(path);
     if (invite) {
-      const user = await requireUser(db, request);
       const token = invite[1]!;
-      if (!invite[2] && method === "GET") return json(200, await previewInvite(db, token, user.id));
+      if (!invite[2] && method === "GET") {
+        const user = await sessionUser(db, request);
+        return json(
+          200,
+          user ? await previewInvite(db, token, user.id) : await previewSignedOut(db, token),
+        );
+      }
+      const user = await requireUser(db, request);
       if (invite[2] && method === "POST") return json(200, await acceptInvite(db, token, user.id));
+    }
+
+    // ---- a trip seen with its view-only link: no account, and only ever GET ----
+    const view = /^\/api\/view\/([A-Za-z0-9_-]+)\/(?:state|photos\/([A-Za-z0-9_-]+))$/.exec(path);
+    if (view && method === "GET") {
+      const [, token, photoId] = view as unknown as [string, string, string?];
+      if (!photoId) {
+        const since = Number(url.searchParams.get("since") ?? "0");
+        return json(200, await viewLinkState(db, token, Number.isFinite(since) ? since : 0));
+      }
+      const { mime, bytes } = await viewLinkPhoto(db, await photosDatabase(env), token, photoId);
+      return new Response(bytes, {
+        headers: {
+          "content-type": mime,
+          // A day, not for ever: the link can be turned off.
+          "cache-control": "private, max-age=86400",
+          "x-content-type-options": "nosniff",
+        },
+      });
     }
 
     // ---- photos ----

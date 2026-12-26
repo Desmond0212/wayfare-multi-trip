@@ -46,17 +46,19 @@ own. Invites are links the traveller shares themselves (WhatsApp, Telegram…).
 ## Screens
 
 1. **Sign in:** Continue with Google. After sign-in you return to where you were (for example, an invite).
-2. **My trips:** Upcoming / Shared with me / Past. Each card shows the trip, its dates, a countdown, members and your role. "+ New trip".
+2. **My trips:** Upcoming / Shared with me / Past. Each card shows the trip, its dates, a countdown, the group (faces and first names) and your role. "+ New trip".
 3. **New trip:** 3 steps.
    - **Where:** one or more countries, each with cities picked from a Nominatim search.
    - **When:** dates; one day is created per date, each assigned to a city (editable).
    - **Who:** title and number of travellers.
    - You can also start by copying an existing trip.
-4. **Trip home:** hero with countdown and members, "Next up", and destination essentials: money in your home currency, plug and voltage, emergency numbers, time difference, which side of the road traffic drives on.
+4. **Trip home:** hero with countdown and the trip's group, like the people of a group chat: faces and first names, and a tap lists everyone with their role, when they joined and who is editing now. The list is only for looking; it also says when the view-only link is on, because those people have no name to show. Then "Next up", and destination essentials: money in your home currency, plug and voltage, emergency numbers, time difference, which side of the road traffic drives on.
 5. **Plan:** day chips labelled with their city. Stops can be a place, a note, the lodging or a transport point, each with an optional slot (meal, coffee, night). Between stops, how to get there: see "Getting around". Also: "X is editing" and comments on stops.
 6. **Map & Places:** pins, "my location", clustering, filters and search kept in the URL. Each place records who added it and its source.
 7. **Share:** members with roles, and an invite link per role (view or edit) that can be copied or made new (which turns off the old one).
-8. **Accept invite:** sign in if needed, see the trip and the role, then Join or Not now.
+8. **Accept invite:** signed in, you see the trip and the role, then Join or Not now. Signed out, it depends on the link:
+   - **Can edit:** sign in or register first. Until then the page says who sent the link and nothing about the trip, and neither does the server. Whoever can change a trip is somebody the group can see.
+   - **View only:** the trip opens straight away (see "Looking without an account").
 9. **View-only:** editing controls are hidden. A viewer keeps personal tools (directions, ★ list, location) and can "Copy this trip to my own".
 
 10. **Arrival cards (More):** the trip's countries in arrival order with what each needs and when
@@ -124,6 +126,20 @@ Bottom tabs inside a trip: Home · Map · Places · Plan · More. Outside a trip
 - passport and travel details for arrival cards (kept on the device only)
 - location (used on the device; saved only when the traveller taps "pin where I am" while
   adding or editing a place, and never sent with a search)
+
+### Looking without an account
+
+A view-only link opens the trip for someone who isn't signed in, on the same screens: home, map,
+places and plan. They see the dates, plan, places with their notes, the group's photos and the
+owner's name. They don't see who else is on the trip, comments, checklists, arrival cards or
+anything deleted, and the server doesn't send it. ★ and the walking limit work, kept on their
+device. Money is shown in the currency of the country their device is set to. "Sign in to join" makes
+them a member who can view, so they're in the group from then on.
+
+They have no name, so they aren't in the group's list; the list says instead that the link is on.
+Turning the link off, or making a new one, closes the trip to them at the next check (every 30
+seconds) and takes the copy off their device. There is no "manage" link: only the owner invites
+people and changes access, and makes somebody else the owner from the Share screen.
 
 ## Data model (D1)
 
@@ -283,6 +299,8 @@ can be changed.
 - Every `/api/trips/:id/*` handler loads the caller's membership and checks their role.
 - Invite tokens are 32 random bytes, stored as SHA-256 hashes; making a new link revokes the old
   one.
+- `/api/view/<token>/…` is all that answers without a session: read-only, for view-only links, and
+  listing what it shows rather than what it hides. An edit link gets 401 there.
 - Photo uploads are capped at 400 KB after resizing, and only image types are accepted.
 - Arrival cards are capped at 1.4 MB, and the file type is read from its first bytes. A card
   that isn't yours or shared with a trip you're on answers 404. Files are sent `no-store` and are

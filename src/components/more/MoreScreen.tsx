@@ -234,7 +234,7 @@ function MenuLink({
   );
 }
 
-function WalkLimit({ value, onChange }: { value: number; onChange: (km: number) => void }) {
+export function WalkLimit({ value, onChange }: { value: number; onChange: (km: number) => void }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   useEffect(() => {
@@ -270,23 +270,33 @@ function WalkLimit({ value, onChange }: { value: number; onChange: (km: number) 
   );
 }
 
-function About() {
-  const usage = useQuery({ queryKey: ["usage"], queryFn: storageUsage, staleTime: 60_000 });
+/** `storage` is how full the site's photo storage is, which only signed-in people can ask. */
+export function About({ storage = true }: { storage?: boolean }) {
+  const usage = useQuery({
+    queryKey: ["usage"],
+    queryFn: storageUsage,
+    staleTime: 60_000,
+    enabled: storage,
+  });
   const limit = usage.data?.limitBytes ?? DEFAULT_LIMIT_BYTES;
   const used = usage.data?.photos?.bytes ?? 0;
 
   return (
     <Section title="About">
-      <h3 className="text-sm font-semibold">Photo storage</h3>
-      <p className="mt-1 text-sm text-muted-foreground" aria-live="polite">
-        {usage.isPending
-          ? "Checking…"
-          : usage.isError
-            ? "Couldn't check right now."
-            : usage.data.photos === null
-              ? "Photo uploads aren't switched on for this site."
-              : `${megabytes(used)} MB of ${megabytes(limit)} MB used · ${usage.data.photos.count} photo${usage.data.photos.count === 1 ? "" : "s"}`}
-      </p>
+      {storage && (
+        <>
+          <h3 className="text-sm font-semibold">Photo storage</h3>
+          <p className="mt-1 text-sm text-muted-foreground" aria-live="polite">
+            {usage.isPending
+              ? "Checking…"
+              : usage.isError
+                ? "Couldn't check right now."
+                : usage.data.photos === null
+                  ? "Photo uploads aren't switched on for this site."
+                  : `${megabytes(used)} MB of ${megabytes(limit)} MB used · ${usage.data.photos.count} photo${usage.data.photos.count === 1 ? "" : "s"}`}
+          </p>
+        </>
+      )}
       {usage.data?.photos && (
         <div
           className="mt-2 h-2 overflow-hidden rounded-full bg-secondary"
@@ -303,7 +313,7 @@ function About() {
         </div>
       )}
 
-      <h3 className="mt-4 text-sm font-semibold">Data sources</h3>
+      <h3 className={cn("text-sm font-semibold", storage && "mt-4")}>Data sources</h3>
       <ul className="mt-1 space-y-1 text-sm text-muted-foreground">
         <li>
           Maps and place details ©{" "}

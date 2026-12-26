@@ -1,11 +1,13 @@
-import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
-import { useEffect, useMemo } from "react";
+import { createFileRoute, Link, Navigate, Outlet } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
 import { RequireSignIn } from "@/components/RequireSignIn";
 import { SyncStatus } from "@/components/trip/SyncStatus";
 import { TripProvider, makeActions } from "@/components/trip/TripContext";
 import { TripNav } from "@/components/trip/TripNav";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Me } from "@/lib/api-client";
+import { guestLink } from "@/lib/guest-links";
+import { guestMe } from "@/lib/guest-me";
 import { getTripStore, setCurrentUser, useTripSnapshot } from "@/lib/trip-store";
 
 export const Route = createFileRoute("/trips/$tripId")({
@@ -14,14 +16,60 @@ export const Route = createFileRoute("/trips/$tripId")({
 
 function TripLayoutRoute() {
   const { tripId } = Route.useParams();
-  return <RequireSignIn>{(me) => <TripLayout tripId={tripId} me={me} />}</RequireSignIn>;
+  return (
+    <RequireSignIn
+      guest={() => {
+        const token = guestLink(tripId);
+        return token && <GuestTrip key={token} tripId={tripId} token={token} />;
+      }}
+    >
+      {(me) => <TripLayout key="member" tripId={tripId} me={me} />}
+    </RequireSignIn>
+  );
 }
 
-function TripLayout({ tripId, me }: { tripId: string; me: Me }) {
-  useEffect(() => setCurrentUser(me.user.id), [me.user.id]);
-  useEffect(() => getTripStore(tripId).start(), [tripId]);
-  const trip = useTripSnapshot(tripId);
-  const actions = useMemo(() => makeActions(tripId), [tripId]);
+/** The trip as its view-only link shows it, for someone without an account. */
+function GuestTrip({ tripId, token }: { tripId: string; token: string }) {
+  const [me] = useState(guestMe);
+  return <TripLayout tripId={tripId} me={me} guestToken={token} />;
+}
+
+function TripLayout({
+  tripId,
+  me,
+  guestToken = null,
+}: {
+  tripId: string;
+  me: Me;
+  guestToken?: string | null;
+}) {
+  useEffect(() => setCurrentUser(guestToken ? null : me.user.id), [me.user.id, guestToken]);
+  useEffect(() => getTripStore(tripId, guestToken).start(), [tripId, guestToken]);
+  const trip = useTripSnapshot(tripId, guestToken);
+  const actions = useMemo(() => makeActions(tripId, guestToken), [tripId, guestToken]);
+
+  if (trip.status === "gone" && guestToken) {
+    return (
+      <div className="px-6 pt-[calc(5rem+var(--safe-top))] text-center">
+        <h1 className="font-display text-2xl font-semibold">This link doesn&apos;t work anymore</h1>
+        <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
+          The trip&apos;s owner turned it off, made a new one or deleted the trip. Ask them for a
+          fresh link.
+        </p>
+        <Link
+          to="/signin"
+          search={{}}
+          className="mt-6 inline-flex rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground"
+        >
+          Go to Wayfare
+        </Link>
+      </div>
+    );
+  }
+
+  // Looked at it without an account before, and signed in since: the link still lets them join.
+  const link = trip.status === "gone" ? guestLink(tripId) : null;
+  if (link) return <Navigate to="/join/$token" params={{ token: link }} replace />;
 
   if (trip.status === "gone") {
     return (
@@ -66,7 +114,7 @@ function TripLayout({ tripId, me }: { tripId: string; me: Me }) {
         <SyncStatus />
         <Outlet />
       </div>
-      <TripNav tripId={tripId} />
+      <TripNav tripId={tripId} guest={trip.guest} />
     </TripProvider>
   );
 }

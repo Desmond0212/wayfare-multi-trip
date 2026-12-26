@@ -17,6 +17,8 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   deployed Cloudflare config; Pages then locks them in its dashboard.
 - **Generated files.** Do not edit a file whose header says it is generated (for example
   `src/routeTree.gen.ts`).
+- **Routing rules.** Cloudflare takes 100 rules for files that skip the server. `vite.config.ts` has one
+  per folder (`/assets/*`, `/climate/*`); a new folder of files in `public/` needs its own.
 - **Build config.** `@lovable.dev/vite-tanstack-config` is kept because it is proven on Pages.
   Replacing it is its own change, tested on a Cloudflare build.
 
@@ -30,6 +32,14 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   reorder one that has reached `main`. Why: they run automatically on first use in production.
 - Every API write checks the caller's role on the server. Hiding a button is not enough.
 - Tokens (sessions, invite links) are stored only as SHA-256 hashes.
+- Only a view-only link works without an account, and only through `src/server/view-link.ts`: read-only,
+  on its own addresses, listing the kinds of rows it shows. An edit link gives nothing away, not even
+  the trip's name, until the person signs in. Why: the owner's rule that whoever can change a trip is
+  somebody the group can see. Something new and private (another person's name, a comment) must not be
+  added to `SHOWN`.
+- On the device such a trip is `trip.guest`: it has a store and a copy of its own
+  (`getTripStore(tripId, guestToken)`, `wayfare:guest-trip:`), never a member's, and sends nothing.
+  A screen or part for the group only is wrapped in `MembersOnly` or left out when `trip.guest`.
 - Place facts are shown only with a source (OpenStreetMap, Wikipedia, Google, or a traveller)
   and a fetched date; missing facts read "Not yet verified" and are never guessed.
 - Google Places content (rating, hours, photos) is never stored; only the `place_id`. A pasted

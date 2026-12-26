@@ -156,9 +156,21 @@ export async function tripState(
     trip: rowToEntity(trip) as unknown as NonNullable<TripStateResponse["trip"]>,
     myRole: role,
     members: await listMembers(db, tripId),
+    viewLinkOn: await viewLinkOn(db, tripId),
     prefs: await myPrefs(db, tripId, userId),
     rows,
   };
+}
+
+/** Whether people outside the group can look: the owner has a working view-only link. */
+async function viewLinkOn(db: D1Database, tripId: string): Promise<boolean> {
+  const row = await db
+    .prepare(
+      "SELECT 1 FROM invite_link WHERE trip_id = ? AND role = 'viewer' AND revoked_at IS NULL LIMIT 1",
+    )
+    .bind(tripId)
+    .first();
+  return row !== null;
 }
 
 export async function listMembers(db: D1Database, tripId: string): Promise<Member[]> {
@@ -1006,6 +1018,8 @@ export async function createLink(
       )
       .bind(newId(), tripId, role, await hashToken(token), ownerId, now),
   ]);
+  // Everyone on the trip is told whether people outside the group can look.
+  if (role === "viewer") await bump(db, tripId);
   return { token, role };
 }
 
@@ -1018,9 +1032,11 @@ export async function revokeLink(db: D1Database, tripId: string, ownerId: string
     )
     .bind(Date.now(), tripId, role)
     .run();
+  if (role === "viewer") await bump(db, tripId);
 }
 
-async function findInvite(db: D1Database, token: string) {
+/** The working link behind a token, or null when it's unknown, turned off or its trip is gone. */
+export async function findInvite(db: D1Database, token: string) {
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
   return db
     .prepare(
@@ -1181,6 +1197,14 @@ export async function readPhoto(
     .first<{ trip_id: string }>();
   if (!photo) throw new TripError(404, "photo-not-found");
   await requireRole(db, photo.trip_id, userId, "viewer");
+  return readPhotoBytes(photosDb, photoId);
+}
+
+/** The picture itself. The caller has checked that it may be seen. */
+export async function readPhotoBytes(
+  photosDb: D1Database,
+  photoId: string,
+): Promise<{ mime: string; bytes: ArrayBuffer }> {
   const blob = await photosDb
     .prepare("SELECT mime, bytes FROM photo_blob WHERE id = ?")
     .bind(photoId)

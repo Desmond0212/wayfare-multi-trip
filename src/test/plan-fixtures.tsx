@@ -120,6 +120,8 @@ export function snapshot(extra: Partial<TripSnapshot> = {}): TripSnapshot {
     },
     myRole: "owner",
     canEdit: true,
+    guest: false,
+    viewLinkOn: false,
     members: [member("me", "Desmond", "owner")],
     prefs: { starred: [], walkLimitKm: 1.2 },
     destinations: [destination("dest-1", "JP", "Tokyo")],

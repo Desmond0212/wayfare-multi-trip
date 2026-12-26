@@ -182,6 +182,8 @@ export interface Photo extends Synced {
   size: number;
   mime: string;
   uploadedBy: string | null;
+  /** Where to load it, when that isn't the members' address (a trip opened with a view link). */
+  url?: string;
 }
 
 export interface Comment extends Synced {
@@ -235,6 +237,8 @@ export interface TripStateResponse {
   trip?: Trip;
   myRole?: TripRole;
   members?: Member[];
+  /** Anyone holding the view-only link can look without signing in. Only told to members. */
+  viewLinkOn?: boolean;
   prefs?: MyTripPrefs;
   rows?: { [K in EntityType]?: EntityMap[K][] };
 }

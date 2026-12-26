@@ -25,6 +25,7 @@ import {
   transferTrip,
   type LinkRole,
 } from "@/lib/api-client";
+import { sortMembers } from "@/lib/members";
 import { forgetLinkToken, inviteUrl, rememberLinkToken, savedLinkToken } from "@/lib/invite-links";
 import type { Member, TripRole } from "@/lib/model";
 import { getTripStore } from "@/lib/trip-store";
@@ -124,10 +125,9 @@ function Members({
 }) {
   const queryClient = useQueryClient();
   const [busyId, setBusyId] = useState<string | null>(null);
-  const order: Record<TripRole, number> = { owner: 0, editor: 1, viewer: 2 };
-  const sorted = [...members].sort(
-    (a, b) => order[a.role] - order[b.role] || a.name.localeCompare(b.name),
-  );
+  const sorted = sortMembers(members);
+  const links = useQuery({ ...linksQuery(tripId), enabled: isOwner });
+  const linkOn = (links.data?.links.length ?? 0) > 0;
 
   async function run(userId: string, work: () => Promise<unknown>) {
     setBusyId(userId);
@@ -192,7 +192,11 @@ function Members({
                     className="min-h-11 rounded-full px-3 text-sm font-semibold text-destructive"
                     disabled={busyId === member.userId}
                     title={`Remove ${member.name}?`}
-                    description="They lose access to this trip straight away. You can invite them again later."
+                    description={
+                      linkOn
+                        ? "They lose access to this trip straight away. An invite link that's still on would let them back in, so make a new one if they have it."
+                        : "They lose access to this trip straight away. You can invite them again later."
+                    }
                     confirmLabel="Remove"
                     onConfirm={() => run(member.userId, () => removeMember(tripId, member.userId))}
                   >
@@ -208,21 +212,31 @@ function Members({
   );
 }
 
-const LINK_TEXT: Record<LinkRole, { title: string; body: string }> = {
-  editor: { title: "Plan together", body: "Anyone with this link can join and edit the trip." },
-  viewer: { title: "View only", body: "Anyone with this link can join and see the trip." },
+const LINK_TEXT: Record<LinkRole, { title: string; body: string; share: string }> = {
+  editor: {
+    title: "Plan together",
+    body: "For people who plan with you. They sign in, join the group and can edit the trip.",
+    share: "Join",
+  },
+  viewer: {
+    title: "View only",
+    body: "Anyone with this link can see the plan, places, notes, photos and your name, without signing in. They don't see the group, comments, checklists or arrival cards.",
+    share: "See",
+  },
 };
 
+const linksQuery = (tripId: string) => ({
+  queryKey: ["invite-links", tripId],
+  queryFn: () => listInviteLinks(tripId),
+});
+
 function InviteLinks({ tripId, title }: { tripId: string; title: string }) {
-  const links = useQuery({
-    queryKey: ["invite-links", tripId],
-    queryFn: () => listInviteLinks(tripId),
-  });
+  const links = useQuery(linksQuery(tripId));
   return (
     <Section
       title="Invite links"
       id="share-links"
-      description="Send a link to friends. They sign in, then join with the access you chose."
+      description="Send a link to friends. Only send the edit link to people you trust with the plan."
     >
       {links.isError && (
         <p className="mb-3 text-sm text-muted-foreground">
@@ -332,7 +346,7 @@ function InviteLinkCard({
                 className={secondaryButton}
                 onClick={() =>
                   void navigator
-                    .share({ title, text: `Join “${title}” on Wayfare`, url })
+                    .share({ title, text: `${LINK_TEXT[role].share} “${title}” on Wayfare`, url })
                     .catch(() => undefined)
                 }
               >
@@ -355,7 +369,7 @@ function InviteLinkCard({
               destructive={false}
               disabled={busy}
               title="Make a new link?"
-              description="The current link stops working. People who already joined keep their access."
+              description={`The current link stops working${role === "viewer" ? ", also for people looking without an account" : ""}. People who already joined keep their access.`}
               confirmLabel="New link"
               onConfirm={makeLink}
             >
@@ -364,7 +378,11 @@ function InviteLinkCard({
             <ConfirmButton
               className="min-h-11 rounded-full px-3 text-sm font-semibold text-destructive"
               title="Turn off this link?"
-              description="Nobody new can join with it. People who already joined keep their access."
+              description={
+                role === "viewer"
+                  ? "Nobody can open the trip with it anymore. People who already joined keep their access."
+                  : "Nobody new can join with it. People who already joined keep their access."
+              }
               confirmLabel="Turn off"
               onConfirm={turnOff}
             >

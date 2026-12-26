@@ -40,7 +40,10 @@ vi.mock("@/lib/api-client", async (original) => ({
 }));
 
 const refresh = vi.fn(async () => {});
-vi.mock("@/lib/trip-store", () => ({ getTripStore: () => ({ refresh }) }));
+vi.mock("@/lib/trip-store", () => ({
+  getTripStore: () => ({ refresh }),
+  clearGuestCopy: vi.fn(),
+}));
 
 const { SharePanel } = await import("@/components/share/SharePanel");
 const { JoinInvite } = await import("@/components/share/JoinInvite");
@@ -96,6 +99,8 @@ describe("Share", () => {
 
     // The viewer link is on, but its token isn't on this device.
     expect(await screen.findByText(/Active — make a new link/)).toBeInTheDocument();
+    // What a view-only link gives away is said where it's made.
+    expect(screen.getByText(/without signing in\. They don't see the group/)).toBeInTheDocument();
 
     api.setMemberRole.mockResolvedValue({});
     fireEvent.change(screen.getByLabelText("Access for Vera Viewer"), {

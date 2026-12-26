@@ -1,11 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PageHeader } from "@/components/more/ui";
 import { SharePanel } from "@/components/share/SharePanel";
+import { MembersOnly } from "@/components/trip/GuestParts";
 import { useTrip } from "@/components/trip/TripContext";
 
 export const Route = createFileRoute("/trips/$tripId/share")({
   head: () => ({ meta: [{ title: "Share · Wayfare" }] }),
-  component: ShareScreen,
+  component: () => (
+    <MembersOnly>
+      <ShareScreen />
+    </MembersOnly>
+  ),
 });
 
 function ShareScreen() {

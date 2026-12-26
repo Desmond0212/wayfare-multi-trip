@@ -1,18 +1,76 @@
-/** The screen an invite link opens: what the trip is, who invited you, and the access you'd get. */
+/**
+ * The screen an invite link opens for someone signed in: what the trip is, who invited you, and
+ * the access you'd get. `SignedOutInvite` is for everyone else.
+ */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { CalendarDays, Link2Off, MapPin, Users } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { primaryButton, RoleChip, ROLE_EXPLAINED, secondaryButton } from "@/components/more/ui";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { acceptInvite, HttpError, previewInvite } from "@/lib/api-client";
+import { forgetGuestLink } from "@/lib/guest-links";
+import { clearGuestCopy } from "@/lib/trip-store";
 import { flagEmoji, formatDateRange } from "@/lib/trips";
 
 const RANK = { viewer: 0, editor: 1, owner: 2 } as const;
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+export const retryInvite = (count: number, error: unknown) =>
+  !(error instanceof HttpError && error.status < 500) && count < 2;
+
+export const invitePending = (
+  <div className="space-y-4" aria-busy="true" aria-label="Loading invite">
+    <Skeleton className="h-40 w-full rounded-2xl" />
+    <Skeleton className="h-12 w-full rounded-full" />
+  </div>
+);
+
+/** The link is dead, or it couldn't be looked up right now. */
+export function InviteProblem({
+  error,
+  home,
+  onRetry,
+}: {
+  error: unknown;
+  /** Where the way out leads, in the reader's words. */
+  home: string;
+  onRetry: () => void;
+}) {
+  const dead = error instanceof HttpError && error.status < 500;
+  return (
+    <div className="rounded-2xl border border-border bg-card p-6 text-center shadow-card">
+      <Link2Off className="mx-auto size-8 text-muted-foreground" aria-hidden />
+      <h2 className="mt-3 font-display text-xl font-semibold">
+        {dead ? "This link doesn't work" : "Couldn't open the invite"}
+      </h2>
+      <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
+        {dead
+          ? "It may have been turned off or replaced with a new one. Ask the person who sent it for a fresh link."
+          : "Check your connection and try again."}
+      </p>
+      <div className="mt-5 flex flex-wrap justify-center gap-2">
+        {!dead && (
+          <button type="button" className={primaryButton} onClick={onRetry}>
+            Try again
+          </button>
+        )}
+        <Link to="/" className={secondaryButton}>
+          {home}
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+/** On the trip now, so what this device kept while looking without an account can go. */
+function stopBeingGuest(tripId: string) {
+  forgetGuestLink(tripId);
+  clearGuestCopy(tripId);
+}
 
 export function JoinInvite({ token }: { token: string }) {
   const navigate = useNavigate();
@@ -21,44 +79,22 @@ export function JoinInvite({ token }: { token: string }) {
   const preview = useQuery({
     queryKey: ["invite", token],
     queryFn: () => previewInvite(token),
-    retry: (count, error) => !(error instanceof HttpError && error.status < 500) && count < 2,
+    retry: retryInvite,
   });
+  const memberOf = preview.data?.myRole ? preview.data.tripId : null;
+  useEffect(() => {
+    if (memberOf) stopBeingGuest(memberOf);
+  }, [memberOf]);
 
-  if (preview.isPending) {
+  if (preview.isPending) return invitePending;
+  if (preview.isError)
     return (
-      <div className="space-y-4" aria-busy="true" aria-label="Loading invite">
-        <Skeleton className="h-40 w-full rounded-2xl" />
-        <Skeleton className="h-12 w-full rounded-full" />
-      </div>
+      <InviteProblem
+        error={preview.error}
+        home="Your trips"
+        onRetry={() => void preview.refetch()}
+      />
     );
-  }
-
-  if (preview.isError) {
-    const dead = preview.error instanceof HttpError && preview.error.status < 500;
-    return (
-      <div className="rounded-2xl border border-border bg-card p-6 text-center shadow-card">
-        <Link2Off className="mx-auto size-8 text-muted-foreground" aria-hidden />
-        <h2 className="mt-3 font-display text-xl font-semibold">
-          {dead ? "This link doesn't work" : "Couldn't open the invite"}
-        </h2>
-        <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
-          {dead
-            ? "It may have been turned off or replaced with a new one. Ask the person who sent it for a fresh link."
-            : "Check your connection and try again."}
-        </p>
-        <div className="mt-5 flex flex-wrap justify-center gap-2">
-          {!dead && (
-            <button type="button" className={primaryButton} onClick={() => void preview.refetch()}>
-              Try again
-            </button>
-          )}
-          <Link to="/" className={secondaryButton}>
-            Your trips
-          </Link>
-        </div>
-      </div>
-    );
-  }
 
   const invite = preview.data;
   const already = invite.myRole !== null;
@@ -68,6 +104,7 @@ export function JoinInvite({ token }: { token: string }) {
     setBusy(true);
     try {
       const { tripId } = await acceptInvite(token);
+      stopBeingGuest(tripId);
       await queryClient.invalidateQueries({ queryKey: ["trips"] });
       await navigate({ to: "/trips/$tripId", params: { tripId } });
     } catch {

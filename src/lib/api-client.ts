@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { forgetCardsOutside, forgetTripCards } from "@/lib/card-files";
+import { hasGuestLinks } from "@/lib/guest-links";
 import { clearTripCopies, LAST_USER_KEY } from "@/lib/trip-store";
 
 export interface Me {
@@ -13,7 +14,7 @@ export interface Me {
   prefs: { homeCurrency: string };
 }
 
-import type { TripRole } from "@/lib/model";
+import type { Photo, TripRole } from "@/lib/model";
 export type { TripRole };
 
 export interface TripSummary {
@@ -23,6 +24,8 @@ export interface TripSummary {
   endDate: string | null;
   role: TripRole;
   memberCount: number;
+  /** The first few people on it. Missing in a list saved by an older version. */
+  members?: { userId: string; name: string; avatarUrl: string | null }[];
   countries: string[];
   ownerName: string | null;
 }
@@ -80,7 +83,10 @@ export async function fetchMe(): Promise<Me | null> {
   const saved = savedMe();
   try {
     // A weak signal can hang for minutes; with a copy to fall back on, don't wait for it.
-    const me = await apiFetch<Me>("/api/me", saved ? { signal: AbortSignal.timeout(6000) } : {});
+    const me = await apiFetch<Me>(
+      "/api/me",
+      saved || hasGuestLinks() ? { signal: AbortSignal.timeout(6000) } : {},
+    );
     rememberMe(me);
     return me;
   } catch (error) {
@@ -240,6 +246,14 @@ export function previewInvite(token: string) {
   return apiFetch<InvitePreview>(`/api/invites/${encodeURIComponent(token)}`);
 }
 
+/** What a link says to someone who isn't signed in. */
+export type SignedOutInvite =
+  { role: "viewer"; tripId: string } | { role: "editor"; inviterName: string };
+
+export function lookAtInvite(token: string) {
+  return apiFetch<SignedOutInvite>(`/api/invites/${encodeURIComponent(token)}`);
+}
+
 export function acceptInvite(token: string) {
   return apiFetch<{ tripId: string; role: TripRole }>(
     `/api/invites/${encodeURIComponent(token)}/accept`,
@@ -272,8 +286,8 @@ export function uploadPhoto(
   });
 }
 
-export function photoUrl(photoId: string) {
-  return `/api/photos/${photoId}`;
+export function photoUrl(photo: Pick<Photo, "id" | "url">) {
+  return photo.url ?? `/api/photos/${photo.id}`;
 }
 
 export function storageUsage() {

@@ -21,7 +21,7 @@ export function SyncStatus() {
       : "Offline · showing the copy saved on this device";
   } else if (trip.status === "paused") {
     icon = <PauseCircle className="size-3.5" aria-hidden />;
-    text = `Sync paused until ${trip.pausedUntil ? timeOf(trip.pausedUntil) : "tomorrow"} (free daily limit reached). Your changes are kept on this device.`;
+    text = `Sync paused until ${trip.pausedUntil ? timeOf(trip.pausedUntil) : "tomorrow"} (free daily limit reached).${trip.guest ? "" : " Your changes are kept on this device."}`;
     tone = "text-clay";
   } else if (trip.status === "error") {
     icon = <TriangleAlert className="size-3.5" aria-hidden />;

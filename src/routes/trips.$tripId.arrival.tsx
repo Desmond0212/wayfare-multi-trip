@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrivalScreen, type ArrivalSearch } from "@/components/arrival/ArrivalScreen";
+import { MembersOnly } from "@/components/trip/GuestParts";
 import { isCountryCode } from "@/lib/model";
 
 export const Route = createFileRoute("/trips/$tripId/arrival")({
@@ -8,7 +9,11 @@ export const Route = createFileRoute("/trips/$tripId/arrival")({
     ...(search["view"] === "sample" && { view: "sample" as const }),
   }),
   head: () => ({ meta: [{ title: "Arrival cards · Wayfare" }] }),
-  component: ArrivalCardsScreen,
+  component: () => (
+    <MembersOnly>
+      <ArrivalCardsScreen />
+    </MembersOnly>
+  ),
 });
 
 function ArrivalCardsScreen() {

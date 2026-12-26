@@ -271,7 +271,9 @@ function Plan() {
               </ul>
               {!trip.canEdit && (
                 <p className="mt-3 hidden rounded-2xl bg-clay-soft px-4 py-3 text-xs font-medium text-clay sm:block">
-                  View only. You can comment on stops and use directions.
+                  {trip.guest
+                    ? "View only. Directions work for you too."
+                    : "View only. You can comment on stops and use directions."}
                 </p>
               )}
             </nav>

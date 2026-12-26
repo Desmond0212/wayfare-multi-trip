@@ -3,9 +3,11 @@ import { ChevronRight, CloudOff, FileUp, Plus, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { RequireSignIn } from "@/components/RequireSignIn";
 import { ThemeButton } from "@/components/ThemeSwitch";
+import { Faces } from "@/components/trip/Faces";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTrips, type Me, type TripSummary } from "@/lib/api-client";
+import { groupLine } from "@/lib/members";
 import {
   ROLE_LABELS,
   daysUntil,
@@ -170,7 +172,7 @@ function Trips({ me }: { me: Me }) {
           </div>
         )}
         {shown.map((trip) => (
-          <TripCard key={trip.id} trip={trip} today={today} />
+          <TripCard key={trip.id} trip={trip} today={today} myUserId={me.user.id} />
         ))}
         {list && (
           <Link
@@ -212,8 +214,17 @@ function coverFor(id: string): string {
   return COVERS[Math.abs(hash) % COVERS.length]!;
 }
 
-function TripCard({ trip, today }: { trip: TripSummary; today: string }) {
+function TripCard({
+  trip,
+  today,
+  myUserId,
+}: {
+  trip: TripSummary;
+  today: string;
+  myUserId: string;
+}) {
   const countdown = daysUntil(trip.startDate, today);
+  const group = trip.memberCount > 1 && trip.members?.length ? trip.members : null;
   return (
     <Link
       to="/trips/$tripId"
@@ -247,9 +258,19 @@ function TripCard({ trip, today }: { trip: TripSummary; today: string }) {
         {formatDateRange(trip.startDate, trip.endDate)}
       </p>
       <p className="mt-2 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
-        <Users className="size-3.5" aria-hidden />
-        {trip.memberCount === 1 ? "Just you" : `${trip.memberCount} travellers`}
-        {trip.role !== "owner" && trip.ownerName && <> · Shared by {trip.ownerName}</>}
+        {group ? (
+          <Faces people={group} small />
+        ) : (
+          <Users className="size-3.5 shrink-0" aria-hidden />
+        )}
+        <span className="min-w-0">
+          {group
+            ? groupLine(group, myUserId, trip.memberCount)
+            : trip.memberCount === 1
+              ? "Just you"
+              : `${trip.memberCount} travellers`}
+          {trip.role !== "owner" && trip.ownerName && <> · Shared by {trip.ownerName}</>}
+        </span>
       </p>
     </Link>
   );
