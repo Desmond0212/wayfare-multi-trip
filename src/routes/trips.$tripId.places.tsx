@@ -142,7 +142,9 @@ function PlacesScreen() {
           {list}
           <aside
             aria-label="Place details"
-            className="sticky top-4 max-h-[calc(100svh-2rem)] self-start overflow-y-auto"
+            // On open foldables (taller than a phone on its side) it ends above the tabs, or its
+            // last buttons would be behind them until the list is scrolled.
+            className="sticky top-4 max-h-[calc(var(--page-height)-2rem)] self-start overflow-y-auto max-lg:[@media(min-height:500px)]:max-h-[calc(var(--page-height)-10rem-env(safe-area-inset-bottom))]"
           >
             <PlaceDetailsPane place={selected} onClose={() => open(undefined)} />
           </aside>

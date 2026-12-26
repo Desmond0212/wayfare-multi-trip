@@ -65,7 +65,7 @@ export function MoreScreen() {
   const [copying, setCopying] = useState(false);
 
   return (
-    <div className="mx-auto max-w-5xl px-5 pt-[calc(1.25rem+env(safe-area-inset-top))]">
+    <div className="mx-auto max-w-5xl px-5 pt-[calc(1.25rem+var(--safe-top))]">
       <h1 className="font-display text-3xl font-semibold tracking-tight">More</h1>
       <p className="mt-1 truncate text-sm text-muted-foreground">{title}</p>
 

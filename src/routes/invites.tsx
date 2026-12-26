@@ -16,7 +16,7 @@ function Invites() {
   const [problem, setProblem] = useState(false);
 
   return (
-    <div className="mx-auto max-w-lg px-5 pt-[calc(1.25rem+env(safe-area-inset-top))]">
+    <div className="mx-auto max-w-lg px-5 pt-[calc(1.25rem+var(--safe-top))]">
       <h1 className="font-display text-3xl font-semibold tracking-tight">Invites</h1>
       <div className="mt-6 rounded-2xl border border-dashed border-border px-6 py-8 text-center">
         <Link2 className="mx-auto size-8 text-muted-foreground" aria-hidden />

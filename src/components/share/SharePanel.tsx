@@ -70,7 +70,10 @@ export function SharePanel({
       <Section title="What each role can do">
         <dl className="space-y-3 text-sm">
           {(["owner", "editor", "viewer"] as const).map((role) => (
-            <div key={role} className="flex flex-col gap-1 min-[420px]:flex-row min-[420px]:gap-3">
+            <div
+              key={role}
+              className="flex flex-col gap-1 xs:min-[420px]:flex-row xs:min-[420px]:gap-3"
+            >
               <dt className="w-24 shrink-0">
                 <RoleChip role={role} />
               </dt>

@@ -128,7 +128,7 @@ function MapScreen() {
 
   if (wide) {
     return (
-      <div className="fold-split grid h-[calc(100svh-4rem-env(safe-area-inset-bottom))] grid-cols-[minmax(18rem,2fr)_3fr] gap-0 lg:h-[calc(100svh-1.5rem)]">
+      <div className="fold-split [--split-gap:0px] grid h-[calc(var(--page-height)-4rem-env(safe-area-inset-bottom))] grid-cols-[minmax(18rem,2fr)_3fr] gap-0 lg:h-[calc(var(--page-height)-1.5rem)]">
         <aside
           aria-label="Places on the map"
           className="min-h-0 overflow-y-auto border-r border-border"
@@ -167,7 +167,7 @@ function MapScreen() {
   }
 
   return (
-    <div className="relative h-[calc(100svh-4rem-env(safe-area-inset-bottom))]">
+    <div className="relative h-[calc(var(--page-height)-4rem-env(safe-area-inset-bottom))]">
       <h1 className="sr-only">Map</h1>
       {map}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-[500] space-y-2 bg-gradient-to-b from-background/95 via-background/70 to-transparent px-3 pt-safe pb-4">

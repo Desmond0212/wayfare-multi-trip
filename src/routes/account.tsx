@@ -22,7 +22,7 @@ function Account({ me }: { me: Me }) {
   const [busy, setBusy] = useState(false);
 
   return (
-    <div className="px-5 pt-[calc(1.25rem+env(safe-area-inset-top))]">
+    <div className="px-5 pt-[calc(1.25rem+var(--safe-top))]">
       <h1 className="font-display text-3xl font-semibold tracking-tight">Account</h1>
 
       <section className="mt-6 flex items-center gap-4 rounded-2xl border border-border bg-card p-4 shadow-card">

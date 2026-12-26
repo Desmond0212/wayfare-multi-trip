@@ -16,7 +16,7 @@ export function TripNav({ tripId }: { tripId: string }) {
     <nav
       aria-label="Trip"
       className={cn(
-        "fixed inset-x-0 bottom-0 z-50 border-t border-border bg-card/95 pb-safe backdrop-blur-md",
+        "fixed inset-x-0 bottom-(--floor) z-50 border-t border-border bg-card/95 pl-(--bar-left) pr-(--bar-right) pb-safe backdrop-blur-md",
         "lg:inset-x-auto lg:bottom-0 lg:left-0 lg:top-0 lg:w-24 lg:border-r lg:border-t-0 lg:pb-0 lg:pt-safe",
       )}
     >

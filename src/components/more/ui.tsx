@@ -35,7 +35,7 @@ export function PageHeader({
   back?: { tripId: string; label: string } | { href: "/"; label: string };
 }) {
   return (
-    <header className="px-5 pt-[calc(1rem+env(safe-area-inset-top))]">
+    <header className="px-5 pt-[calc(1rem+var(--safe-top))]">
       {back &&
         ("tripId" in back ? (
           <Link
@@ -141,7 +141,7 @@ export function ConfirmButton({
         {children}
       </button>
       <AlertDialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
-        <AlertDialogContent className="max-w-[calc(100vw-2rem)] rounded-2xl sm:max-w-md">
+        <AlertDialogContent className="max-w-[calc(var(--page-width)-2rem)] rounded-2xl sm:max-w-md">
           <AlertDialogHeader>
             <AlertDialogTitle>{title}</AlertDialogTitle>
             <AlertDialogDescription>{description}</AlertDialogDescription>
