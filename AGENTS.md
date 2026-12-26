@@ -79,7 +79,9 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   show with "reduce motion" on, and parts off the screen hold still (`OnScreen`).
 - Light and dark: `src/lib/theme.ts` keeps the choice on the device (light unless chosen) and puts
   the `dark` class on `<html>`. Use the colour tokens of `src/styles.css`, which have a value for
-  each; a fixed colour needs its own `dark:` one. `theme.test.ts` checks that text stays readable.
+  each; a fixed colour needs its own `dark:` one. Dark mode is plain dark grey, never dark green (the
+  owner's choice); mint is only for buttons, links and what's selected. `theme.test.ts` checks both
+  that and that text stays readable.
 - "What's usual" is official monthly averages: `public/climate/*.json`, written only by
   `scripts/build-climate.mjs` (run it about once a year), from the WMO's World Weather Information
   Service and, for Taiwan, its weather service's open data. Both ask for credit and unchanged

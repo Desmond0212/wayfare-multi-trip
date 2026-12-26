@@ -388,7 +388,7 @@ function Guidance({ field, shown }: { field: FormField; shown?: string }) {
   const answer = field.answer === shown ? undefined : field.answer;
   if (!answer && !more && !field.unconfirmed && !field.noRule) return null;
   return (
-    <div className="mt-2 space-y-1 border-l-2 border-primary/30 pl-3 text-sm">
+    <div className="mt-2 space-y-1 border-l-2 border-primary/30 pl-3 dark:border-input text-sm">
       {answer && (
         <p>
           <span className="text-muted-foreground">Malaysian passport: </span>

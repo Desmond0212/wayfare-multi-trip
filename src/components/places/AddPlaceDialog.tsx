@@ -554,7 +554,9 @@ export function AddPlaceDialog({
                             }
                             className={cn(
                               "flex w-full items-start gap-3 rounded-2xl border p-3 text-left",
-                              on ? "border-primary bg-primary/5" : "border-border bg-card",
+                              on
+                                ? "border-primary bg-primary/5 dark:bg-accent"
+                                : "border-border bg-card",
                             )}
                           >
                             <span

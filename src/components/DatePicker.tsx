@@ -520,7 +520,7 @@ function Months({
                               state === "single" || state === "start" || state === "end"
                                 ? "bg-primary font-semibold text-primary-foreground"
                                 : state === "between"
-                                  ? "text-accent-foreground hover:bg-primary/10"
+                                  ? "text-accent-foreground hover:bg-primary/10 dark:hover:bg-foreground/10"
                                   : "hover:bg-secondary",
                               date === today && !state && "font-bold text-primary",
                             )}
