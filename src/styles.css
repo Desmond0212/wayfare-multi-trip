@@ -19,8 +19,8 @@
  * out here, so it gets the phone layout, as it does in a browser tab. No other phone has that shape.
  *   sm: two panes, from 640 px. Keep it the same as `useIsWide` in src/hooks/use-wide.ts.
  *   xs: two fields side by side, from 400 px.
- *   tight: an open foldable or small tablet, whose two panes are each narrower than a phone. No phone
- *     held sideways is that high.
+ *   tight: an open foldable, whose two panes are each narrower than a phone. Phones held sideways are
+ *     less high, tablets held upright are higher.
  */
 @custom-variant sm {
   @media (min-width: 640px) and (max-height: 439.9px),
@@ -38,7 +38,7 @@
   }
 }
 @custom-variant tight {
-  @media (min-width: 640px) and (max-width: 839.9px) and (min-height: 500.1px) {
+  @media (min-width: 640px) and (max-width: 839.9px) and (min-height: 500.1px) and (max-height: 1000px) {
     @slot;
   }
 }

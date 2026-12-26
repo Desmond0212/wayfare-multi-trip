@@ -118,8 +118,13 @@ describe("layouts for the room that's left", () => {
     expect(hook).toContain(`"${variant("sm")}"`);
   });
 
-  it("tight is only for a foldable or tablet with two narrow panes", () => {
-    for (const size of [...phones, ...duoClosed, duoOpenWide])
+  it("tight is only for an open foldable with two narrow panes", () => {
+    const tablets: Size[] = [
+      [744, 1133],
+      [820, 1180],
+      [1180, 820],
+    ];
+    for (const size of [...phones, ...duoClosed, duoOpenWide, ...tablets])
       expect(matches(variant("tight"), size), `${size}`).toBe(false);
     for (const size of [...duoOpenTall, [673, 841], [690, 829]] as Size[])
       expect(matches(variant("tight"), size), `${size}`).toBe(true);
