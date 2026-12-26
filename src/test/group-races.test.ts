@@ -447,6 +447,29 @@ describe("when the last two people go in the same moment", () => {
   });
 });
 
+describe("an account that couldn't be deleted", () => {
+  it("keeps its trip, with the links people already have", async () => {
+    await api("alex", "/api/me", "DELETE");
+    await signIn("alex");
+    const { id, trip, token } = await group([]);
+    const old = (await api<{ token: string }>("alex", `${trip}/links`, "POST", VIEWER)).body.token;
+    await api("alex", `${trip}/links/viewer`, "DELETE");
+    const view = (await api<{ token: string }>("alex", `${trip}/links`, "POST", VIEWER)).body.token;
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failed = await api("alex", "/api/me", "DELETE", undefined, db, withoutFiles());
+    logged.mockRestore();
+    expect(failed.status).toBe(500);
+    expect(await roles(id)).toEqual(["Alex Tester: owner"]);
+    expect((await api(null, `/api/view/${view}/state`)).status).toBe(200);
+    expect((await api(null, `/api/invites/${token}`)).status).toBe(200);
+    // One that was turned off before stays off.
+    expect((await api(null, `/api/view/${old}/state`)).status).toBe(404);
+    expect((await api("alex", "/api/me", "DELETE")).status).toBe(200);
+    await signIn("alex");
+    expect((await api(null, `/api/view/${view}/state`)).status).toBe(404);
+  });
+});
+
 describe("a card that is saved in the same moment", () => {
   const files = async (tripId: string) =>
     (

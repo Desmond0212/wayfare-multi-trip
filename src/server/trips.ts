@@ -842,7 +842,8 @@ function linksOff(
   return db
     .prepare(
       `UPDATE invite_link SET revoked_at = ?
-       WHERE trip_id = ? AND revoked_at IS NULL ${role ? "AND role = ?" : ""} AND ${when}`,
+       WHERE trip_id = ? AND revoked_at IS NULL ${role ? "AND role = ?" : ""} AND ${when}
+       RETURNING token_hash`,
     )
     .bind(Date.now(), tripId, ...(role ? [role] : []), ...values);
 }
@@ -1136,7 +1137,9 @@ export async function deleteAccount(
   for (const { trip_id: tripId } of owned) {
     // Alone on it: nobody joins between the question and the end of the trip.
     const alone = "NOT EXISTS (SELECT 1 FROM trip_member WHERE trip_id = ? AND user_id != ?)";
-    await linksOff(db, tripId, null, alone, tripId, userId).run();
+    const { results: closed } = await linksOff(db, tripId, null, alone, tripId, userId).all<{
+      token_hash: string;
+    }>();
     const somebodyElse = await db
       .prepare(
         `SELECT 1 FROM trip_member m JOIN trip t ON t.id = m.trip_id
@@ -1144,7 +1147,20 @@ export async function deleteAccount(
       )
       .bind(tripId, userId)
       .first();
-    if (!somebodyElse) await purgeTrip(db, photosDb, tripId);
+    if (somebodyElse) continue;
+    try {
+      await purgeTrip(db, photosDb, tripId);
+    } catch (error) {
+      // The account and the trip are both still there, so its links work again.
+      await db
+        .prepare(
+          `UPDATE invite_link SET revoked_at = NULL
+           WHERE token_hash IN (SELECT value FROM json_each(?))`,
+        )
+        .bind(JSON.stringify(closed.map((link) => link.token_hash)))
+        .run();
+      throw error;
+    }
   }
 
   const { results: memberOf } = await db
