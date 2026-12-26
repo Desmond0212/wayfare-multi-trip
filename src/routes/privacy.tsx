@@ -39,7 +39,8 @@ function Privacy() {
             </li>
             <li>
               <strong>What you put in:</strong> your trips, with their places, days, notes,
-              comments, checklists and the photos you add.
+              comments, checklists and the photos you add. That includes how you chose to travel
+              between two stops.
             </li>
             <li>
               <strong>Arrival cards you save:</strong> the QR code, PDF or reference number, the
@@ -104,6 +105,16 @@ function Privacy() {
               IP address. Routes send the coordinates of your stops.
             </li>
             <li>
+              For <strong>trains and buses</strong> your browser asks <strong>Transitous</strong>{" "}
+              (transitous.org) how to get from one stop to the next. It gets the coordinates of the
+              two stops, the day and time, and your IP address, and says it keeps its logs for up to
+              two days. It isn&apos;t told who you are or which trip it is for.
+            </li>
+            <li>
+              Links that open a <strong>map app</strong> carry the names and positions of the two
+              stops.
+            </li>
+            <li>
               Your browser asks <strong>Open-Meteo</strong> for the weather in your trip&apos;s
               cities. It sees the cities&apos; rough coordinates and your IP address, not your trip
               or its dates.
@@ -113,8 +124,10 @@ function Privacy() {
               distance&quot; or starting a day from where you are) and is not saved on the server,
               with one exception: if you tap &quot;pin where I am&quot; while adding or editing a
               place, that spot is saved as the place&apos;s pin, which everyone on the trip can see.
-              When a day starts from your location, it is sent to the routing service to measure the
-              first leg.
+              When a day starts from your location, it is sent to the routing service, and to
+              Transitous for trains and buses, to work out the first leg. It is never saved. Opening
+              that leg in Baidu Maps or Naver Map hands them your location too, as they need a
+              start.
             </li>
           </ul>
         </Part>

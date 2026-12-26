@@ -82,6 +82,25 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   each; a fixed colour needs its own `dark:` one. Dark mode is plain dark grey, never dark green (the
   owner's choice); mint is only for buttons, links and what's selected. `theme.test.ts` checks both
   that and that text stays readable.
+- How to get from stop to stop is decided in `src/lib/travel.ts` (numbers marked "ours" are judgement;
+  tune them there) and worded in `src/components/plan/hop-text.ts`. Never show a time nobody gave:
+  without a timetable the plan says so and suggests nothing, not even a taxi. Driving times are shown
+  only as `driveRange`, because the routing service knows no traffic.
+- A saved way to travel (`stop.travel`) names its two points and counts only between them. Nothing is
+  saved for a hop that starts from the phone's own location: not in the trip, where everyone would
+  see it, and not on the device (`keep: false` in `routing.ts` and `transit.ts`).
+- A module that keeps its own copy of something in memory registers with `onForget` (`saved.ts`), or
+  the last person's data comes back after they sign out.
+- Trains and buses (`src/lib/transit.ts`) come from Transitous, asked by the browser, never through our
+  server. It is for open-source, non-commercial apps with light use (over 720 requests a day, the owner
+  has to write to them in person), so the repository stays public under its MIT licence (`LICENSE`).
+  It wants a visible link to its sources wherever its times show (`TransitCredit`). It may refuse or
+  stop: the plan must work without it. Before asking for more, check that a day still needs few
+  requests. `NO_TIMETABLE` and `GAPS` list what it can't answer; re-check them now and then.
+- The routing service (`src/lib/routing.ts`) allows one request a second and asks for a link to
+  openstreetmap.org/fixthemap (on `/sources`).
+- Links that open a map app come from `src/lib/map-links.ts`: Google Maps doesn't work in mainland
+  China and has no walking or driving in South Korea.
 - "What's usual" is official monthly averages: `public/climate/*.json`, written only by
   `scripts/build-climate.mjs` (run it about once a year), from the WMO's World Weather Information
   Service and, for Taiwan, its weather service's open data. Both ask for credit and unchanged
@@ -92,9 +111,9 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   it came from. Leave a country out rather than guess: `src/lib/seasons.ts` then uses the calendar
   seasons or the place's own monthly rain. A test compares every zone with the official rain. When
   you re-check the data, update `SEASONS_CHECKED`.
-- Leaflet is imported only in `src/components/map/TripMap.tsx` (the trip map and the
-  `PinPickerMap` for setting a place's pin), loaded lazily on the client through
-  `src/components/map/LazyTripMap.tsx`. Why: Leaflet touches `window` at import.
+- Leaflet is imported only in `src/components/map/TripMap.tsx` (the trip map, the
+  `PinPickerMap` for setting a place's pin and the `RouteMap` of a train or bus route), loaded lazily
+  on the client through `src/components/map/LazyTripMap.tsx`. Why: Leaflet touches `window` at import.
 - A place's pin is only ever what the free map returned or where the traveller put it (tap, drag,
   "pin the middle", or "pin where I am"). A searched street or a pasted link's pin only moves the
   map; it never becomes the pin by itself. Why: data honesty.

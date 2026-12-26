@@ -31,14 +31,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import type { Place } from "@/lib/model";
+import type { Coordinates, Place, TravelMode } from "@/lib/model";
+import { mapLinks } from "@/lib/map-links";
 import { countryOfPlace, todayIsoDate } from "@/lib/place-filters";
 import {
   CATEGORY_META,
   GRAB_COUNTRIES,
   coordsOf,
   factsSourceLabel,
-  googleDirectionsUrl,
   googleMapsSearchUrl,
   grabBookingUrl,
   locationsOf,
@@ -99,6 +99,18 @@ export function PlaceDetails({ place, onClose }: { place: Place; onClose?: () =>
   const pin = coordsOf(place) ?? locationsOf(place).find((l) => l.coords)?.coords ?? null;
   const country = countryOfPlace(place, trip.destinations);
   const grab = pin && country && GRAB_COUNTRIES.has(country);
+  /** From where they are, in the map app that works in this country. */
+  const directionsTo = (coords: Coordinates, mode: TravelMode) => {
+    const to = { coords, label: place.name };
+    return mapLinks({
+      countryCode: country ?? undefined,
+      city: null,
+      from: to,
+      to,
+      mode,
+      fromHere: true,
+    })[0]!.url;
+  };
   const osmLink = openStreetMapUrl(place.provider === "osm" ? place.providerRef : null, pin);
   const fromOsm = place.provider === "osm" || place.factsSource === "openstreetmap";
   const source = factsSourceLabel(place);
@@ -185,10 +197,11 @@ export function PlaceDetails({ place, onClose }: { place: Place; onClose?: () =>
       <div className="flex flex-wrap gap-2">
         {pin ? (
           <>
-            <ExternalLink href={googleDirectionsUrl(pin, "walking")} variant="solid">
+            <ExternalLink href={directionsTo(pin, "walk")} variant="solid">
               Walk there
             </ExternalLink>
-            <ExternalLink href={googleDirectionsUrl(pin, "driving")}>Drive</ExternalLink>
+            <ExternalLink href={directionsTo(pin, "transit")}>Public transport</ExternalLink>
+            <ExternalLink href={directionsTo(pin, "drive")}>Drive</ExternalLink>
           </>
         ) : (
           <ExternalLink href={googleMapsSearchUrl(place)} variant="solid">
@@ -291,7 +304,7 @@ export function PlaceDetails({ place, onClose }: { place: Place; onClose?: () =>
                   {branch.statusNote && <p className="text-sm text-clay">{branch.statusNote}</p>}
                   <div className="mt-1">
                     {coords ? (
-                      <ExternalLink href={googleDirectionsUrl(coords, "walking")} variant="plain">
+                      <ExternalLink href={directionsTo(coords, "walk")} variant="plain">
                         Directions
                       </ExternalLink>
                     ) : (

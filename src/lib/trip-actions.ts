@@ -91,7 +91,9 @@ export function tripActions(tripId: string) {
     },
     updateDay(
       id: string,
-      fields: Partial<Pick<Day, "date" | "destinationId" | "label" | "startPlaceId" | "position">>,
+      fields: Partial<
+        Pick<Day, "date" | "destinationId" | "label" | "startPlaceId" | "ride" | "position">
+      >,
     ) {
       store.apply([{ op: "put", type: "day", id, fields }]);
     },
@@ -143,7 +145,7 @@ export function tripActions(tripId: string) {
     updateStop(
       id: string,
       fields: Partial<
-        Pick<Stop, "text" | "slot" | "time" | "notes" | "done" | "branchId" | "placeId">
+        Pick<Stop, "text" | "slot" | "time" | "notes" | "done" | "branchId" | "placeId" | "travel">
       >,
     ) {
       store.apply([{ op: "put", type: "stop", id, fields }]);

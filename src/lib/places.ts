@@ -38,6 +38,7 @@ export function distanceKm(from: Coordinates, to: Coordinates): number {
 export function formatKm(km: number): string {
   const metres = Math.round((km * 1000) / 10) * 10;
   if (metres < 1000) return `${metres} m`;
+  if (km >= 100) return `${Math.round(km).toLocaleString("en-US")} km`;
   return `${km.toFixed(1)} km`;
 }
 
@@ -83,13 +84,6 @@ export function nearestLocation(place: Place, from: Coordinates | null, branchId
 export function googleMapsSearchUrl(place: { name: string; address?: string | null }): string {
   const query = [place.name, place.address].filter(Boolean).join(", ");
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
-}
-
-export function googleDirectionsUrl(
-  to: Coordinates,
-  mode: "walking" | "driving" | "transit",
-): string {
-  return `https://www.google.com/maps/dir/?api=1&destination=${to.lat}%2C${to.lng}&travelmode=${mode}`;
 }
 
 export function openStreetMapUrl(ref: string | null, coords: Coordinates | null): string | null {

@@ -1,17 +1,38 @@
-import { Footprints, LocateFixed, MapPin, Pencil, Plus, CarTaxiFront } from "lucide-react";
+import {
+  CarTaxiFront,
+  Footprints,
+  LocateFixed,
+  MapPin,
+  Pencil,
+  Plus,
+  Route as RouteIcon,
+  TrainFront,
+} from "lucide-react";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { useTrip } from "@/components/trip/TripContext";
 import { DayWeather } from "@/components/weather/DayWeather";
-import { LegRow } from "@/components/plan/LegRow";
+import { hopText } from "@/components/plan/hop-text";
+import { BrokenLeg, LegRow } from "@/components/plan/LegRow";
 import { StopCard, type DragHandle } from "@/components/plan/StopCard";
-import { setStartsFromDevice, startsFromDevice, stopTitle } from "@/components/plan/plan-utils";
-import { useDayTotals } from "@/components/plan/use-day-totals";
+import {
+  dayCity,
+  setStartsFromDevice,
+  startsFromDevice,
+  stopTitle,
+} from "@/components/plan/plan-utils";
+import { TransitCredit, TravelSheet } from "@/components/plan/TravelSheet";
+import { useHopTimes } from "@/hooks/use-hop-times";
 import { buildDayChain, type ChainLeg, type RoutePoint } from "@/lib/day-route";
+import { countryName } from "@/lib/countries";
+import { carWord, dayTotals, hopsOf, spentBefore } from "@/lib/day-travel";
 import { requestDeviceLocation, useDeviceLocation } from "@/lib/device-location";
-import type { Day, Place, Stop } from "@/lib/model";
-import { GRAB_COUNTRIES, formatKm, nearestLocation } from "@/lib/places";
+import { mapLinks } from "@/lib/map-links";
+import type { Day, Destination, Place, Ride, Stop } from "@/lib/model";
+import { formatKm, nearestLocation } from "@/lib/places";
+import { minutesText, wayFor, type Hop } from "@/lib/travel";
+import { dateIn, savedForecast } from "@/lib/weather";
 
 const DEVICE = "__device__";
 
@@ -72,15 +93,39 @@ export function DayView({
       .filter((e) => e.kind === "stop")
       .map((e) => [e.stopId, e.kind === "stop" ? e.location : null]),
   );
-  const totals = useDayTotals(chain.legs, trip.prefs.walkLimitKm);
+  // A forecast names its city's time zone; hops made before it arrived only had a guess.
+  const zones = trip.destinations
+    .map(({ lat, lng }) => lat !== null && lng !== null && savedForecast(lat, lng)?.timeZone)
+    .join();
+  const hops = useMemo(
+    () =>
+      hopsOf(chain.legs, {
+        day,
+        stops,
+        places: placesById,
+        destinations: trip.destinations,
+        fromDevice,
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [chain.legs, day, stops, placesById, trip.destinations, fromDevice, zones],
+  );
+  const hopByStop = new Map(hops.map((hop) => [hop.toStopId, hop]));
+  // A trip saved on this device before days had this setting has none.
+  const prefs = { limitKm: trip.prefs.walkLimitKm, ride: day.ride ?? null };
+  const { timesOf, load, attempt } = useHopTimes(hops, prefs);
+  const wayOf = (hop: Hop) => wayFor(hop, timesOf(hop), prefs);
+  const totals = dayTotals(hops, wayOf);
+  const spent = spentBefore(hops, stops, wayOf);
+  const [openStopId, setOpenStopId] = useState<string | null>(null);
+  const openHop = (openStopId && hopByStop.get(openStopId)) || null;
+  // Also on the way home after midnight, when the day in the plan was yesterday.
+  const isToday = (hop: Hop) =>
+    hop.dayDate !== null && !hop.past && hop.dayDate <= dateIn(hop.zone);
 
-  const destination =
-    trip.destinations.find((d) => d.id === day.destinationId) ?? trip.destinations[0];
   // Never another city's weather: a day without a city shows none, unless there's only one.
   const weatherAt =
     trip.destinations.find((d) => d.id === day.destinationId) ??
     (trip.destinations.length === 1 ? trip.destinations[0] : undefined);
-  const useGrab = destination ? GRAB_COUNTRIES.has(destination.countryCode) : false;
 
   // Places that make sense as a starting point come first.
   const startOptions = [...trip.places].sort(
@@ -166,21 +211,61 @@ export function DayView({
           </p>
         )}
 
-        {chain.legs.length > 0 && (
+        {hops.length > 0 && (canEdit || day.ride) && (
+          <RidePicker
+            key={day.id}
+            value={day.ride ?? null}
+            canEdit={canEdit}
+            city={dayCity(day, trip.destinations)}
+            wider={sameCountry(day, trip.days, trip.destinations, dateIn(hops[0]!.zone))}
+            onChange={(ride, days) => days.forEach((d) => actions.updateDay(d.id, { ride }))}
+            day={day}
+          />
+        )}
+
+        {hops.length > 0 && (
           <p
             className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
             aria-live="polite"
           >
             {totals.ready ? (
               <>
-                <span className="inline-flex items-center gap-1">
-                  <Footprints className="size-3.5" aria-hidden /> {formatKm(totals.walkKm)} walking
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <CarTaxiFront className="size-3.5" aria-hidden />
-                  {totals.rides} {useGrab ? "Grab" : "taxi"} ride{totals.rides === 1 ? "" : "s"}
-                </span>
-                {totals.estimated > 0 && <span>· some legs are straight-line estimates</span>}
+                {totals.time.high > 0 && (
+                  <span className="font-semibold text-foreground">
+                    {totals.partial ? "At least " : "About "}
+                    {minutesText(
+                      totals.partial
+                        ? { low: totals.time.low, high: totals.time.low }
+                        : totals.time,
+                    )}{" "}
+                    on the way
+                  </span>
+                )}
+                {totals.walkKm > 0 && (
+                  <span className="inline-flex items-center gap-1">
+                    <Footprints className="size-3.5" aria-hidden />
+                    {totals.moreWalking && "At least "}
+                    {formatKm(totals.walkKm)} on foot
+                  </span>
+                )}
+                {totals.transit > 0 && (
+                  <span className="inline-flex items-center gap-1">
+                    <TrainFront className="size-3.5" aria-hidden />
+                    {totals.transit} by public transport
+                  </span>
+                )}
+                {totals.drives > 0 && (
+                  <span className="inline-flex items-center gap-1">
+                    <CarTaxiFront className="size-3.5" aria-hidden />
+                    {totals.drives} by car
+                  </span>
+                )}
+                {totals.open > 0 && (
+                  <span>
+                    {totals.open} to choose
+                    {totals.open > 1 && canEdit && !day.ride && ": tap each, or set one way above"}
+                  </span>
+                )}
               </>
             ) : (
               <span>Adding up the day…</span>
@@ -203,13 +288,40 @@ export function DayView({
             // Read now: the card renders later, after the count has moved on.
             const number = isPlace ? placeNumber : null;
             const leg = legByStop.get(stop.id);
+            const hop = hopByStop.get(stop.id);
+            const way = hop && wayOf(hop);
             return (
               <Fragment key={stop.id}>
                 {leg && (
                   // Legs follow the saved order, so they fade out while a stop is dragged.
                   // They keep their space, so the cards don't jump.
                   <li aria-label="Getting there" className={draggingId ? "invisible" : undefined}>
-                    <LegRow leg={leg} walkLimitKm={trip.prefs.walkLimitKm} useGrab={useGrab} />
+                    {"broken" in leg && <BrokenLeg broken={leg.broken} />}
+                    {hop && way && (
+                      <LegRow
+                        text={hopText(hop, way, timesOf(hop), {
+                          car: carWord(hop.countryCode),
+                          done: stop.done,
+                          limitKm: prefs.limitKm,
+                          canSave: canEdit && !hop.fromHere,
+                          spent: spent.get(stop.id) ?? 0,
+                        })}
+                        mode={way.mode}
+                        loading={way.loading}
+                        to={hop.to.label}
+                        link={
+                          mapLinks({
+                            countryCode: hop.countryCode,
+                            city: dayCity(day, trip.destinations),
+                            from: hop.from,
+                            to: hop.to,
+                            mode: way.mode ?? "transit",
+                            fromHere: hop.fromHere || isToday(hop),
+                          })[0]!
+                        }
+                        onOpen={() => setOpenStopId(stop.id)}
+                      />
+                    )}
                   </li>
                 )}
                 <SortableStop
@@ -240,6 +352,27 @@ export function DayView({
         </ol>
       </SortableContext>
 
+      {hops.map(wayOf).some((way) => way.route || way.lines) && (
+        <p className="mt-3 text-xs text-muted-foreground">
+          <TransitCredit />
+        </p>
+      )}
+
+      <TravelSheet
+        hop={openHop}
+        city={dayCity(day, trip.destinations)}
+        car={carWord(openHop?.countryCode)}
+        limitKm={prefs.limitKm}
+        ride={prefs.ride}
+        canEdit={canEdit}
+        timesOf={timesOf}
+        load={load}
+        attempt={attempt}
+        onChoose={(travel) => openStopId && actions.updateStop(openStopId, { travel })}
+        onSetTime={(time) => openStopId && actions.updateStop(openStopId, { time })}
+        onClose={() => setOpenStopId(null)}
+      />
+
       {canEdit && (
         <button
           onClick={onAddStop}
@@ -249,6 +382,90 @@ export function DayView({
         </button>
       )}
     </section>
+  );
+}
+
+/**
+ * The trip's other days in the same country, and what to call them: a rental car covers them all.
+ * Days that are over stay as they were.
+ */
+function sameCountry(day: Day, days: Day[], destinations: Destination[], today: string) {
+  const countries = new Set(destinations.map((d) => d.countryCode));
+  const countryOf = (d: Day) =>
+    destinations.find(({ id }) => id === d.destinationId)?.countryCode ??
+    (countries.size === 1 ? [...countries][0] : undefined);
+  const country = countryOf(day);
+  return {
+    days: days.filter(
+      (d) =>
+        d.id !== day.id && !!country && countryOf(d) === country && !(d.date && d.date < today),
+    ),
+    name: country && countries.size > 1 ? countryName(country) : null,
+  };
+}
+
+/** What the day takes when it's too far to walk, for a rental car or a rail pass. */
+function RidePicker({
+  day,
+  value,
+  canEdit,
+  city,
+  wider,
+  onChange,
+}: {
+  day: Day;
+  value: Ride | null;
+  canEdit: boolean;
+  city: string | null;
+  /** The other days in the same country. */
+  wider: { days: Day[]; name: string | null };
+  onChange: (ride: Ride | null, days: Day[]) => void;
+}) {
+  // Offered right after a change, not for good: days may differ on purpose.
+  const [changed, setChanged] = useState(false);
+  const differ = wider.days.filter((d) => (d.ride ?? null) !== value);
+  const here = differ.filter((d) => d.destinationId === day.destinationId);
+  const offers = [
+    { days: city ? here : [], place: city },
+    // Nothing more to offer when the country's other days are all in this city.
+    { days: !city || differ.length > here.length ? differ : [], place: wider.name },
+  ].filter((offer) => offer.days.length > 0);
+  return (
+    <div className="mt-2">
+      <label className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
+          <RouteIcon className="size-4" aria-hidden /> If it&apos;s far
+        </span>
+        <select
+          value={value ?? ""}
+          disabled={!canEdit}
+          onChange={(e) => {
+            onChange((e.target.value || null) as Ride | null, [day]);
+            setChanged(true);
+          }}
+          className="h-11 min-w-0 flex-1 rounded-xl border border-input bg-background px-3 text-sm"
+        >
+          <option value="">Suggest the best way</option>
+          <option value="transit">Go by public transport</option>
+          <option value="drive">Go by car or taxi</option>
+        </select>
+      </label>
+      {changed && offers.length > 0 && (
+        <div className="flex flex-col items-start">
+          {offers.map(({ days, place }) => (
+            <button
+              key={days.length}
+              type="button"
+              onClick={() => onChange(value, days)}
+              className="min-h-11 text-left text-sm font-semibold text-primary underline underline-offset-4"
+            >
+              Do the same on {days.length === 1 ? "the other day" : `the other ${days.length} days`}
+              {place ? ` in ${place}` : " of the trip"}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

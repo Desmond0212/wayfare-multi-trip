@@ -1,5 +1,3 @@
-import type { Leg } from "@/lib/routing";
-import { formatKm } from "@/lib/places";
 import type { Day, Destination, Place, Slot, Stop } from "@/lib/model";
 
 export const SLOT_LABELS: Record<Slot, string> = {
@@ -53,27 +51,6 @@ export function setStartsFromDevice(dayId: string, on: boolean) {
   } catch {
     // storage blocked: the choice lasts for this visit only
   }
-}
-
-/** The words for a leg, kept apart from the component so they can be tested. */
-export function legText(
-  leg: Leg,
-  rideWord: "taxi" | "Grab",
-): { main: string; hint: string | null } {
-  if (leg.source === "straight-line") {
-    return {
-      main: `≈ ${formatKm(leg.straightKm)} straight line — route unavailable`,
-      hint: leg.verdict === "likely-ride" ? `likely a ${rideWord}` : "probably walkable",
-    };
-  }
-  if (leg.verdict === "walk") {
-    return { main: `${formatKm(leg.routeKm!)} · ${leg.minutes} min walk`, hint: null };
-  }
-  const drive = leg.carMinutes ? ` · ~${leg.carMinutes} min drive without traffic` : "";
-  return {
-    main: `${formatKm(leg.routeKm!)}${drive}`,
-    hint: rideWord === "Grab" ? "book a Grab" : "take a taxi",
-  };
 }
 
 /** What a stop is called: its place's name, or the note's text. */

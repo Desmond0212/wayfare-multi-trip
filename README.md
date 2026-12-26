@@ -28,8 +28,15 @@ Cloudflare Pages + D1, built to cost $0.
 - **Trip home.** Countdown, next stop, and essentials per country: that country's currency
   (its own by default, or the one you chose in trip settings) with a converter, plugs and voltage, emergency numbers, time difference, driving side, calling code.
 - **Plan.** Days with stops (places, notes), times and meal slots, a start point per day,
-  walking or taxi legs with distance and time (Grab in countries that have it), drag stops to
-  reorder them (mouse, touch or keyboard), or drop one on another day to move it there.
+  drag stops to reorder them (mouse, touch or keyboard), or drop one on another day to move it
+  there.
+- **Getting around.** Between two stops the plan says how to go and how long it takes: on foot, by
+  public transport or by car, whichever suits that hop and how far you'd walk. Tap it to compare
+  all three, see up to three train and bus routes with their lines, changes and steps, try another
+  time ("Leave at", "Be there by"), and pick one for everybody. A day can prefer public transport
+  or a car. With a time on a stop it says when to leave, and warns when two times are too close.
+  Where no timetable is known it says so, opens the map app that works there (Amap and Baidu in
+  China, KakaoMap and Naver Map in Korea, else Google Maps) and lets you type the minutes.
 - **Places.** Paste a Google Maps link (short, app, desktop or `share.google` links), any web
   link, a name or coordinates; Wayfare reads the place's name from the link and fills in the
   coordinates, address, hours, website and a Wikimedia photo from OpenStreetMap and Wikidata.
@@ -152,6 +159,9 @@ place by hand. When Geoapify answers, results are credited "Search by Geoapify".
 | Google sign-in | Free                                                       | No billing account needed                                  |
 | Nominatim      | 1 search a second for the whole app; no search-as-you-type | Results cached a week in D1; busy answers pause it a while |
 | Geoapify       | 3,000 searches a day                                       | Optional backup; no card; must be credited                 |
+| Transitous     | 20 requests a minute per person; light use                 | Trains and buses. Open-source, non-commercial apps only    |
+| FOSSGIS OSRM   | 1 request a second; light use                              | Walking and driving; answers kept on the device            |
+| Open-Meteo     | 10,000 requests a day                                      | Forecasts; non-commercial only; must be credited           |
 
 ## How it fits together
 
@@ -168,6 +178,23 @@ place by hand. When Geoapify answers, results are credited "Search by Geoapify".
 - `src/lib/trip-store.ts`: the phone's copy of a trip. Edits apply at once, are queued and sent
   in batches; other people's changes arrive by polling `GET /state?since=<version>`.
 - `src/lib/trip-actions.ts`: every edit a screen can make to a trip.
+- `src/lib/travel.ts`: which way to get from stop to stop, and how long it takes.
+  `src/lib/transit.ts` asks Transitous for trains and buses, `src/lib/routing.ts` FOSSGIS's OSRM
+  for walks and drives, and `src/lib/map-links.ts` opens the right map app.
 - `src/lib/countries.ts`: country essentials (checked 2026-12; sources shown in the app).
 - `src/routes/`: screens. `src/components/`: their parts. `src/lib/api-client.ts`: account,
   trip-list and sharing calls.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). The data keeps its owners' terms:
+
+- `public/climate/`: monthly averages from the World Weather Information Service (WMO) and Taiwan's
+  Central Weather Administration. Credit them and leave the figures as they are.
+- `src/test/transit-answers.json`: a few saved answers from Transitous, for the tests. The
+  timetables belong to the operators on https://transitous.org/sources/, the places to
+  OpenStreetMap contributors.
+
+The live app also asks free services that set their own rules, listed under
+[Free-tier limits](#free-tier-limits). Two of them, Transitous and Open-Meteo, are for
+non-commercial use only: a paid version, or one with ads, needs other sources.

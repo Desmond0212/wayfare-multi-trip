@@ -391,6 +391,13 @@
   stroke-opacity: 0.35;
   stroke-width: 1;
 }
+/* The walking parts of a route: dots, so they aren't taken for a line. */
+.trip-route-walk {
+  stroke: #3f4a45;
+  stroke-width: 4;
+  stroke-dasharray: 0.1 8;
+  stroke-linecap: round;
+}
 .trip-cluster {
   display: grid;
   place-items: center;
@@ -464,6 +471,10 @@
 }
 .dark .trip-pin:not([data-selected="true"])::after {
   background: var(--brand-foreground);
+}
+
+.dark .trip-route-walk {
+  stroke: var(--brand-foreground);
 }
 
 /* A mint button that can't be pressed yet would fade to a dull green on the grey. */

@@ -24,7 +24,8 @@ export type ChainEntry =
   | { kind: "note"; stopId: string };
 
 export type ChainLeg =
-  | { toStopId: string; from: RoutePoint; to: RoutePoint }
+  /** `fromStopId` is null when it leads from the day's starting point. */
+  | { toStopId: string; fromStopId: string | null; from: RoutePoint; to: RoutePoint }
   | { toStopId: string; broken: "unlocated-from" | "unlocated-to" | "no-start" };
 
 export function locateStop(
@@ -56,6 +57,7 @@ export function buildDayChain(
   const entries: ChainEntry[] = [];
   const legs: ChainLeg[] = [];
   let cursor: RoutePoint | null = start;
+  let cursorStopId: string | null = null;
   let first = true;
   let skipping = options.skipDoneFromStart === true;
 
@@ -86,9 +88,10 @@ export function buildDayChain(
       if (!(first && !start)) legs.push({ toStopId: stop.id, broken: "unlocated-from" });
       cursor = here;
     } else {
-      legs.push({ toStopId: stop.id, from: cursor, to: here });
+      legs.push({ toStopId: stop.id, fromStopId: cursorStopId, from: cursor, to: here });
       cursor = here;
     }
+    cursorStopId = stop.id;
     first = false;
   }
   return { entries, legs };

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { legText } from "@/components/plan/plan-utils";
-import { __resetRoutingForTests, classifyLeg, getLeg } from "@/lib/routing";
+import { __resetRoutingForTests, getDrive, getWalk } from "@/lib/routing";
+import { clearTripCopies } from "@/lib/trip-store";
 
 const a = { lat: 35.6595, lng: 139.7005 };
 const b = { lat: 35.6614, lng: 139.704 };
@@ -17,28 +17,20 @@ beforeEach(() => {
   __resetRoutingForTests();
 });
 
-describe("classifyLeg", () => {
-  it("uses the route distance when there is one", () => {
-    expect(classifyLeg({ straightKm: 0.5, routeKm: 0.9, limitKm: 1 })).toBe("walk");
-    expect(classifyLeg({ straightKm: 0.5, routeKm: 1.4, limitKm: 1 })).toBe("ride");
-  });
-  it("only says likely when it has the straight line", () => {
-    expect(classifyLeg({ straightKm: 0.8, limitKm: 1 })).toBe("likely-walk");
-    expect(classifyLeg({ straightKm: 1.8, limitKm: 1 })).toBe("likely-ride");
-  });
-});
+describe("walking and driving", () => {
+  it("asks for each route once, and keeps it on the device", async () => {
+    const fetchImpl = vi.fn(async (url: string) =>
+      url.includes("routed-car") ? osrm(6.1, 14) : osrm(0.65, 9),
+    );
+    const f = fetchImpl as unknown as typeof fetch;
+    expect(await getWalk(a, b, { fetchImpl: f })).toEqual({ km: 0.65, minutes: 9 });
+    expect(await getDrive(a, b, { fetchImpl: f })).toEqual({ km: 6.1, minutes: 14 });
+    await getWalk(a, b, { fetchImpl: f });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
 
-describe("getLeg", () => {
-  it("caches routes so the same leg is fetched once", async () => {
-    const fetchImpl = vi.fn(async () => osrm(0.65, 9));
-    const first = await getLeg(a, b, 1.2, fetchImpl as unknown as typeof fetch);
-    expect(first).toMatchObject({ source: "route", routeKm: 0.65, minutes: 9, verdict: "walk" });
-    await getLeg(a, b, 1.2, fetchImpl as unknown as typeof fetch);
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-
-    __resetRoutingForTests(); // a fresh page still has the device cache
-    await getLeg(a, b, 1.2, fetchImpl as unknown as typeof fetch);
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    __resetRoutingForTests(); // a fresh page still has the device's copies
+    await getWalk(a, b, { fetchImpl: f });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
   it("runs one request at a time and shares duplicate requests", async () => {
@@ -53,61 +45,66 @@ describe("getLeg", () => {
     });
     const f = fetchImpl as unknown as typeof fetch;
     await Promise.all([
-      getLeg(a, b, 1, f),
-      getLeg(a, b, 1, f),
-      getLeg(b, a, 1, f),
-      getLeg(a, far, 1, f),
+      getWalk(a, b, { fetchImpl: f }),
+      getWalk(a, b, { fetchImpl: f }),
+      getWalk(b, a, { fetchImpl: f }),
+      getWalk(a, far, { fetchImpl: f }),
     ]);
     expect(most).toBe(1);
     expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
 
-  it("asks for a driving time when the walk is too long", async () => {
-    const fetchImpl = vi.fn(async (url: string) =>
-      url.includes("routed-car") ? osrm(6.1, 14) : osrm(5.8, 75),
-    );
-    const leg = await getLeg(a, far, 1.2, fetchImpl as unknown as typeof fetch);
-    expect(leg).toMatchObject({ verdict: "ride", carMinutes: 14 });
+  it("leaves a second between requests, as the service asks", async () => {
+    vi.useFakeTimers();
+    try {
+      __resetRoutingForTests(1000);
+      const starts: number[] = [];
+      const f = vi.fn(async () => {
+        starts.push(Date.now());
+        return osrm(0.5, 7);
+      }) as unknown as typeof fetch;
+      const all = Promise.all([
+        getWalk(a, b, { fetchImpl: f }),
+        getWalk(b, a, { fetchImpl: f }),
+        getWalk(a, far, { fetchImpl: f }),
+      ]);
+      await vi.runAllTimersAsync();
+      await all;
+      expect(starts[1]! - starts[0]!).toBeGreaterThanOrEqual(1000);
+      expect(starts[2]! - starts[1]!).toBeGreaterThanOrEqual(1000);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  it("falls back to the straight line, without a time, when offline", async () => {
-    const fetchImpl = vi.fn(async () => {
+  it("gives null, not a guess, when the service can't answer", async () => {
+    const offline = vi.fn(async () => {
       throw new TypeError("offline");
-    });
-    const leg = await getLeg(a, far, 1.2, fetchImpl as unknown as typeof fetch);
-    expect(leg.source).toBe("straight-line");
-    expect(leg.minutes).toBeUndefined();
-    expect(leg.verdict).toBe("likely-ride");
+    }) as unknown as typeof fetch;
+    expect(await getWalk(a, far, { fetchImpl: offline })).toBeNull();
+    const noRoute = vi.fn(async () => Response.json({ code: "NoRoute", routes: [] }));
+    expect(await getDrive(a, far, { fetchImpl: noRoute as unknown as typeof fetch })).toBeNull();
   });
-});
 
-describe("legText", () => {
-  it("describes a walk", () => {
-    const text = legText(
-      { straightKm: 0.5, routeKm: 0.65, minutes: 9, source: "route", verdict: "walk" },
-      "taxi",
-    );
-    expect(text.main).toBe("650 m · 9 min walk");
+  it("doesn't queue requests while the phone knows it's offline", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const f = vi.fn(async () => osrm(1, 1));
+    expect(await getWalk(a, b, { fetchImpl: f as unknown as typeof fetch })).toBeNull();
+    expect(f).not.toHaveBeenCalled();
+    online.mockRestore();
+    expect(await getWalk(a, b, { fetchImpl: f as unknown as typeof fetch })).not.toBeNull();
   });
-  it("says Grab only where Grab runs", () => {
-    const leg = {
-      straightKm: 3,
-      routeKm: 3.8,
-      minutes: 50,
-      carMinutes: 14,
-      source: "route",
-      verdict: "ride",
-    } as const;
-    expect(legText(leg, "Grab").main).toContain("3.8 km · ~14 min drive");
-    expect(legText(leg, "Grab").hint).toBe("book a Grab");
-    expect(legText(leg, "taxi").hint).toBe("take a taxi");
-  });
-  it("labels the straight-line fallback and gives no time", () => {
-    const text = legText(
-      { straightKm: 1.4, source: "straight-line", verdict: "likely-ride" },
-      "taxi",
-    );
-    expect(text.main).toBe("≈ 1.4 km straight line — route unavailable");
-    expect(text.main).not.toMatch(/min/);
+
+  it("writes nothing down about a way from where the phone is, nor after signing out", async () => {
+    const fetchImpl = vi.fn(async () => osrm(0.5, 7)) as unknown as typeof fetch;
+    await getWalk(a, b, { fetchImpl, keep: false });
+    await getWalk(a, b, { fetchImpl, keep: false });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem("wayfare:routes")).toBeNull();
+    await getWalk(b, a, { fetchImpl });
+    clearTripCopies();
+    await getWalk(a, far, { fetchImpl });
+    const kept = JSON.parse(localStorage.getItem("wayfare:routes")!) as object;
+    expect(Object.keys(kept)).toHaveLength(1);
   });
 });

@@ -9,6 +9,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { forgetAllCardFiles, forgetTripCards } from "@/lib/card-files";
+import { forgetSaved } from "@/lib/saved";
 import { THEME_KEY } from "@/lib/theme";
 import type {
   ChecklistItem,
@@ -574,6 +575,7 @@ function defaults(type: EntityType): Record<string, unknown> {
         time: null,
         notes: null,
         done: false,
+        travel: null,
         position: 0,
       };
     case "day":
@@ -583,6 +585,7 @@ function defaults(type: EntityType): Record<string, unknown> {
         destinationId: null,
         label: null,
         startPlaceId: null,
+        ride: null,
         position: 0,
       };
     case "destination":
@@ -691,6 +694,7 @@ export function clearTripCopies() {
       window.localStorage.removeItem(key);
   }
   forgetAllCardFiles();
+  forgetSaved();
 }
 
 export function __resetStoresForTests() {

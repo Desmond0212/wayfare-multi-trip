@@ -79,6 +79,12 @@ export function rowToEntity(row: Record<string, unknown>): Record<string, unknow
       } catch {
         out["branches"] = [];
       }
+    } else if (column === "travel") {
+      try {
+        out["travel"] = typeof value === "string" ? JSON.parse(value) : null;
+      } catch {
+        out["travel"] = null;
+      }
     } else out[camel(column)] = value;
   }
   return out;
@@ -98,7 +104,7 @@ function parseCurrencies(value: unknown): Record<string, string> {
 
 function sqlValue(value: unknown): unknown {
   if (typeof value === "boolean") return value ? 1 : 0;
-  if (Array.isArray(value)) return JSON.stringify(value);
+  if (value !== null && typeof value === "object") return JSON.stringify(value);
   return value;
 }
 
