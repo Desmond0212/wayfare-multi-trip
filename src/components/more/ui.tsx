@@ -75,7 +75,12 @@ export function Section({
   return (
     <section
       aria-labelledby={id}
-      className={cn("rounded-2xl border border-border bg-card p-4 shadow-card", className)}
+      // Takes the keyboard when the button it was on goes away (see ConfirmButton).
+      tabIndex={-1}
+      className={cn(
+        "rounded-2xl border border-border bg-card p-4 shadow-card outline-none",
+        className,
+      )}
     >
       {title && (
         // The margin keeps a heading that is linked to clear of the phone's clock.
@@ -139,7 +144,7 @@ export function ConfirmButton({
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  // Where the keyboard goes back to: the button, or the sheet it was in when it went with its row.
+  // Where the keyboard goes back to: the button, or the sheet or card it was in when it went.
   const button = useRef<HTMLButtonElement>(null);
   const around = useRef<HTMLElement | null>(null);
   return (
@@ -151,7 +156,8 @@ export function ConfirmButton({
         disabled={disabled}
         aria-label={label}
         onClick={() => {
-          around.current = button.current?.closest<HTMLElement>("[role=dialog]") ?? null;
+          around.current =
+            button.current?.closest<HTMLElement>("[role=dialog], section[tabindex]") ?? null;
           setOpen(true);
         }}
       >
@@ -159,7 +165,7 @@ export function ConfirmButton({
       </button>
       <AlertDialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
         <AlertDialogContent
-          className="max-w-[calc(var(--page-width)-2rem)] rounded-2xl sm:max-w-md"
+          className="max-h-[calc(var(--page-height)-2rem)] max-w-[calc(var(--page-width)-2rem)] overflow-y-auto rounded-2xl sm:max-w-md"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             (button.current ?? around.current)?.focus({ preventScroll: true });

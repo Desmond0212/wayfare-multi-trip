@@ -46,6 +46,9 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   `src/lib/members.ts`): only that person chooses the admins, removes one, or deletes the trip. It is
   whoever `trip.created_by` names, so a change that takes an admin away ends with `settleAdmins`. Ask
   `mayManage()` before showing a control. Why: the owner wants the first admin to choose the others.
+- Who may come in, stay or be an admin is part of the write itself (`stepDown`, `createLink`,
+  `acceptInvite`), not only checked before it. Why: a request sent in the same moment as a removal must
+  not undo it (`group-races.test.ts`).
 - When the server says a trip is closed (404 `trip-not-found`), its copy on the device goes too.
   Only a guest's own stars and walking limit stay, for a new link or for when they join.
 - On the device a trip seen through a view-only link is `trip.guest` (also for somebody signed in who

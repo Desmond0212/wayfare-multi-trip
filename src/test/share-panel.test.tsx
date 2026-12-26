@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Member } from "@/lib/model";
@@ -50,7 +50,7 @@ vi.mock("@/lib/trip-store", () => ({
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
-const { SharePanel } = await import("@/components/share/SharePanel");
+const { LeaveButton, SharePanel } = await import("@/components/share/SharePanel");
 const { JoinInvite } = await import("@/components/share/JoinInvite");
 const { HttpError } = await import("@/lib/api-client");
 const { guestLink } = await import("@/lib/guest-links");
@@ -217,6 +217,29 @@ describe("Share", () => {
     expect(screen.queryByDisplayValue(/join/)).toBeNull();
   });
 
+  it("drops a link another admin turned off while the page is open", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      localStorage.setItem("wayfare:links:t1", JSON.stringify({ viewer: "a".repeat(43) }));
+      wrap(
+        <SharePanel
+          tripId="t1"
+          title="Kyoto"
+          members={members}
+          myRole="owner"
+          myUserId="u-owner"
+        />,
+      );
+      expect(await screen.findByDisplayValue(/join/)).toBeVisible();
+      await waitFor(() => expect(api.listInviteLinks).toHaveBeenCalledTimes(1));
+      api.listInviteLinks.mockResolvedValue({ links: [] });
+      await vi.advanceTimersByTimeAsync(10_500);
+      await waitFor(() => expect(screen.queryByDisplayValue(/join/)).toBeNull());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps showing its link when it can't be checked", async () => {
     localStorage.setItem("wayfare:links:t1", JSON.stringify({ viewer: "a".repeat(43) }));
     api.previewInvite.mockRejectedValue(new TypeError("Failed to fetch"));
@@ -315,6 +338,48 @@ describe("Share", () => {
       expect(mine.getAllByRole("button").map((b) => b.textContent)).toEqual([
         "Stop being an admin",
       ]);
+    });
+
+    it("tells the last admin why they can't step down or leave", async () => {
+      const refused = new HttpError(400, "last-admin");
+      const why = "You're the only admin now. Make somebody else an admin first.";
+      api.setMemberRole.mockRejectedValue(refused);
+      panel(admins, "u-owner");
+      await say(row(/Olive Owner/), "Stop being an admin");
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(why));
+      cleanup();
+      vi.clearAllMocks();
+      api.leaveTrip.mockRejectedValue(refused);
+      wrap(<LeaveButton tripId="t1" successor="Eddie Editor" />);
+      fireEvent.click(screen.getByRole("button", { name: "Leave trip" }));
+      const dialog = await screen.findByRole("alertdialog");
+      expect(dialog).toHaveTextContent("Eddie Editor becomes the main admin.");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Leave trip" }));
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(why));
+      expect(refresh).toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it("keeps the keyboard in the list when the button it was on goes away", async () => {
+      api.setMemberRole.mockResolvedValue({ linksOff: [] });
+      const view = panel(members, "u-owner");
+      fireEvent.click(row("Eddie Editor").getByRole("button", { name: "Make admin" }));
+      const dialog = await screen.findByRole("alertdialog");
+      refresh.mockImplementationOnce(() =>
+        view.rerender(
+          <QueryClientProvider client={new QueryClient()}>
+            <SharePanel
+              tripId="t1"
+              title="Kyoto"
+              members={admins}
+              myRole="owner"
+              myUserId="u-owner"
+            />
+          </QueryClientProvider>,
+        ),
+      );
+      fireEvent.click(within(dialog).getByRole("button", { name: "Make admin" }));
+      await waitFor(() => expect(screen.getByRole("region", { name: "People (3)" })).toHaveFocus());
     });
 
     it("says so when they were dismissed in the meantime", async () => {

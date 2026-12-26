@@ -146,7 +146,7 @@ yourself changes no links. What a person added to the plan stays.
 
 A view-only link opens the trip for someone who isn't signed in, on the same screens: home, map,
 places and plan. They see the dates, plan, places with their notes, the group's photos and the
-name of the admin who sent the link. They don't see who else is on the trip, comments, checklists, arrival cards or
+name of the admin who sent the link (the main admin's, once that person has left). They don't see who else is on the trip, comments, checklists, arrival cards or
 anything deleted, and the server doesn't send it. ★ and the walking limit work, kept on their
 device. Money is shown in the currency of the country their device is set to. "Sign in to join" makes
 them a member who can view, so they're in the group from then on, and their ★ and walking limit

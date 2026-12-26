@@ -12,6 +12,9 @@ export const linksQuery = (tripId: string) => ({
   queryFn: () => listInviteLinks(tripId),
 });
 
+/** Another admin was there when the screen was drawn, and has gone since. */
+export const LAST_ADMIN = "You're the only admin now. Make somebody else an admin first.";
+
 type Links = Awaited<ReturnType<typeof listInviteLinks>>;
 
 export function useGroupAdmin(tripId: string) {
@@ -37,6 +40,7 @@ export function useGroupAdmin(tripId: string) {
     } catch (error) {
       if (error instanceof HttpError && error.code === "member-not-found")
         toast(`${member.name} isn't in the group anymore.`);
+      else if (error instanceof HttpError && error.code === "last-admin") toast.error(LAST_ADMIN);
       else if (error instanceof HttpError && error.status === 403)
         toast.error("You can't do that anymore. The group's admins have changed.");
       else toast.error("That didn't go through. Check your connection and try again.");

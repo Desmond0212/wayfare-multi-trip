@@ -868,9 +868,14 @@ export async function setMemberRole(
   const current = await roleIn(db, tripId, memberId);
   if (!current) throw new TripError(404, "member-not-found");
   if (current === role) return { linksOff: [] };
+  if (memberId === adminId) {
+    // Only ever down: somebody who is being dismissed can't undo that with a request of their own.
+    if (role !== "editor") throw new TripError(403, "main-admin-only");
+    await stepDown(db, tripId, adminId);
+    return { linksOff: [] };
+  }
   const aboutAdmins = current === "owner" || role === "owner";
-  if (memberId === adminId) await requireOtherAdmin(db, tripId, adminId);
-  else if (aboutAdmins && !(await isMainAdmin(db, tripId, adminId)))
+  if (aboutAdmins && !(await isMainAdmin(db, tripId, adminId)))
     throw new TripError(403, "main-admin-only");
   const lowered = role === "viewer";
   const off = lowered ? (await linksOn(db, tripId)).filter((link) => link === "editor") : [];
@@ -914,15 +919,23 @@ async function deleteCardFiles(
   }
 }
 
-/** Admins may only go, or step down, while there is another one: they choose who that is. */
-async function requireOtherAdmin(db: D1Database, tripId: string, adminId: string) {
-  const other = await db
-    .prepare(
-      "SELECT 1 FROM trip_member WHERE trip_id = ? AND user_id != ? AND role = 'owner' LIMIT 1",
-    )
-    .bind(tripId, adminId)
-    .first();
-  if (!other) throw new TripError(400, "last-admin");
+/**
+ * Makes an admin somebody who can edit, for as long as there is another admin: the last one has to
+ * choose who that is first. Part of the change itself, so two who go at once can't both succeed.
+ */
+async function stepDown(db: D1Database, tripId: string, adminId: string) {
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE trip_member SET role = 'editor'
+         WHERE trip_id = ? AND user_id = ? AND EXISTS
+           (SELECT 1 FROM trip_member WHERE trip_id = ? AND user_id != ? AND role = 'owner')`,
+      )
+      .bind(tripId, adminId, tripId, adminId),
+    keepMainAdmin(db, tripId),
+    newVersion(db, tripId),
+  ]);
+  if ((await roleIn(db, tripId, adminId)) === "owner") throw new TripError(400, "last-admin");
 }
 
 /** Ends a membership together with the person's saved arrival cards. */
@@ -973,7 +986,7 @@ export async function leaveTrip(
   userId: string,
 ) {
   const role = await requireRole(db, tripId, userId, "viewer");
-  if (role === "owner") await requireOtherAdmin(db, tripId, userId);
+  if (role === "owner") await stepDown(db, tripId, userId);
   await endMembership(db, photosDb, tripId, userId);
 }
 
@@ -1084,7 +1097,10 @@ export async function listLinks(db: D1Database, tripId: string, adminId: string)
   return results.map((r) => ({ role: r.role, createdAt: r.created_at }));
 }
 
-/** A new link for the role; any earlier link for that role stops working. */
+/**
+ * A new link for the role; any earlier link for that role stops working. Only somebody who is still
+ * an admin at that very moment gets one: an admin who is being removed can't keep a way back in.
+ */
 export async function createLink(
   db: D1Database,
   tripId: string,
@@ -1094,16 +1110,27 @@ export async function createLink(
   await requireRole(db, tripId, adminId, "owner");
   if (role !== "editor" && role !== "viewer") throw new TripError(400, "bad-role");
   const token = randomToken(32);
+  const linkId = newId();
+  const now = Date.now();
   await db.batch([
-    linksOff(db, tripId, role),
     db
       .prepare(
-        "INSERT INTO invite_link (id, trip_id, role, token_hash, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        `INSERT INTO invite_link (id, trip_id, role, token_hash, created_by, created_at)
+         SELECT ?, trip_id, ?, ?, user_id, ? FROM trip_member
+         WHERE trip_id = ? AND user_id = ? AND role = 'owner'`,
       )
-      .bind(newId(), tripId, role, await hashToken(token), adminId, Date.now()),
+      .bind(linkId, role, await hashToken(token), now, tripId, adminId),
+    db
+      .prepare(
+        `UPDATE invite_link SET revoked_at = ?
+         WHERE trip_id = ? AND role = ? AND id != ? AND revoked_at IS NULL
+           AND EXISTS (SELECT 1 FROM invite_link WHERE id = ?)`,
+      )
+      .bind(now, tripId, role, linkId, linkId),
     // Everyone on the trip is told whether people outside the group can look.
     ...(role === "viewer" ? [newVersion(db, tripId)] : []),
   ]);
+  await requireRole(db, tripId, adminId, "owner");
   return { token, role };
 }
 
@@ -1173,29 +1200,41 @@ export async function previewInvite(db: D1Database, token: string, userId: strin
   };
 }
 
-/** Joins with the link's role; an existing member is only ever moved up, never down. */
+/**
+ * Joins with the link's role; an existing member is only ever moved up, never down. The link has to
+ * be on at that very moment: whoever is being removed can't come back with it in the same instant.
+ */
 export async function acceptInvite(db: D1Database, token: string, userId: string) {
   const invite = await findInvite(db, token);
   if (!invite) throw new TripError(404, "invite-not-found");
   const current = await roleIn(db, invite.trip_id, userId);
-  const now = Date.now();
+  const hash = await hashToken(token);
   if (!current) {
-    await db
-      .prepare(
-        // Not active yet: joining isn't editing.
-        "INSERT INTO trip_member (trip_id, user_id, role, joined_at) VALUES (?, ?, ?, ?)",
-      )
-      .bind(invite.trip_id, userId, invite.role, Date.now())
-      .run();
-    await newVersion(db, invite.trip_id).run();
+    await db.batch([
+      db
+        .prepare(
+          // Not active yet: joining isn't editing.
+          `INSERT INTO trip_member (trip_id, user_id, role, joined_at)
+           SELECT trip_id, ?, role, ? FROM invite_link WHERE token_hash = ? AND revoked_at IS NULL
+           ON CONFLICT DO NOTHING`,
+        )
+        .bind(userId, Date.now(), hash),
+      newVersion(db, invite.trip_id),
+    ]);
   } else if (ROLE_RANK[invite.role] > ROLE_RANK[current]) {
-    await db
-      .prepare("UPDATE trip_member SET role = ? WHERE trip_id = ? AND user_id = ?")
-      .bind(invite.role, invite.trip_id, userId)
-      .run();
-    await newVersion(db, invite.trip_id).run();
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE trip_member SET role = ? WHERE trip_id = ? AND user_id = ? AND role != 'owner'
+             AND EXISTS (SELECT 1 FROM invite_link WHERE token_hash = ? AND revoked_at IS NULL)`,
+        )
+        .bind(invite.role, invite.trip_id, userId, hash),
+      newVersion(db, invite.trip_id),
+    ]);
   }
-  return { tripId: invite.trip_id, role: (await roleIn(db, invite.trip_id, userId))! };
+  const role = await roleIn(db, invite.trip_id, userId);
+  if (!role) throw new TripError(404, "invite-not-found");
+  return { tripId: invite.trip_id, role };
 }
 
 // ---------- photos ----------

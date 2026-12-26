@@ -5,7 +5,7 @@ import { Copy, Link2, LogOut, Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { RemoveButton } from "@/components/share/RemoveButton";
-import { linksQuery, useGroupAdmin } from "@/components/share/use-group-admin";
+import { LAST_ADMIN, linksQuery, useGroupAdmin } from "@/components/share/use-group-admin";
 import {
   ConfirmButton,
   dangerButton,
@@ -35,7 +35,7 @@ import {
 } from "@/lib/members";
 import { forgetLinkToken, inviteUrl, rememberLinkToken, savedLinkToken } from "@/lib/invite-links";
 import type { Member, TripRole } from "@/lib/model";
-import { clearMemberCopy } from "@/lib/trip-store";
+import { clearMemberCopy, getTripStore } from "@/lib/trip-store";
 import { cn } from "@/lib/utils";
 
 const quietButton = "min-h-11 rounded-full px-3 text-sm font-semibold text-primary";
@@ -109,8 +109,10 @@ export function LeaveButton({ tripId, successor }: { tripId: string; successor?:
       onConfirm={async () => {
         try {
           await leaveTrip(tripId);
-        } catch {
-          failed();
+        } catch (error) {
+          if (error instanceof HttpError && error.code === "last-admin") toast.error(LAST_ADMIN);
+          else failed();
+          void getTripStore(tripId).refresh();
           return;
         }
         await queryClient.invalidateQueries({ queryKey: ["trips"] });
@@ -146,22 +148,26 @@ function Members({
           const busy = admin.busyId === member.userId;
           return (
             <li key={member.userId} className="py-3 first:pt-0 last:pb-0">
-              <div className="flex items-center gap-3">
+              {/* With very large text the access goes on a line of its own. */}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <UserAvatar name={member.name} url={member.avatarUrl} className="size-10" />
-                <p className="min-w-0 flex-1 truncate font-medium">
+                <p className="min-w-16 flex-1 truncate font-medium">
                   {member.name}
                   {isMe && <span className="text-muted-foreground"> (you)</span>}
                 </p>
                 {!may.access && (
-                  <RoleChip role={member.role} main={isMarkedMain(members, member)} />
+                  <span className="ml-auto flex shrink-0">
+                    <RoleChip role={member.role} main={isMarkedMain(members, member)} />
+                  </span>
                 )}
               </div>
               {(may.access || may.admin || may.remove || mayStepDown) && (
                 <div
                   className={cn(
                     "mt-2 flex flex-wrap items-center gap-2",
-                    // In line with the name: a button without an outline starts further in.
-                    may.access ? "pl-[3.25rem]" : "-mt-1 pl-10",
+                    // In line with the name: a button without an outline starts further in. Very
+                    // large text needs the width more.
+                    may.access ? "pl-[min(3.25rem,52px)]" : "-mt-1 pl-[min(2.5rem,40px)]",
                   )}
                 >
                   {may.access && (
@@ -248,13 +254,14 @@ const LINK_TEXT: Record<LinkRole, { title: string; body: string; share: string }
   },
   viewer: {
     title: "View only",
-    body: "Anyone with this link can see the plan, places, notes, photos and your name, without signing in. They don't see the group, comments, checklists or arrival cards.",
+    body: "Anyone with this link can see the plan, places, notes, photos and the name of the admin who made it, without signing in. They don't see the group, comments, checklists or arrival cards.",
     share: "See",
   },
 };
 
 function InviteLinks({ tripId, title }: { tripId: string; title: string }) {
-  const links = useQuery(linksQuery(tripId));
+  // Another admin may turn a link off, or make a new one, while this is on the screen.
+  const links = useQuery({ ...linksQuery(tripId), refetchInterval: 10_000 });
   return (
     <Section
       title="Invite links"
