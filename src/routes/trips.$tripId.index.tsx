@@ -22,7 +22,7 @@ function TripHome() {
   const countries = [...new Set(trip.destinations.map((d) => d.countryCode))];
 
   return (
-    <div className="px-4 pb-6 pt-[calc(1rem+env(safe-area-inset-top))] sm:px-6">
+    <div className="px-4 pb-6 pt-[calc(1rem+var(--safe-top))] sm:px-6">
       <div className="fold-split grid gap-4 sm:grid-cols-2 sm:gap-6">
         <div className="min-w-0 space-y-4">
           <TripHero today={today} />

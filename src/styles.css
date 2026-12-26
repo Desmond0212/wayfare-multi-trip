@@ -9,6 +9,7 @@
 @source "../src";
 @import "tw-animate-css";
 @import "./weather-motion.css";
+@import "./screen-edges.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -245,7 +246,7 @@
 }
 
 @utility pt-safe {
-  padding-top: env(safe-area-inset-top);
+  padding-top: var(--safe-top);
 }
 
 @utility no-scrollbar {
@@ -449,12 +450,21 @@ html[data-map-full] [data-bottom-nav] {
 /*
  * Foldables. Folded, they are phones (< 640 px) and get the phone layout. Unfolded, two-pane
  * screens use `.fold-split` grids. When the device reports its hinge (Viewport Segments API),
- * each pane sits on its own side of the fold instead of across it.
+ * the gap between the panes sits on the fold, so neither runs across it. The fold is in the middle
+ * of the screen; the panes aren't when something takes space on one side only.
  */
 @media (horizontal-viewport-segments: 2) {
   .fold-split {
-    grid-template-columns: env(viewport-segment-width 0 0) env(viewport-segment-width 1 0) !important;
-    column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0)) !important;
+    --fold-gap: max(
+      env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0),
+      var(--split-gap, 1.5rem)
+    );
+    grid-template-columns:
+      calc(
+        (100% + var(--bar-right) - var(--bar-left) - var(--tabs-left, 0px) - var(--fold-gap)) / 2
+      )
+      minmax(0, 1fr) !important;
+    column-gap: var(--fold-gap) !important;
   }
   .fold-hide-on-split {
     display: none !important;

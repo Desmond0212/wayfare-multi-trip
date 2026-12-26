@@ -149,7 +149,7 @@ export function ArrivalScreen({
   return (
     <div className="mx-auto max-w-5xl pb-6">
       {!wide && country ? (
-        <div className="px-5 pt-[calc(1rem+env(safe-area-inset-top))]">
+        <div className="px-5 pt-[calc(1rem+var(--safe-top))]">
           <Link
             to="/trips/$tripId/arrival"
             params={{ tripId }}

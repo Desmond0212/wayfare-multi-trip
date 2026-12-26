@@ -140,7 +140,7 @@ export function NewTripWizard({ me }: { me: Me }) {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-5 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))]">
+    <div className="mx-auto max-w-5xl px-5 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-[calc(1rem+var(--safe-top))]">
       <Link
         to="/"
         className="-ml-2 inline-flex min-h-11 items-center gap-1 px-2 text-sm font-medium text-muted-foreground"

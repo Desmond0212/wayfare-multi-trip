@@ -12,7 +12,7 @@ function JoinScreen() {
   return (
     <RequireSignIn>
       {() => (
-        <div className="mx-auto max-w-lg px-5 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-[calc(1.25rem+env(safe-area-inset-top))]">
+        <div className="mx-auto max-w-lg px-5 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-[calc(1.25rem+var(--safe-top))]">
           <h1 className="mb-4 font-display text-3xl font-semibold tracking-tight">Join a trip</h1>
           <JoinInvite token={token} />
         </div>

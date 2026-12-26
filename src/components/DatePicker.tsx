@@ -335,8 +335,8 @@ function Picker({
         sideOffset={8}
         aria-label={title}
         className={cn(
-          "w-auto max-w-[calc(100vw-2rem)] rounded-2xl border-border bg-card p-4 shadow-xl",
-          wide ? "min-w-[38rem]" : "min-w-[19rem]",
+          "w-auto max-w-[calc(var(--page-width)-2rem)] rounded-2xl border-border bg-card p-4 shadow-xl",
+          wide ? "min-w-[min(38rem,calc(var(--page-width)-2rem))]" : "min-w-[19rem]",
         )}
       >
         {children}
