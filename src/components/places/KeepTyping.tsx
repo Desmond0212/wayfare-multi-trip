@@ -52,6 +52,16 @@ export function useForget() {
   );
 }
 
+/** What scrolls the fields: the sheet, or the pane beside the list. */
+function scrollerOf(box: HTMLElement): HTMLElement | null {
+  let at = box.parentElement;
+  while (at && !/auto|scroll/.test(getComputedStyle(at).overflowY)) at = at.parentElement;
+  return at;
+}
+
+/** Where they were in the fields: the one being typed in, or else the first one in sight. */
+type Spot = { index: number; typing: boolean; cursor: number | null; top: number };
+
 /** Goes around the fields. The one being typed in is found again, with the cursor where it was. */
 export function KeepField({ children }: { children: ReactNode }) {
   const values = useContext(Kept);
@@ -61,26 +71,50 @@ export function KeepField({ children }: { children: ReactNode }) {
     const around = box.current;
     if (!values || !around) return;
     const fields = () => [...around.querySelectorAll<TextField>("input, textarea, select")];
-    const last = values.get("field") as { index: number; cursor: number | null } | undefined;
-    const field = last && fields()[last.index];
-    if (field) {
+    const topIn = (field: Element, scroller: Element) =>
+      field.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+
+    const spot = values.get("field") as Spot | undefined;
+    const field = spot && fields()[spot.index];
+    if (field && spot.typing) {
       field.focus({ preventScroll: true });
       // Only text fields have a cursor to put back.
-      if (last.cursor !== null && "setSelectionRange" in field)
-        field.setSelectionRange(last.cursor, last.cursor);
+      if (spot.cursor !== null && "setSelectionRange" in field)
+        field.setSelectionRange(spot.cursor, spot.cursor);
       field.scrollIntoView?.({ block: "center" });
+    } else {
+      // A sheet puts the cursor in its first control. For a form that's the name, all selected:
+      // one key would replace it. The box takes the focus instead.
+      const first = around.querySelector("a, button, input, textarea, select");
+      if (first?.matches("input, textarea, select") && around.closest("[role=dialog]"))
+        around.focus({ preventScroll: true });
+      const scroller = field && scrollerOf(around);
+      if (scroller) scroller.scrollTop += topIn(field, scroller) - spot.top;
     }
+
     return () => {
-      const index = fields().findIndex((f) => f === document.activeElement);
-      const left = fields()[index];
-      if (left)
-        values.set("field", {
-          index,
-          cursor: "selectionStart" in left ? left.selectionStart : null,
-        });
-      else values.delete("field");
+      const all = fields();
+      const typing = all.findIndex((f) => f === document.activeElement);
+      const scroller = scrollerOf(around);
+      const inSight = (f: Element) => {
+        const top = scroller ? topIn(f, scroller) : -1;
+        return top >= 0 && top < scroller!.clientHeight;
+      };
+      const index = typing >= 0 ? typing : all.findIndex(inSight);
+      const left = all[index];
+      if (!left) return void values.delete("field");
+      values.set("field", {
+        index,
+        typing: typing >= 0,
+        cursor: "selectionStart" in left ? left.selectionStart : null,
+        top: scroller ? topIn(left, scroller) : 0,
+      } satisfies Spot);
     };
   }, [values]);
 
-  return <div ref={box}>{children}</div>;
+  return (
+    <div ref={box} tabIndex={-1} className="outline-none">
+      {children}
+    </div>
+  );
 }

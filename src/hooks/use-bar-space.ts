@@ -21,13 +21,20 @@ function read(): string {
   return EDGES.map((edge) => parseFloat(style.getPropertyValue(edge)) || 0).join();
 }
 
+type BarSpace = { top: number; right: number; left: number };
+
+function parse(edges: string): BarSpace {
+  const [top = 0, right = 0, left = 0] = edges.split(",").map(Number);
+  return { top, right, left };
+}
+
+/** The same at this moment, for a script that measures once. */
+export const barSpace = (): BarSpace => parse(read());
+
 /**
  * How far menus and pop-ups keep from each edge. They're placed by script, which can't see CSS
  * insets, so without this one near the side would open under an iPhone Duo's clock.
  */
-export function useBarSpace(): { top: number; right: number; left: number } {
-  const [top = 0, right = 0, left = 0] = useSyncExternalStore(onChange, read, () => "")
-    .split(",")
-    .map(Number);
-  return { top, right, left };
+export function useBarSpace(): BarSpace {
+  return parse(useSyncExternalStore(onChange, read, () => ""));
 }

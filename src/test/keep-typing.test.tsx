@@ -11,7 +11,7 @@ const market = makePlace({ id: "p1", name: "Market", note: "Gate 5" });
 const cafe = makePlace({ id: "p2", name: "Cafe" });
 
 /** The Places and Map screens: a sheet on a closed phone, a pane once it's opened. */
-function openPlace(place: Place | null = market) {
+function openPlace(place: Place | null = market, startWide = false) {
   const value = tripValue({ places: [market, cafe] });
   const ui = (at: Place | null, wide: boolean) => (
     <TripProvider value={value}>
@@ -26,7 +26,7 @@ function openPlace(place: Place | null = market) {
       </KeepTyping>
     </TripProvider>
   );
-  const { rerender } = render(ui(place, false));
+  const { rerender } = render(ui(place, startWide));
   return { value, show: (at: Place | null, wide: boolean) => rerender(ui(at, wide)) };
 }
 
@@ -77,6 +77,37 @@ describe("typing about a place while the phone is opened, closed or turned", () 
     expect(comment().selectionStart).toBe(8);
   });
 
+  it("never puts the cursor in the form when nobody was typing", () => {
+    // A sheet would select the whole name, and one key would then replace it for everyone.
+    const { show } = openPlace(market, true);
+    press("Edit");
+    type(note(), "Gate 5, bring cash");
+    show(market, false);
+    expect(screen.getByLabelText("Name")).not.toHaveFocus();
+    expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement);
+    expect(note()).toHaveValue("Gate 5, bring cash");
+  });
+
+  it("keeps a branch's coordinates exactly as typed", () => {
+    const { value, show } = openPlace();
+    press("Edit");
+    press("Add branch");
+    const latitude = () => screen.getByLabelText("Branch 1 latitude");
+    type(latitude(), "10.");
+    show(market, true);
+    expect(latitude()).toHaveValue("10.");
+    type(latitude(), "10.77");
+    press("Save");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Branch 1: enter both latitude and longitude as numbers, or leave both empty.",
+    );
+    expect(value.actions.updatePlace).not.toHaveBeenCalled();
+    type(screen.getByLabelText("Branch 1 longitude"), "106.7");
+    press("Save");
+    const saved = vi.mocked(value.actions.updatePlace).mock.calls[0]![1];
+    expect(saved.branches).toEqual([{ id: expect.any(String), lat: 10.77, lng: 106.7 }]);
+  });
+
   it("leaves the focus alone when nobody was typing", () => {
     const { show } = openPlace();
     show(market, true);
@@ -120,6 +151,43 @@ describe("typing about a place while the phone is opened, closed or turned", () 
     show(null, true);
     show(market, false);
     expect(comment()).toHaveValue("");
+  });
+
+  it("saves only what they changed, so it never undoes somebody else's change", () => {
+    const { value, show } = openPlace();
+    press("Edit");
+    type(note(), "Gate 5, bring cash");
+    // Meanwhile another traveller corrects the address and the opening hours.
+    show({ ...market, address: "2 Le Loi", openingHours: "Mo-Su 06:00-18:00" }, true);
+    press("Save");
+    expect(value.actions.updatePlace).toHaveBeenCalledWith("p1", { note: "Gate 5, bring cash" });
+  });
+
+  it("saves nothing when nothing changed", () => {
+    const { value } = openPlace();
+    press("Edit");
+    press("Save");
+    expect(value.actions.updatePlace).not.toHaveBeenCalled();
+    expect(comment()).toBeInTheDocument();
+  });
+
+  it("saves both halves of a moved pin, and says it's a traveller's", () => {
+    const { value } = openPlace({ ...market, lat: 10.77, lng: 106.69 });
+    press("Edit");
+    type(screen.getByLabelText("Latitude"), "10.78");
+    press("Save");
+    expect(value.actions.updatePlace).toHaveBeenCalledWith("p1", {
+      lat: 10.78,
+      lng: 106.69,
+      factsSource: "traveller",
+      fetchedOn: expect.any(String),
+      coordinatesApproximate: false,
+    });
+  });
+
+  it("doesn't open the place over Add a place when the phone is closed", () => {
+    const text = readFileSync("src/routes/trips.$tripId.places.tsx", "utf8");
+    expect(text).toContain("<PlaceDetailsSheet place={adding ? null : selected}");
   });
 
   it.each(["places", "map"])(

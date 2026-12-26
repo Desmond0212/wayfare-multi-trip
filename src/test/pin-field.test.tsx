@@ -99,9 +99,11 @@ describe("Map pin in the place form", () => {
     expect(screen.getByTestId("pin-map")).toHaveAttribute("data-pin", "10.773106,106.700912");
 
     fireEvent.click(screen.getByRole("button", { name: "Save place" }));
-    expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "Whose Studio", lat: 10.773106, lng: 106.700912 }),
-    );
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({
+      name: "Whose Studio",
+      lat: 10.773106,
+      lng: 106.700912,
+    });
   });
 
   it("removes the pin", () => {
@@ -111,7 +113,7 @@ describe("Map pin in the place form", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove pin" }));
     expect(screen.getByText(/No pin yet/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save place" }));
-    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ lat: null, lng: null }));
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ lat: null, lng: null });
   });
 
   it("still takes typed coordinates", () => {
@@ -120,7 +122,7 @@ describe("Map pin in the place form", () => {
     fireEvent.change(screen.getByLabelText("Longitude"), { target: { value: "106.5" } });
     expect(screen.getByText("Pinned at 10.50000, 106.50000")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save place" }));
-    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ lat: 10.5, lng: 106.5 }));
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ lat: 10.5, lng: 106.5 });
   });
 
   it("searching a street moves the map there but never sets the pin by itself", async () => {
@@ -207,7 +209,7 @@ describe("Map pin in the place form", () => {
     expect(await screen.findByText("Pinned at 10.78010, 106.69920")).toBeInTheDocument();
     expect(screen.getByTestId("pin-map")).toHaveAttribute("data-focus", "10.7801,106.6992");
     fireEvent.click(screen.getByRole("button", { name: "Save place" }));
-    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ lat: 10.7801, lng: 106.6992 }));
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ lat: 10.7801, lng: 106.6992 });
   });
 
   it("explains when location is turned off", async () => {
@@ -257,9 +259,7 @@ describe("Map pin review fixes", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.getByText("Pinned at 10.77311, 106.70091")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save place" }));
-    expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({ lat: 10.773106, lng: 106.700912 }),
-    );
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ lat: 10.773106, lng: 106.700912 });
   });
 
   it("never sends the pin (maybe where the traveller stands) with a street search", async () => {

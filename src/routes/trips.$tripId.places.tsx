@@ -154,7 +154,8 @@ function PlacesScreen() {
         ) : (
           <>
             {list}
-            <PlaceDetailsSheet place={selected} onClose={() => open(undefined)} />
+            {/* Not over "Add a place", when the phone is closed while they fill that in. */}
+            <PlaceDetailsSheet place={adding ? null : selected} onClose={() => open(undefined)} />
           </>
         )}
       </KeepTyping>

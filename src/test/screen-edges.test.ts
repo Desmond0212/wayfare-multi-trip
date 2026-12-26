@@ -187,6 +187,16 @@ describe("screens and panels stay clear of it", () => {
     expect(low.filter(({ value }) => !value.includes("--floor"))).toEqual([]);
   });
 
+  it("is left free by the error screen, which stands in for the whole app", () => {
+    const root = readFileSync("src/routes/__root.tsx", "utf8");
+    const screen = root
+      .slice(root.indexOf("function ErrorComponent"))
+      .match(/className="([^"]*)"/)!;
+    expect(screen[1]).toMatch(
+      /pl-\[calc\(1rem\+var\(--bar-left\)\)\] pr-\[calc\(1rem\+var\(--bar-right\)\)\]/,
+    );
+  });
+
   it("sheets do on whichever side they open", () => {
     const sides = [
       ...textOf("ui/sheet.tsx").matchAll(/^\s+(top|bottom|left|right):\s+"([^"]*)"/gm),

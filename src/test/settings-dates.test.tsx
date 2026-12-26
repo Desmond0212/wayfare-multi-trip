@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { gapToField } from "@/components/DatePicker";
 import { SettingsScreen } from "@/components/more/SettingsScreen";
 import { shiftedDayDates } from "@/lib/trip-dates";
 import { day, renderInTrip, snapshot } from "@/test/plan-fixtures";
@@ -60,9 +61,15 @@ describe("trip settings dates", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getAllByRole("grid")).toHaveLength(months);
     expect(within(dialog).getByRole("button", { name: "Done" })).toBeInTheDocument();
-    // A sheet from the bottom always has the whole height; a pop-up only what's under its field.
+    // A sheet from the bottom always has the whole height; a pop-up may cover its field for it.
     const popUp = !!dialog.closest("[data-radix-popper-content-wrapper]");
     expect(popUp).toBe(months === 2);
+  });
+
+  it("covers its field rather than lose a week when there's too little room beside it", () => {
+    expect(gapToField(600, 458)).toBe(8);
+    expect(gapToField(474, 458)).toBe(8);
+    expect(gapToField(300.5, 458)).toBe(-166);
   });
 
   it("picks new dates on the calendar and moves the days with the first day", async () => {

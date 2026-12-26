@@ -5,9 +5,17 @@
  * sideways a month is as high as the screen, so there the buttons go beside it (`low:`).
  */
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { barSpace } from "@/hooks/use-bar-space";
 import { useIsLow, useIsWide } from "@/hooks/use-wide";
 import {
   addDays,
@@ -198,8 +206,7 @@ function RangePanel({
         }}
       />
 
-      {/* On an open foldable the last weeks can be past the end of the screen: Done stays in sight. */}
-      <div className="flex items-center gap-2 border-t border-border pt-3 sm:sticky sm:-bottom-4 sm:-mx-4 sm:-mb-4 sm:bg-card sm:px-4 sm:pb-4 low:static low:m-0 low:flex-wrap low:border-0 low:bg-transparent low:p-0">
+      <div className="flex items-center gap-2 border-t border-border pt-3 low:flex-wrap low:border-0 low:p-0">
         <p
           className="min-w-0 flex-1 text-sm low:basis-full text-muted-foreground"
           aria-live="polite"
@@ -308,7 +315,19 @@ export function DateField({
 const besideClass =
   "space-y-3 low:grid low:grid-cols-[11rem_minmax(0,1fr)] low:grid-rows-[auto_1fr] low:gap-x-6 low:gap-y-3 low:space-y-0";
 
-/** A popover under the field on wide screens, a bottom sheet on phones. */
+/** From the calendar to its field, and at least that to the edge of the screen. */
+const GAP = 8;
+
+/** Less than none where the calendar is higher than the room beside its field. */
+export function gapToField(room: number, calendar: number): number {
+  return Math.min(GAP, Math.floor(room - calendar - GAP));
+}
+
+/**
+ * A popover under the field on wide screens, a bottom sheet on phones. On an open foldable or in a
+ * low window only a week or two would fit beside the field, so there the popover covers it: the
+ * dates are in the popover as well.
+ */
 function Picker({
   open,
   onClose,
@@ -326,6 +345,17 @@ function Picker({
 }) {
   const isWide = useIsWide();
   const isLow = useIsLow();
+  const field = useRef<HTMLDivElement>(null);
+  const [gap, setGap] = useState(GAP);
+  /** Measured when the calendar opens, before it shows. */
+  const measure = useCallback((popover: HTMLDivElement | null) => {
+    if (!popover || !field.current) return;
+    const { top, bottom } = field.current.getBoundingClientRect();
+    const under = document.documentElement.clientHeight - bottom;
+    const borders = popover.offsetHeight - popover.clientHeight;
+    setGap(gapToField(Math.max(under, top - barSpace().top), popover.scrollHeight + borders));
+  }, []);
+
   if (!isWide || isLow) {
     return (
       <>
@@ -351,11 +381,12 @@ function Picker({
   return (
     <Popover open={open} onOpenChange={(next) => !next && onClose()}>
       <PopoverAnchor asChild>
-        <div>{anchor}</div>
+        <div ref={field}>{anchor}</div>
       </PopoverAnchor>
       <PopoverContent
+        ref={measure}
         align="start"
-        sideOffset={8}
+        sideOffset={gap}
         aria-label={title}
         className={cn(
           "w-auto max-w-[calc(var(--page-width)-2rem)] rounded-2xl border-border bg-card p-4 shadow-xl",

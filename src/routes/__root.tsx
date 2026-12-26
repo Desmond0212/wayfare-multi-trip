@@ -44,7 +44,8 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
   return (
-    <div className="flex min-h-[70svh] items-center justify-center px-4">
+    // It stands in for the whole app, so nothing else keeps it off the side status bar.
+    <div className="flex min-h-[70svh] items-center justify-center pl-[calc(1rem+var(--bar-left))] pr-[calc(1rem+var(--bar-right))]">
       <div className="max-w-md text-center">
         <h1 className="text-xl font-semibold">This page didn&apos;t load</h1>
         <p className="mt-2 text-sm text-muted-foreground">

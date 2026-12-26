@@ -18,7 +18,7 @@ import { ExternalLink } from "@/components/ExternalLink";
 import { AddToPlanButton } from "@/components/places/AddToPlanButton";
 import { KeepField, useForget, useKept } from "@/components/places/KeepTyping";
 import { PlaceComments } from "@/components/places/PlaceComments";
-import { PlaceForm, valuesFromPlace, type PlaceFormValues } from "@/components/places/PlaceForm";
+import { FACT_FIELDS, PlaceForm, valuesFromPlace } from "@/components/places/PlaceForm";
 import { PhotoUploadButton, PlacePhotos } from "@/components/places/PlacePhotos";
 import { StarButton } from "@/components/places/StarButton";
 import { useTrip } from "@/components/trip/TripContext";
@@ -78,19 +78,6 @@ function Fact({
   );
 }
 
-/** Which of a place's facts the traveller changed, so the source can say "Added by a traveller". */
-function changedFacts(place: Place, values: PlaceFormValues): boolean {
-  return (
-    place.address !== values.address ||
-    place.openingHours !== values.openingHours ||
-    place.website !== values.website ||
-    place.phone !== values.phone ||
-    place.priceRange !== values.priceRange ||
-    place.lat !== values.lat ||
-    place.lng !== values.lng
-  );
-}
-
 /** A place's facts, buttons and comments, or the form to change them. */
 export function PlaceDetails(props: { place: Place; onClose?: () => void }) {
   return (
@@ -145,17 +132,19 @@ function Details({ place, onClose }: { place: Place; onClose?: () => void }) {
           destinations={trip.destinations}
           submitLabel="Save"
           onCancel={stopEditing}
-          onSubmit={(values) => {
-            const factsChanged = changedFacts(place, values);
+          onSubmit={(_, changed) => {
+            // A typed fact is the traveller's, so the source says "Added by a traveller".
+            const factsChanged = FACT_FIELDS.some((field) => field in changed);
             // "Pin is approximate" is about the pin: only a moved or removed pin clears it.
-            const pinChanged = values.lat !== place.lat || values.lng !== place.lng;
-            actions.updatePlace(place.id, {
-              ...values,
-              ...(factsChanged
-                ? { factsSource: "traveller" as const, fetchedOn: todayIsoDate() }
-                : {}),
-              ...(pinChanged ? { coordinatesApproximate: false } : {}),
-            });
+            const pinChanged = "lat" in changed;
+            if (Object.keys(changed).length > 0)
+              actions.updatePlace(place.id, {
+                ...changed,
+                ...(factsChanged
+                  ? { factsSource: "traveller" as const, fetchedOn: todayIsoDate() }
+                  : {}),
+                ...(pinChanged ? { coordinatesApproximate: false } : {}),
+              });
             stopEditing();
             toast.success("Saved");
           }}

@@ -31,7 +31,7 @@ export interface PlaceFormValues {
 }
 
 /** Facts a traveller vouches for when they type them; editing one changes the place's source. */
-export const FACT_FIELDS = [
+export const FACT_FIELDS: readonly (keyof PlaceFormValues)[] = [
   "address",
   "openingHours",
   "website",
@@ -39,7 +39,7 @@ export const FACT_FIELDS = [
   "priceRange",
   "lat",
   "lng",
-] as const;
+];
 
 export function emptyPlaceValues(destinationId: string | null): PlaceFormValues {
   return {
@@ -139,6 +139,87 @@ export function withoutEmpty(branch: BranchPatch & { id: string }): PlaceBranch 
 const text = (value: string | null | undefined) => value ?? "";
 const orNull = (value: string) => (value.trim() ? value.trim() : null);
 
+/** A pin is two boxes of text while it's typed; "10." isn't a number yet. */
+type PinText = { latText: string; lngText: string };
+type BranchDraft = PlaceBranch & PinText;
+type Draft = Omit<PlaceFormValues, "website" | "sourceUrl" | "lat" | "lng" | "branches"> &
+  PinText & { websiteText: string; sourceText: string; branches: BranchDraft[] };
+
+function draftOf({ website, sourceUrl, lat, lng, branches, ...rest }: PlaceFormValues): Draft {
+  return {
+    ...rest,
+    websiteText: text(website),
+    sourceText: text(sourceUrl),
+    latText: lat === null ? "" : String(lat),
+    lngText: lng === null ? "" : String(lng),
+    branches: branches.map((b) => {
+      // Half a pin points nowhere, so an old one starts empty.
+      const whole = b.lat !== undefined && b.lng !== undefined;
+      return {
+        ...b,
+        latText: whole ? String(b.lat) : "",
+        lngText: whole ? String(b.lng) : "",
+      };
+    }),
+  };
+}
+
+/** The values to save, and the first thing that's wrong with them. */
+function valuesOf(v: Draft): { values: PlaceFormValues; error: string | null } {
+  let error: string | null = null;
+  const wrong = (message: string) => void (error ??= message);
+  const pinOf = (typed: PinText, where: string) => {
+    const pin = cleanPin(typed.latText, typed.lngText);
+    if (pin !== "invalid") return pin;
+    wrong(`${where} both latitude and longitude as numbers, or leave both empty.`);
+    return { lat: null, lng: null };
+  };
+  if (!v.name.trim()) wrong("Give the place a name.");
+  const pin = pinOf(v, "Enter");
+  const website = v.websiteText.trim() ? cleanUrl(v.websiteText) : null;
+  if (v.websiteText.trim() && !website) wrong("The website isn't a web address.");
+  const sourceUrl = v.sourceText.trim() ? cleanUrl(v.sourceText) : null;
+  if (v.sourceText.trim() && !sourceUrl) wrong("The source link isn't a web address.");
+  const branches = v.branches.map(({ latText, lngText, ...b }, index) => {
+    const { lat, lng } = pinOf({ latText, lngText }, `Branch ${index + 1}: enter`);
+    return withoutEmpty({
+      ...b,
+      name: b.name?.trim(),
+      address: b.address?.trim(),
+      lat: lat ?? undefined,
+      lng: lng ?? undefined,
+    });
+  });
+  const values: PlaceFormValues = {
+    name: v.name.trim().slice(0, 160),
+    altName: orNull(text(v.altName)),
+    category: v.category,
+    destinationId: v.destinationId,
+    note: orNull(text(v.note)),
+    address: orNull(text(v.address)),
+    openingHours: orNull(text(v.openingHours)),
+    website,
+    phone: orNull(text(v.phone)),
+    priceRange: orNull(text(v.priceRange)),
+    sourceUrl,
+    ...pin,
+    branches,
+  };
+  return { values, error };
+}
+
+/** Only what they changed. The rest may be older than what somebody else has saved since. */
+function changedSince(before: PlaceFormValues, now: PlaceFormValues): Partial<PlaceFormValues> {
+  const same = (key: keyof PlaceFormValues) =>
+    JSON.stringify(before[key]) === JSON.stringify(now[key]);
+  // Half of one pin and half of another would be a place that doesn't exist.
+  const pinMoved = !same("lat") || !same("lng");
+  const keys = (Object.keys(now) as (keyof PlaceFormValues)[]).filter((key) =>
+    key === "lat" || key === "lng" ? pinMoved : !same(key),
+  );
+  return Object.fromEntries(keys.map((key) => [key, now[key]]));
+}
+
 export function PlaceForm({
   initial,
   destinations,
@@ -151,23 +232,19 @@ export function PlaceForm({
   initial: PlaceFormValues;
   destinations: Destination[];
   submitLabel: string;
-  onSubmit: (values: PlaceFormValues) => void;
+  /** `changed` is the part that's different from what the form opened with. */
+  onSubmit: (values: PlaceFormValues, changed: Partial<PlaceFormValues>) => void;
   onCancel: () => void;
   /** Show the map for setting the pin straight away (the free map didn't know the place). */
   openMap?: boolean;
   /** Where the pasted link pointed; the map opens there, but only a tap sets the pin. */
   mapLookAt?: LinkSpot | null;
 }) {
-  const [v, setV] = useKept("edit:form", {
-    ...initial,
-    websiteText: text(initial.website),
-    sourceText: text(initial.sourceUrl),
-    latText: initial.lat === null ? "" : String(initial.lat),
-    lngText: initial.lng === null ? "" : String(initial.lng),
-  });
+  const [v, setV] = useKept("edit:form", draftOf(initial));
+  const [opened] = useKept("edit:opened", draftOf(initial));
   const [error, setError] = useState<string | null>(null);
   const [byNumbers, setByNumbers] = useKept("edit:by numbers", false);
-  const set = (patch: Partial<typeof v>) => setV((current) => ({ ...current, ...patch }));
+  const set = (patch: Partial<Draft>) => setV((current) => ({ ...current, ...patch }));
   const typedPin = cleanPin(v.latText, v.lngText);
   const pin =
     typedPin !== "invalid" && typedPin.lat !== null && typedPin.lng !== null
@@ -177,41 +254,13 @@ export function PlaceForm({
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!v.name.trim()) return setError("Give the place a name.");
-    const pin = cleanPin(v.latText, v.lngText);
-    if (pin === "invalid")
-      return setError("Enter both latitude and longitude as numbers, or leave both empty.");
-    const website = v.websiteText.trim() ? cleanUrl(v.websiteText) : null;
-    if (v.websiteText.trim() && !website) return setError("The website isn't a web address.");
-    const sourceUrl = v.sourceText.trim() ? cleanUrl(v.sourceText) : null;
-    if (v.sourceText.trim() && !sourceUrl) return setError("The source link isn't a web address.");
-    setError(null);
-    onSubmit({
-      name: v.name.trim().slice(0, 160),
-      altName: orNull(text(v.altName)),
-      category: v.category,
-      destinationId: v.destinationId,
-      note: orNull(text(v.note)),
-      address: orNull(text(v.address)),
-      openingHours: orNull(text(v.openingHours)),
-      website,
-      phone: orNull(text(v.phone)),
-      priceRange: orNull(text(v.priceRange)),
-      sourceUrl,
-      lat: pin.lat,
-      lng: pin.lng,
-      branches: v.branches.map((b) =>
-        withoutEmpty({ ...b, name: b.name?.trim(), address: b.address?.trim() }),
-      ),
-    });
+    const { values, error } = valuesOf(v);
+    setError(error);
+    if (!error) onSubmit(values, changedSince(valuesOf(opened).values, values));
   }
 
-  function setBranch(id: string, patch: BranchPatch) {
-    set({
-      branches: v.branches.map((b) =>
-        b.id === id ? withoutEmpty({ ...b, ...patch, id: b.id }) : b,
-      ),
-    });
+  function setBranch(id: string, patch: Partial<BranchDraft>) {
+    set({ branches: v.branches.map((b) => (b.id === id ? { ...b, ...patch } : b)) });
   }
 
   return (
@@ -413,33 +462,25 @@ export function PlaceForm({
                 aria-label={`Branch ${index + 1} latitude`}
                 placeholder="Latitude"
                 inputMode="decimal"
-                defaultValue={branch.lat ?? ""}
-                onChange={(e) => {
-                  const n = Number(e.target.value);
-                  setBranch(branch.id, {
-                    lat: e.target.value && Number.isFinite(n) && Math.abs(n) <= 90 ? n : undefined,
-                  });
-                }}
+                value={branch.latText}
+                onChange={(e) => setBranch(branch.id, { latText: e.target.value })}
               />
               <input
                 className={input}
                 aria-label={`Branch ${index + 1} longitude`}
                 placeholder="Longitude"
                 inputMode="decimal"
-                defaultValue={branch.lng ?? ""}
-                onChange={(e) => {
-                  const n = Number(e.target.value);
-                  setBranch(branch.id, {
-                    lng: e.target.value && Number.isFinite(n) && Math.abs(n) <= 180 ? n : undefined,
-                  });
-                }}
+                value={branch.lngText}
+                onChange={(e) => setBranch(branch.id, { lngText: e.target.value })}
               />
             </div>
           </div>
         ))}
         <button
           type="button"
-          onClick={() => set({ branches: [...v.branches, { id: newRowId() }] })}
+          onClick={() =>
+            set({ branches: [...v.branches, { id: newRowId(), latText: "", lngText: "" }] })
+          }
           className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-dashed border-border px-4 text-sm font-semibold"
         >
           <Plus className="size-4" aria-hidden /> Add branch
