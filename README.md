@@ -83,6 +83,8 @@ Cloudflare Pages + D1, built to cost $0.
   panes follow the hinge.
 - iPhone Duo: its clock, signal and camera are in a column down one side (a row at the top when
   it's open and upright). Every screen, bar, sheet and dialog stays clear of it.
+- Phones held sideways: the calendar shows its month beside the buttons, so both fit.
+- Opening, closing or turning the phone keeps the place that's open and anything half-typed about it.
 - 1024 px and up: the trip tabs move to a side rail.
 
 ## Run it on your computer

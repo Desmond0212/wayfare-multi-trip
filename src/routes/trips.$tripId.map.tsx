@@ -3,6 +3,7 @@ import { List, LocateFixed, Loader2 } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { LazyTripMap } from "@/components/map/LazyTripMap";
 import { mapPoints } from "@/components/map/map-points";
+import { KeepTyping } from "@/components/places/KeepTyping";
 import { PlaceCard } from "@/components/places/PlaceCard";
 import { PlaceDetails } from "@/components/places/PlaceDetails";
 import { PlaceDetailsSheet } from "@/components/places/PlaceDetailsSheet";
@@ -32,6 +33,16 @@ export const Route = createFileRoute("/trips/$tripId/map")({
 });
 
 function MapScreen() {
+  const { trip } = useTrip();
+  const place = Route.useSearch({ select: (search) => search.place });
+  return (
+    <KeepTyping of={trip.places.some((p) => p.id === place) ? place! : null}>
+      <MapPanes />
+    </KeepTyping>
+  );
+}
+
+function MapPanes() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const { tripId, trip } = useTrip();

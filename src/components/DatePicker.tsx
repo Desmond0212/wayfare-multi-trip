@@ -1,13 +1,14 @@
 /**
  * Wayfare's own calendar, used for every date in the app. A range picker for trip dates
  * (first day, then last day, with the days between shaded) and a single-date picker.
- * Wide screens get a popover (two months for ranges); phones get a bottom sheet.
+ * Wide screens get a popover (two months for ranges); phones get a bottom sheet. On a phone held
+ * sideways a month is as high as the screen, so there the buttons go beside it (`low:`).
  */
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { useIsWide } from "@/hooks/use-wide";
+import { useIsLow, useIsWide } from "@/hooks/use-wide";
 import {
   addDays,
   addMonths,
@@ -143,6 +144,7 @@ function RangePanel({
   onDone: () => void;
 }) {
   const isWide = useIsWide();
+  const isLow = useIsLow();
   const [hover, setHover] = useState<string | null>(null);
   // While choosing the last day, hovering shows the range it would make.
   const previewEnd =
@@ -151,8 +153,12 @@ function RangePanel({
   const days = draft.start && rangeEnd ? daysInRange(draft.start, rangeEnd) : null;
 
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2" role="group" aria-label="Which day you're picking">
+    <div className={besideClass}>
+      <div
+        className="grid grid-cols-2 gap-2 low:grid-cols-1"
+        role="group"
+        aria-label="Which day you're picking"
+      >
         {(["start", "end"] as const).map((which) => {
           const value = which === "start" ? draft.start : draft.end;
           return (
@@ -179,7 +185,7 @@ function RangePanel({
       </div>
 
       <Months
-        count={isWide ? 2 : 1}
+        count={isWide && !isLow ? 2 : 1}
         initial={(editing === "end" ? (draft.end ?? draft.start) : draft.start) ?? todayIso()}
         onPick={onPick}
         onHover={setHover}
@@ -192,8 +198,12 @@ function RangePanel({
         }}
       />
 
-      <div className="flex items-center gap-2 border-t border-border pt-3">
-        <p className="min-w-0 flex-1 text-sm text-muted-foreground" aria-live="polite">
+      {/* On an open foldable the last weeks can be past the end of the screen: Done stays in sight. */}
+      <div className="flex items-center gap-2 border-t border-border pt-3 sm:sticky sm:-bottom-4 sm:-mx-4 sm:-mb-4 sm:bg-card sm:px-4 sm:pb-4 low:static low:m-0 low:flex-wrap low:border-0 low:bg-transparent low:p-0">
+        <p
+          className="min-w-0 flex-1 text-sm low:basis-full text-muted-foreground"
+          aria-live="polite"
+        >
           {days
             ? `${days} day${days === 1 ? "" : "s"}`
             : draft.start
@@ -258,7 +268,10 @@ export function DateField({
   );
   return (
     <Picker open={open} onClose={() => setOpen(false)} anchor={trigger} title={title}>
-      <div className="space-y-3">
+      <div className={besideClass}>
+        <p className="hidden font-semibold low:block" aria-hidden>
+          {title}
+        </p>
         <Months
           count={1}
           initial={value ?? min ?? todayIso()}
@@ -271,7 +284,7 @@ export function DateField({
           dayState={(date) => (date === value ? "single" : null)}
         />
         {clearable && value && (
-          <div className="flex justify-end border-t border-border pt-3">
+          <div className="flex justify-end border-t border-border pt-3 low:justify-start low:border-0 low:pt-0">
             <button
               type="button"
               onClick={() => {
@@ -291,6 +304,10 @@ export function DateField({
 
 // ---------- shared ----------
 
+/** What to pick above the month, or on a phone held sideways to the left of it. */
+const besideClass =
+  "space-y-3 low:grid low:grid-cols-[11rem_minmax(0,1fr)] low:grid-rows-[auto_1fr] low:gap-x-6 low:gap-y-3 low:space-y-0";
+
 /** A popover under the field on wide screens, a bottom sheet on phones. */
 function Picker({
   open,
@@ -308,7 +325,8 @@ function Picker({
   children: ReactNode;
 }) {
   const isWide = useIsWide();
-  if (!isWide) {
+  const isLow = useIsLow();
+  if (!isWide || isLow) {
     return (
       <>
         {anchor}
@@ -316,11 +334,11 @@ function Picker({
           <SheetContent
             side="bottom"
             hideClose
-            // A foldable on its side is wide but low: scroll rather than lose the top.
-            className="max-h-[calc(var(--page-height)-0.5rem)] overflow-y-auto rounded-t-3xl px-4 pb-safe pt-3"
+            // Lower still, as in a browser on its side: scroll rather than lose the top.
+            className="max-h-[calc(var(--page-height)-0.5rem)] overflow-y-auto rounded-t-3xl px-4 pb-safe pt-3 low:mx-auto low:max-w-2xl"
           >
             <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-muted" aria-hidden />
-            <SheetTitle className="mb-3 text-base font-semibold">{title}</SheetTitle>
+            <SheetTitle className="mb-3 text-base font-semibold low:sr-only">{title}</SheetTitle>
             <SheetDescription className="sr-only">
               Use the arrow keys to move between days.
             </SheetDescription>
@@ -341,8 +359,6 @@ function Picker({
         aria-label={title}
         className={cn(
           "w-auto max-w-[calc(var(--page-width)-2rem)] rounded-2xl border-border bg-card p-4 shadow-xl",
-          // On an open foldable the last weeks can be past the end of the screen.
-          "[@media(min-height:500px)]:max-h-(--radix-popover-content-available-height) [@media(min-height:500px)]:overflow-y-auto",
           wide ? "min-w-[38rem]" : "min-w-[19rem]",
         )}
       >
@@ -425,8 +441,13 @@ function Months({
   }
 
   return (
-    <div ref={gridRef} onKeyDown={onKeyDown} onMouseLeave={() => onHover?.(null)}>
-      <div className="mb-2 flex items-center justify-between">
+    <div
+      ref={gridRef}
+      onKeyDown={onKeyDown}
+      onMouseLeave={() => onHover?.(null)}
+      className="low:col-start-2 low:row-span-2 low:row-start-1"
+    >
+      <div className="mb-2 flex items-center justify-between low:mb-0">
         <button
           type="button"
           onClick={() => setView((v) => addMonths(v, -1))}
@@ -494,7 +515,7 @@ function Months({
                         <td
                           key={date}
                           className={cn(
-                            "p-0 py-0.5",
+                            "p-0 py-0.5 low:py-px",
                             state === "between" && "bg-accent",
                             state === "start" &&
                               "bg-[linear-gradient(to_right,transparent_50%,var(--accent)_50%)]",
@@ -516,7 +537,7 @@ function Months({
                             onFocus={() => setFocus(date)}
                             onMouseEnter={() => onHover?.(date)}
                             className={cn(
-                              "relative mx-auto grid size-10 place-items-center rounded-full text-sm tabular-nums transition-colors disabled:pointer-events-none disabled:opacity-30",
+                              "relative mx-auto grid size-10 place-items-center rounded-full text-sm tabular-nums low:size-9 transition-colors disabled:pointer-events-none disabled:opacity-30",
                               state === "single" || state === "start" || state === "end"
                                 ? "bg-primary font-semibold text-primary-foreground"
                                 : state === "between"

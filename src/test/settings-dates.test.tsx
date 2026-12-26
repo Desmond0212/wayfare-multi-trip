@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsScreen } from "@/components/more/SettingsScreen";
 import { shiftedDayDates } from "@/lib/trip-dates";
 import { day, renderInTrip, snapshot } from "@/test/plan-fixtures";
@@ -23,7 +23,48 @@ describe("shiftedDayDates", () => {
   });
 });
 
+/** The queries of src/hooks/use-wide.ts, answered for a screen of this size. */
+function screenOf(width: number, height: number) {
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (query) =>
+      ({
+        matches: query.split(",").some((all) =>
+          [...all.matchAll(/\((min|max)-(width|height): ([\d.]+)px\)/g)].every(
+            ([, limit, side, px]) => {
+              const size = side === "width" ? width : height;
+              return limit === "min" ? size >= Number(px) : size <= Number(px);
+            },
+          ),
+        ),
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList,
+  );
+}
+afterEach(() => vi.restoreAllMocks());
+
 describe("trip settings dates", () => {
+  // On its side a phone is wide enough for two months, but not high enough for them and the buttons.
+  it.each([
+    ["an iPhone", 390, 844, 1],
+    ["an iPhone on its side", 844, 390, 1],
+    ["a large iPhone on its side", 956, 440, 1],
+    ["a closed Duo on its side", 678, 466, 1],
+    ["an open Duo", 951, 669, 2],
+    ["a laptop", 1280, 800, 2],
+  ])("shows on %s as many months as fit", async (_, width, height, months) => {
+    screenOf(width, height);
+    const { element } = renderInTrip(() => <SettingsScreen />, snapshot({ days }));
+    render(element);
+    fireEvent.click(await screen.findByLabelText("First day"));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getAllByRole("grid")).toHaveLength(months);
+    expect(within(dialog).getByRole("button", { name: "Done" })).toBeInTheDocument();
+    // A sheet from the bottom always has the whole height; a pop-up only what's under its field.
+    const popUp = !!dialog.closest("[data-radix-popper-content-wrapper]");
+    expect(popUp).toBe(months === 2);
+  });
+
   it("picks new dates on the calendar and moves the days with the first day", async () => {
     const { element, value } = renderInTrip(() => <SettingsScreen />, snapshot({ days }));
     render(element);

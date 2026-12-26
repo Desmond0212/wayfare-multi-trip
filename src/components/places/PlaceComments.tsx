@@ -1,5 +1,5 @@
 import { Send, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useKept } from "@/components/places/KeepTyping";
 import { UserAvatar } from "@/components/UserAvatar";
 import { useTrip } from "@/components/trip/TripContext";
 
@@ -15,7 +15,7 @@ function when(ms: number): string {
 /** Comments on a place. Everyone on the trip, viewers included, can comment. */
 export function PlaceComments({ placeId }: { placeId: string }) {
   const { trip, actions, me } = useTrip();
-  const [text, setText] = useState("");
+  const [text, setText] = useKept("comment", "");
   const comments = trip.comments.filter((c) => c.placeId === placeId);
   const member = (id: string) => trip.members.find((m) => m.userId === id);
 

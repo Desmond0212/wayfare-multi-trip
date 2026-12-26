@@ -8,6 +8,7 @@ import {
   type Place,
   type PlaceBranch,
 } from "@/lib/model";
+import { useKept } from "@/components/places/KeepTyping";
 import { PinField, type LinkSpot } from "@/components/places/PinField";
 import { destinationCentre, destinationLabel } from "@/lib/place-filters";
 import { CATEGORY_META } from "@/lib/places";
@@ -157,7 +158,7 @@ export function PlaceForm({
   /** Where the pasted link pointed; the map opens there, but only a tap sets the pin. */
   mapLookAt?: LinkSpot | null;
 }) {
-  const [v, setV] = useState({
+  const [v, setV] = useKept("edit:form", {
     ...initial,
     websiteText: text(initial.website),
     sourceText: text(initial.sourceUrl),
@@ -165,6 +166,7 @@ export function PlaceForm({
     lngText: initial.lng === null ? "" : String(initial.lng),
   });
   const [error, setError] = useState<string | null>(null);
+  const [byNumbers, setByNumbers] = useKept("edit:by numbers", false);
   const set = (patch: Partial<typeof v>) => setV((current) => ({ ...current, ...patch }));
   const typedPin = cleanPin(v.latText, v.lngText);
   const pin =
@@ -276,7 +278,11 @@ export function PlaceForm({
           startOpen={openMap}
           lookAt={mapLookAt}
         />
-        <details className="text-sm">
+        <details
+          className="text-sm"
+          open={byNumbers}
+          onToggle={(e) => setByNumbers(e.currentTarget.open)}
+        >
           <summary className="min-h-11 cursor-pointer py-3 text-muted-foreground">
             Type the coordinates instead
           </summary>

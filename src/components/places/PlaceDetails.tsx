@@ -16,6 +16,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ExternalLink } from "@/components/ExternalLink";
 import { AddToPlanButton } from "@/components/places/AddToPlanButton";
+import { KeepField, useForget, useKept } from "@/components/places/KeepTyping";
 import { PlaceComments } from "@/components/places/PlaceComments";
 import { PlaceForm, valuesFromPlace, type PlaceFormValues } from "@/components/places/PlaceForm";
 import { PhotoUploadButton, PlacePhotos } from "@/components/places/PlacePhotos";
@@ -90,9 +91,19 @@ function changedFacts(place: Place, values: PlaceFormValues): boolean {
   );
 }
 
-export function PlaceDetails({ place, onClose }: { place: Place; onClose?: () => void }) {
+/** A place's facts, buttons and comments, or the form to change them. */
+export function PlaceDetails(props: { place: Place; onClose?: () => void }) {
+  return (
+    <KeepField>
+      <Details {...props} />
+    </KeepField>
+  );
+}
+
+function Details({ place, onClose }: { place: Place; onClose?: () => void }) {
   const { trip, actions, me } = useTrip();
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useKept("editing", false);
+  const forget = useForget();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const starred = trip.prefs.starred.includes(place.id);
   const meta = CATEGORY_META[place.category];
@@ -120,6 +131,11 @@ export function PlaceDetails({ place, onClose }: { place: Place; onClose?: () =>
       : (trip.members.find((m) => m.userId === place.addedBy)?.name ?? "a former member")
     : null;
 
+  function stopEditing() {
+    forget("edit:");
+    setEditing(false);
+  }
+
   if (editing) {
     return (
       <div className="p-4">
@@ -128,7 +144,7 @@ export function PlaceDetails({ place, onClose }: { place: Place; onClose?: () =>
           initial={valuesFromPlace(place)}
           destinations={trip.destinations}
           submitLabel="Save"
-          onCancel={() => setEditing(false)}
+          onCancel={stopEditing}
           onSubmit={(values) => {
             const factsChanged = changedFacts(place, values);
             // "Pin is approximate" is about the pin: only a moved or removed pin clears it.
@@ -140,7 +156,7 @@ export function PlaceDetails({ place, onClose }: { place: Place; onClose?: () =>
                 : {}),
               ...(pinChanged ? { coordinatesApproximate: false } : {}),
             });
-            setEditing(false);
+            stopEditing();
             toast.success("Saved");
           }}
         />

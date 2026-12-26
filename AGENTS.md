@@ -130,3 +130,9 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   that way (the owner's choice). Choose layouts
   with `sm:`, `xs:` or `useIsWide()`: they leave out a closed iPhone Duo, which has less room than its
   size says. Put `xs:` before any `min-[…px]:` from 400 to 466 px. `screen-edges.test.ts` checks this.
+- A phone held sideways has hardly any height (`low:`, `useIsLow()`): put things beside each other there,
+  and keep buttons above the tabs. Menus and pop-ups get their greatest height from
+  `components/ui`, so they always stay on the screen.
+- Opening, closing or turning a phone swaps the sheet for the side pane, which starts what's in it
+  afresh. State somebody typed about a place goes through `useKept` (`KeepTyping.tsx`), which the
+  Places and Map screens hold above that switch. Why: it's lost otherwise.

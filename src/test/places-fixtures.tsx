@@ -73,14 +73,18 @@ export function makeActions() {
   };
 }
 
-export function renderInTrip(
-  ui: ReactNode,
-  {
-    places = [makePlace()],
-    canEdit = true,
-    actions = makeActions(),
-  }: { places?: Place[]; canEdit?: boolean; actions?: ReturnType<typeof makeActions> } = {},
-) {
+interface TripOptions {
+  places?: Place[];
+  canEdit?: boolean;
+  actions?: ReturnType<typeof makeActions>;
+}
+
+/** What `useTrip` gives the parts of a trip's screens. */
+export function tripValue({
+  places = [makePlace()],
+  canEdit = true,
+  actions = makeActions(),
+}: TripOptions = {}) {
   const trip = {
     loaded: true,
     version: 1,
@@ -100,7 +104,7 @@ export function renderInTrip(
     pendingCount: 0,
     errorMessage: null,
   } as unknown as TripSnapshot;
-  const value = {
+  return {
     tripId: "t1",
     trip,
     actions,
@@ -109,5 +113,10 @@ export function renderInTrip(
       prefs: { homeCurrency: "MYR" },
     },
   } as unknown as TripContextValue;
+}
+
+export function renderInTrip(ui: ReactNode, options: TripOptions = {}) {
+  const actions = options.actions ?? makeActions();
+  const value = tripValue({ ...options, actions });
   return { actions, ...render(<TripProvider value={value}>{ui}</TripProvider>) };
 }
