@@ -630,6 +630,13 @@ describe("the group on the trip's home", () => {
       expect(screen.queryByRole("button", { name: "Leave trip" })).toBeNull();
       expect(screen.getByText(/make someone an admin under Share, then leave/)).toBeInTheDocument();
     });
+
+    it("doesn't ask somebody who is alone on a trip to make someone else an admin", async () => {
+      people.splice(1, 2);
+      openAs("u-alex", "/more");
+      expect(await screen.findByRole("button", { name: "Delete trip" })).toBeInTheDocument();
+      expect(screen.queryByText(/make someone an admin/)).toBeNull();
+    });
   });
 
   it("lets the admin add people and remove them", async () => {

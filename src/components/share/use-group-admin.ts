@@ -40,6 +40,8 @@ export function useGroupAdmin(tripId: string) {
     } catch (error) {
       if (error instanceof HttpError && error.code === "member-not-found")
         toast(`${member.name} isn't in the group anymore.`);
+      else if (error instanceof HttpError && error.code === "trip-not-found")
+        toast("This trip isn't open to you anymore.");
       else if (error instanceof HttpError && error.code === "last-admin") toast.error(LAST_ADMIN);
       else if (error instanceof HttpError && error.status === 403)
         toast.error("You can't do that anymore. The group's admins have changed.");

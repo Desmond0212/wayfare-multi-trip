@@ -173,7 +173,8 @@ export function MoreScreen() {
                 Deletes the trip for everyone on it, with its places, days, photos and lists.{" "}
                 {successor
                   ? "To keep it going without you, leave it instead."
-                  : "To keep it going without you, make someone an admin under Share, then leave."}
+                  : trip.members.length > 1 &&
+                    "To keep it going without you, make someone an admin under Share, then leave."}
               </p>
               <ConfirmButton
                 className={cn(dangerButton, "mt-4 w-full")}

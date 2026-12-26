@@ -446,7 +446,7 @@ export async function handleApi(
         return json(201, await copyTrip(db, tripId, user.id));
       }
       if (action === "leave" && method === "POST") {
-        await leaveTrip(db, await optionalPhotosDatabase(env), tripId, user.id);
+        await leaveTrip(db, () => optionalPhotosDatabase(env), tripId, user.id);
         return json(200, { ok: true });
       }
       if (action === "members" && extra && method === "PUT") {
@@ -454,8 +454,8 @@ export async function handleApi(
         return json(200, await setMemberRole(db, tripId, user.id, extra, role));
       }
       if (action === "members" && extra && method === "DELETE") {
-        const photosDb = await optionalPhotosDatabase(env);
-        return json(200, await removeMember(db, photosDb, tripId, user.id, extra));
+        const files = () => optionalPhotosDatabase(env);
+        return json(200, await removeMember(db, files, tripId, user.id, extra));
       }
       if (action === "links" && !extra && method === "GET") {
         return json(200, { links: await listLinks(db, tripId, user.id) });

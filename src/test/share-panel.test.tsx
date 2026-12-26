@@ -355,9 +355,30 @@ describe("Share", () => {
       const dialog = await screen.findByRole("alertdialog");
       expect(dialog).toHaveTextContent("Eddie Editor becomes the main admin.");
       fireEvent.click(within(dialog).getByRole("button", { name: "Leave trip" }));
-      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(why));
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(`${why} Or delete the trip under More.`),
+      );
       expect(refresh).toHaveBeenCalled();
       expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it("doesn't blame the connection when they were removed in the meantime", async () => {
+      const closed = new HttpError(404, "trip-not-found");
+      api.removeMember.mockRejectedValue(closed);
+      panel(admins, "u-ed");
+      await say(row("Vera Viewer"), "Remove");
+      await waitFor(() => expect(refresh).toHaveBeenCalled());
+      expect(toast).toHaveBeenCalledWith("This trip isn't open to you anymore.");
+      cleanup();
+      // Leaving is what they wanted, so it's simply done.
+      api.leaveTrip.mockRejectedValue(closed);
+      wrap(<LeaveButton tripId="t1" />);
+      fireEvent.click(screen.getByRole("button", { name: "Leave trip" }));
+      const dialog = await screen.findByRole("alertdialog");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Leave trip" }));
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: "/" }));
+      await waitFor(() => expect(clearMemberCopy).toHaveBeenCalledWith("t1"));
+      expect(toast.error).not.toHaveBeenCalled();
     });
 
     it("keeps the keyboard in the list when the button it was on goes away", async () => {

@@ -110,10 +110,14 @@ export function LeaveButton({ tripId, successor }: { tripId: string; successor?:
         try {
           await leaveTrip(tripId);
         } catch (error) {
-          if (error instanceof HttpError && error.code === "last-admin") toast.error(LAST_ADMIN);
-          else failed();
-          void getTripStore(tripId).refresh();
-          return;
+          const code = error instanceof HttpError ? error.code : "";
+          // Already out: an admin was quicker, or only the answer to the last tap got lost.
+          if (code !== "trip-not-found") {
+            if (code === "last-admin") toast.error(`${LAST_ADMIN} Or delete the trip under More.`);
+            else failed();
+            void getTripStore(tripId).refresh();
+            return;
+          }
         }
         await queryClient.invalidateQueries({ queryKey: ["trips"] });
         await navigate({ to: "/" });

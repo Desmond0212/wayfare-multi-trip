@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { TripStateResponse } from "@/lib/model";
 import { handleApi } from "@/server/api";
 import type { D1Database, D1Statement } from "@/server/db";
+import { PHOTO_MIGRATIONS, ensureMigrated } from "@/server/migrations";
 import { localD1 } from "@/test/local-d1";
 
 const ORIGIN = "https://wayfare.test";
@@ -21,6 +22,7 @@ async function signIn(who: Who) {
 
 beforeAll(async () => {
   ({ db, photosDb, dispose } = await localD1());
+  await ensureMigrated(photosDb, PHOTO_MIGRATIONS);
   for (const who of ["alex", "mei", "sam"] as const) await signIn(who);
 });
 afterAll(async () => dispose());
@@ -75,6 +77,8 @@ function interrupted(question: RegExp, then: () => Promise<unknown>, database = 
 const ROLE = /SELECT m\.role FROM trip_member m JOIN trip t/;
 const INVITE = /FROM invite_link l JOIN trip t/;
 const MAIN = /AS id FROM trip t WHERE t\.id = \?/;
+const MAIN_OR_LINKS = /SELECT DISTINCT role FROM invite_link/;
+const VIEWER = { role: "viewer" };
 
 /** The file database, while nothing can be deleted from it. */
 const withoutFiles = (): D1Database => ({
@@ -85,8 +89,16 @@ const withoutFiles = (): D1Database => ({
   batch: (statements) => photosDb.batch(statements),
 });
 
+/** The file database, while it doesn't answer at all, on a server that hasn't used it yet. */
+const filesDown = (): D1Database => {
+  const down = () => {
+    throw new Error("the files can't be reached");
+  };
+  return { prepare: down, batch: down };
+};
+
 /** An arrival card that `name` shares with the trip, with its file. */
-async function saveCard(tripId: string, name: string) {
+async function saveCard(tripId: string, name: string): Promise<string> {
   const card = crypto.randomUUID();
   await db
     .prepare(
@@ -129,8 +141,8 @@ async function group(editors: Who[], meiRuns = true) {
   for (const who of editors) await api(who, `/api/invites/${token}/accept`, "POST");
   const { members } = (await api<TripStateResponse>("alex", `${trip}/state`)).body;
   const idOf = (name: string) => members!.find((m) => m.name.startsWith(name))!.userId;
-  const mei = `${trip}/members/${idOf("Mei")}`;
-  if (meiRuns) expect((await api("alex", mei, "PUT", { role: "owner" })).status).toBe(200);
+  const mei = editors.includes("mei") ? `${trip}/members/${idOf("Mei")}` : "";
+  if (mei && meiRuns) expect((await api("alex", mei, "PUT", { role: "owner" })).status).toBe(200);
   return { id, trip, token, mei };
 }
 const EDITOR = { role: "editor" };
@@ -250,6 +262,23 @@ describe("in the same moment", () => {
     expect((await api("alex", mei, "DELETE")).status).toBe(200);
   });
 
+  it("an admin who has just been removed changes nobody anymore", async () => {
+    for (const [method, body] of [["DELETE", undefined] as const, ["PUT", VIEWER] as const]) {
+      const { id, trip, mei } = await group(["mei", "sam"]);
+      const { members } = (await api<TripStateResponse>("alex", `${trip}/state`)).body;
+      const sam = `${trip}/members/${members!.find((m) => m.name.startsWith("Sam"))!.userId}`;
+      let fresh = "";
+      const remove = async () => {
+        await api("alex", mei, "DELETE");
+        fresh = (await api<{ token: string }>("alex", `${trip}/links`, "POST", EDITOR)).body.token;
+      };
+      const refused = await api("mei", sam, method, body, interrupted(MAIN_OR_LINKS, remove));
+      expect(refused).toEqual({ status: 404, body: { error: "trip-not-found" } });
+      expect(await roles(id)).toEqual(["Alex Tester: owner", "Sam Tester: editor"]);
+      expect((await api(null, `/api/invites/${fresh}`)).status).toBe(200);
+    }
+  });
+
   it("the last admin isn't removed by somebody who has just left", async () => {
     const { id, trip, token, mei } = await group(["mei"]);
     const card = await saveCard(id, "Mei");
@@ -268,6 +297,12 @@ describe("when the files can't be reached", () => {
   it("leaving works, nobody sees the arrival card, and its file goes the next time", async () => {
     const { id, trip } = await group(["mei", "sam"], false);
     const card = await saveCard(id, "Mei");
+    const file = async () => {
+      const cookie = cookies["alex"]!;
+      const request = new Request(`${ORIGIN}/api/arrival-cards/${card}`, { headers: { cookie } });
+      return (await handleApi(request, { DB: db, PHOTOS_DB: photosDb }, { dev: true })).status;
+    };
+    expect(await file()).toBe(200);
     const logged = quiet();
     const left = await api("mei", `${trip}/leave`, "POST", undefined, db, withoutFiles());
     expect(logged).toHaveBeenCalledOnce();
@@ -275,9 +310,41 @@ describe("when the files can't be reached", () => {
     expect(left.status).toBe(200);
     expect(await kept(card)).toEqual({ shared: 0, file: true });
     expect((await api("alex", `${trip}/arrival-cards`)).body).toEqual({ cards: [] });
-    expect((await api("alex", `/api/arrival-cards/${card}/file`)).status).toBe(404);
+    expect(await file()).toBe(404);
     expect((await api("sam", `${trip}/leave`, "POST")).status).toBe(200);
     expect(await kept(card)).toEqual(GONE);
+  });
+
+  it("a card that is being changed while its owner leaves isn't shared again", async () => {
+    const { id, trip } = await group(["mei"], false);
+    const card = await saveCard(id, "Mei");
+    const logged = quiet();
+    const leave = () => api("mei", `${trip}/leave`, "POST", undefined, db, withoutFiles());
+    const change = await api(
+      "mei",
+      `${trip}/arrival-cards/${card}`,
+      "PUT",
+      { shared: true },
+      interrupted(ROLE, leave),
+    );
+    logged.mockRestore();
+    expect(change).toEqual({ status: 404, body: { error: "card-not-found" } });
+    expect(await kept(card)).toEqual({ shared: 0, file: true });
+  });
+
+  it("people can leave and be removed, card or not, on a server that has just started", async () => {
+    const { id, trip, mei } = await group(["mei", "sam"], false);
+    const card = await saveCard(id, "Sam");
+    const logged = quiet();
+    const answers = [
+      await api("alex", mei, "DELETE", undefined, db, filesDown()),
+      await api("sam", `${trip}/leave`, "POST", undefined, db, filesDown()),
+    ];
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
+    expect(answers.map((a) => a.status)).toEqual([200, 200]);
+    expect(await roles(id)).toEqual(["Alex Tester: owner"]);
+    expect(await kept(card)).toEqual({ shared: 0, file: true });
   });
 
   it("an account isn't deleted by halves", async () => {
@@ -352,6 +419,22 @@ describe("when the last two people go in the same moment", () => {
     expect(await roles(id)).toEqual([]);
   });
 
+  it("nobody joins a trip whose only member is deleting their account", async () => {
+    // A fresh account, so that this trip is the only one it has.
+    await api("alex", "/api/me", "DELETE");
+    await signIn("alex");
+    const { id, token } = await group([]);
+    let joined = 0;
+    const join = async () => {
+      joined = (await api("sam", `/api/invites/${token}/accept`, "POST")).status;
+    };
+    const asked = interrupted(/SELECT 1 FROM trip_member m JOIN trip t/, join);
+    expect((await api("alex", "/api/me", "DELETE", undefined, asked)).status).toBe(200);
+    await signIn("alex");
+    expect(joined).toBe(404);
+    expect(await db.prepare("SELECT 1 FROM trip WHERE id = ?").bind(id).first()).toBeNull();
+  });
+
   it("somebody who can only view becomes the admin when they stay", async () => {
     const { id, trip } = await group(["mei", "sam"], false);
     const { members } = (await api<TripStateResponse>("alex", `${trip}/state`)).body;
@@ -361,6 +444,37 @@ describe("when the last two people go in the same moment", () => {
     expect(await deleteMei(() => api("alex", "/api/me", "DELETE"))).toBe(200);
     await signIn("alex");
     expect(await roles(id)).toEqual(["Sam Tester: owner"]);
+  });
+});
+
+describe("a card that is saved in the same moment", () => {
+  const files = async (tripId: string) =>
+    (
+      await photosDb
+        .prepare("SELECT id FROM photo_blob WHERE trip_id = ?")
+        .bind(tripId)
+        .all<{ id: string }>()
+    ).results;
+
+  it("goes with the account, file and all", async () => {
+    const { id } = await group(["mei"], false);
+    const cardsAsked = interrupted(/SELECT id FROM arrival_card WHERE user_id/, () =>
+      saveCard(id, "Mei"),
+    );
+    expect((await api("mei", "/api/me", "DELETE", undefined, cardsAsked)).status).toBe(200);
+    await signIn("mei");
+    expect(await files(id)).toEqual([]);
+  });
+
+  it("goes with the trip, file and all", async () => {
+    const { id, trip } = await group(["mei"], false);
+    const filesGone = interrupted(
+      /DELETE FROM photo_blob WHERE trip_id/,
+      () => saveCard(id, "Mei"),
+      photosDb,
+    );
+    expect((await api("alex", trip, "DELETE", undefined, db, filesGone)).status).toBe(200);
+    expect(await files(id)).toEqual([]);
   });
 });
 
