@@ -60,7 +60,7 @@ function Sources() {
   const router = useRouter();
   const canGoBack = useCanGoBack();
   return (
-    <div className="px-5 pb-12 pt-[calc(1.25rem+env(safe-area-inset-top))]">
+    <div className="px-5 pb-12 pt-[calc(1.25rem+var(--safe-top))]">
       {canGoBack ? (
         <button type="button" onClick={() => router.history.back()} className={back}>
           <ArrowLeft className="size-4" aria-hidden /> Back

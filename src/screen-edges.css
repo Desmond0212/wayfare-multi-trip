@@ -1,0 +1,99 @@
+/*
+ * Where a phone's own status bar isn't at the top.
+ *
+ * iPhone Duo keeps its clock, signal and camera in a column down one side: on the right when it's
+ * closed or open sideways, on the left when it's closed and turned the other way. Open and upright,
+ * they're a row at the top. An app on the home screen fills the whole screen and gets the column as a
+ * safe-area inset, so every screen, bar, sheet and dialog has to stay clear of it.
+ *
+ * Everything here is 0 on other phones, so nothing moves on them:
+ *   --bar-left, --bar-right  how wide the column is
+ *   --bar-top                the row at the top, on an open foldable held upright
+ *   --safe-top               what a screen still has to leave free above its heading
+ *   --floor                  where the bottom of the screen is, for bars fixed to it
+ *   --page-width, --page-height  what's left for the app
+ *
+ * Measured by others on the phone and its simulator (closed 466 x 678, open 951 x 669): 84 at the
+ * side, 61 to 82 at the top. A notch is never more than 68, also on a phone held sideways.
+ */
+@property --bar-left {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --bar-right {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --bar-top {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+:root {
+  /* The whole inset once it's over 70, else nothing. */
+  --bar-left: clamp(
+    0px,
+    (env(safe-area-inset-left, 0px) - 70px) * 999,
+    env(safe-area-inset-left, 0px)
+  );
+  --bar-right: clamp(
+    0px,
+    (env(safe-area-inset-right, 0px) - 70px) * 999,
+    env(safe-area-inset-right, 0px)
+  );
+  --safe-top: env(safe-area-inset-top, 0px);
+  --floor: 0px;
+  --page-width: calc(100vw - var(--bar-left) - var(--bar-right));
+  --page-height: 100svh;
+}
+
+/* Open foldables and tablets: a camera at the side counts too, however narrow. */
+@media (min-width: 600px) and (min-height: 500px) {
+  :root {
+    --bar-left: env(safe-area-inset-left, 0px);
+    --bar-right: env(safe-area-inset-right, 0px);
+  }
+}
+
+/*
+ * An open foldable held upright: the app starts below the status row, or what's scrolled up would
+ * show through the clock. iPhone Duo can also put "bottom: 0" as far above the edge as that row is
+ * high, while 100dvh is the real height; never move bars down by more than that.
+ */
+@media (min-width: 600px) and (max-width: 720px) and (min-height: 800px) {
+  :root {
+    /* Over 50 it's the Duo's row; a tablet's thin bar in a split window is less. */
+    --bar-top: clamp(
+      0px,
+      (env(safe-area-inset-top, 0px) - 50px) * 999,
+      env(safe-area-inset-top, 0px)
+    );
+    --safe-top: calc(env(safe-area-inset-top, 0px) - var(--bar-top));
+    --page-height: calc(100svh - var(--bar-top));
+  }
+
+  /* An older browser would drop the whole "bottom" of a bar over a unit it doesn't know. */
+  @supports (height: 100dvh) {
+    :root {
+      --floor: max(min(0px, 100% - 100dvh), 0px - var(--bar-top));
+      --page-height: calc(100dvh - var(--bar-top));
+    }
+  }
+}
+
+/* Messages at the top, in the middle of what's left. */
+.toaster[data-sonner-toaster][data-x-position="center"] {
+  margin-top: var(--bar-top);
+  left: calc(50% + (var(--bar-left) - var(--bar-right)) / 2);
+}
+@media (max-width: 600px) {
+  .toaster[data-sonner-toaster][data-x-position="center"] {
+    left: calc(16px + var(--bar-left));
+  }
+  .toaster[data-sonner-toaster] [data-sonner-toast] {
+    width: calc(var(--page-width) - 32px);
+  }
+}

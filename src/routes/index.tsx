@@ -89,7 +89,7 @@ function Trips({ me }: { me: Me }) {
   const shown = groups[tab];
 
   return (
-    <div className="px-5 pt-[calc(1.25rem+env(safe-area-inset-top))]">
+    <div className="px-5 pt-[calc(1.25rem+var(--safe-top))]">
       <header className="flex items-center justify-between gap-3">
         <div>
           <p className="text-sm text-muted-foreground">
@@ -191,7 +191,7 @@ function Trips({ me }: { me: Me }) {
 
       <Link
         to="/trips/new"
-        className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-[max(1.25rem,calc(50%-17rem))] z-40 flex h-12 items-center gap-2 rounded-full bg-clay px-5 font-semibold text-clay-foreground shadow-lg"
+        className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom)+var(--floor))] right-[calc(var(--bar-right)+max(1.25rem,var(--page-width)/2-17rem))] z-40 flex h-12 items-center gap-2 rounded-full bg-clay px-5 font-semibold text-clay-foreground shadow-lg"
       >
         <Plus className="size-5" aria-hidden /> New trip
       </Link>

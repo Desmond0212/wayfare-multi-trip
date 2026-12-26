@@ -12,7 +12,7 @@ export function AppNav() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-card/95 pb-safe backdrop-blur-md"
+      className="fixed inset-x-0 bottom-(--floor) z-50 border-t border-border bg-card/95 pl-(--bar-left) pr-(--bar-right) pb-safe backdrop-blur-md"
     >
       <ul className="mx-auto grid max-w-xl grid-cols-3">
         {TABS.map(({ to, label, icon: Icon }) => (

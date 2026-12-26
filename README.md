@@ -81,6 +81,8 @@ Cloudflare Pages + D1, built to cost $0.
 - 640 px and up, including unfolded foldables: two panes (list and details, days and the day
   plan, list and map). On devices that report their hinge (the Viewport Segments API), the
   panes follow the hinge.
+- iPhone Duo: its clock, signal and camera are in a column down one side (a row at the top when
+  it's open and upright). Every screen, bar, sheet and dialog stays clear of it.
 - 1024 px and up: the trip tabs move to a side rail.
 
 ## Run it on your computer

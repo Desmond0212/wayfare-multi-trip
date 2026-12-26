@@ -29,7 +29,7 @@ const MAX_FILE_BYTES = 1_400_000;
 const CARD_IMAGE = { maxSide: 2600, target: 400 * 1024, hardLimit: 1_200_000 };
 
 const dialogClass =
-  "max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto rounded-2xl p-5";
+  "max-h-[calc(100dvh-2rem-var(--bar-top))] w-[calc(var(--page-width)-2rem)] max-w-lg overflow-y-auto rounded-2xl p-5";
 
 export function cardErrorMessage(error: unknown): string {
   if (error instanceof PhotoError) return error.message;

@@ -14,7 +14,7 @@ export const Route = createFileRoute("/privacy")({
 
 function Privacy() {
   return (
-    <div className="px-5 pb-12 pt-[calc(1.25rem+env(safe-area-inset-top))]">
+    <div className="px-5 pb-12 pt-[calc(1.25rem+var(--safe-top))]">
       <Link
         to="/"
         className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground"

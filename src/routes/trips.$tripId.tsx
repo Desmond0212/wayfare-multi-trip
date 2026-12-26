@@ -62,7 +62,7 @@ function TripLayout({ tripId, me }: { tripId: string; me: Me }) {
 
   return (
     <TripProvider value={{ tripId, trip, actions, me }}>
-      <div className="lg:pl-24">
+      <div className="lg:pl-24 lg:[--tabs-left:6rem]">
         <SyncStatus />
         <Outlet />
       </div>

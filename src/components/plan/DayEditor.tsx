@@ -63,7 +63,7 @@ export function DayEditor({
             onClose();
           }}
         >
-          <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 xs:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="day-date">Date</Label>
               <DateField

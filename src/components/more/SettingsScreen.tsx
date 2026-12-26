@@ -147,8 +147,10 @@ function Destinations() {
                 {flagEmoji(d.countryCode)}
               </span>
               <span className="min-w-0 flex-1 px-1">
-                <span className="block truncate font-medium">{destinationLabel(d)}</span>
-                <span className="block truncate text-xs text-muted-foreground">
+                <span className="block truncate font-medium tight:whitespace-normal">
+                  {destinationLabel(d)}
+                </span>
+                <span className="block truncate text-xs text-muted-foreground tight:whitespace-normal">
                   {d.city ? `${countryName(d.countryCode)} · ` : ""}
                   {days} day{days === 1 ? "" : "s"}
                 </span>
@@ -285,7 +287,7 @@ function Days() {
                   </ConfirmButton>
                 )}
               </div>
-              <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 xs:grid-cols-2 tight:grid-cols-1">
                 <div>
                   <label htmlFor={`day-date-${day.id}`} className="sr-only">
                     Date of Day {index + 1}

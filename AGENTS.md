@@ -123,3 +123,10 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   `rel="noopener noreferrer"`.
 - Layouts work at 360 px, split into two panes from 640 px (`.fold-split` follows a foldable's
   hinge) and add the side rail from 1024 px.
+- iPhone Duo keeps its status bar in a column down the side, over the app. Whatever is `fixed` to the
+  screen, or as wide or high as it, uses the variables of `src/screen-edges.css` (`--bar-left`,
+  `--bar-right`, `--bar-top`, `--safe-top`, `--floor`, `--page-width`, `--page-height`) instead of 0,
+  `100vw`, `100svh` or `env(safe-area-inset-top)`. They change nothing on other phones, and it must stay
+  that way (the owner's choice). Choose layouts
+  with `sm:`, `xs:` or `useIsWide()`: they leave out a closed iPhone Duo, which has less room than its
+  size says. Put `xs:` before any `min-[…px]:` from 400 to 466 px. `screen-edges.test.ts` checks this.

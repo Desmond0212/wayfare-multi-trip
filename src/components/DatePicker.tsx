@@ -75,7 +75,7 @@ export function DateRangeField({
   }
 
   const triggers = (
-    <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 xs:grid-cols-2 tight:grid-cols-1">
       {(["start", "end"] as const).map((which) => {
         const value = which === "start" ? start : end;
         const label = which === "start" ? startLabel : endLabel;
@@ -313,7 +313,12 @@ function Picker({
       <>
         {anchor}
         <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
-          <SheetContent side="bottom" hideClose className="rounded-t-3xl px-4 pb-safe pt-3">
+          <SheetContent
+            side="bottom"
+            hideClose
+            // A foldable on its side is wide but low: scroll rather than lose the top.
+            className="max-h-[calc(var(--page-height)-0.5rem)] overflow-y-auto rounded-t-3xl px-4 pb-safe pt-3"
+          >
             <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-muted" aria-hidden />
             <SheetTitle className="mb-3 text-base font-semibold">{title}</SheetTitle>
             <SheetDescription className="sr-only">
@@ -335,7 +340,9 @@ function Picker({
         sideOffset={8}
         aria-label={title}
         className={cn(
-          "w-auto max-w-[calc(100vw-2rem)] rounded-2xl border-border bg-card p-4 shadow-xl",
+          "w-auto max-w-[calc(var(--page-width)-2rem)] rounded-2xl border-border bg-card p-4 shadow-xl",
+          // On an open foldable the last weeks can be past the end of the screen.
+          "[@media(min-height:500px)]:max-h-(--radix-popover-content-available-height) [@media(min-height:500px)]:overflow-y-auto",
           wide ? "min-w-[38rem]" : "min-w-[19rem]",
         )}
       >

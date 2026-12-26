@@ -162,7 +162,7 @@ function Plan() {
   }
 
   return (
-    <div className="px-4 pb-6 pt-[calc(1rem+env(safe-area-inset-top))] sm:px-6">
+    <div className="px-4 pb-6 pt-[calc(1rem+var(--safe-top))] sm:px-6">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="font-display text-3xl font-semibold tracking-tight">Plan</h1>
         <div className="flex items-center gap-2">

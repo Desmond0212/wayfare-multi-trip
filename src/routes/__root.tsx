@@ -137,19 +137,20 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-full focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-[calc(0.75rem+var(--bar-left))] focus:top-[calc(0.75rem+var(--bar-top))] focus:z-[60] focus:rounded-full focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
       >
         Skip to content
       </a>
       <div
         id={APP_SCROLL_ID}
         data-scroll-restoration-id={APP_SCROLL_ID}
-        className="fixed inset-0 overflow-y-auto overscroll-y-contain"
+        className="fixed inset-x-0 bottom-(--floor) top-(--bar-top) overflow-y-auto overscroll-y-contain pl-(--bar-left) pr-(--bar-right)"
       >
         <div
           className={`mx-auto min-h-full bg-background ${
             wide
-              ? "max-w-xl pb-nav sm:max-w-none lg:pb-6"
+              ? // Beside a foldable's status bar a little wider, so the map fills what's left.
+                "max-w-[calc(36rem+var(--bar-left)+var(--bar-right))] pb-nav sm:max-w-none lg:pb-6"
               : wizard
                 ? "max-w-xl sm:max-w-none"
                 : `max-w-xl sm:max-w-2xl ${showNav ? "pb-nav" : ""}`
