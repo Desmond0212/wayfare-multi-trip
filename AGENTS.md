@@ -93,10 +93,10 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   the last person's data comes back after they sign out.
 - Trains and buses (`src/lib/transit.ts`) come from Transitous, asked by the browser, never through our
   server. It is for open-source, non-commercial apps with light use (over 720 requests a day, the owner
-  has to write to them in person), and wants a visible link to its sources wherever its times show
-  (`TransitCredit`). It may refuse or stop: the plan must work without it. Before asking for more, check
-  that a day still needs few requests. `NO_TIMETABLE` and `GAPS` list what it can't answer; re-check
-  them now and then.
+  has to write to them in person), so the repository stays public under its MIT licence (`LICENSE`).
+  It wants a visible link to its sources wherever its times show (`TransitCredit`). It may refuse or
+  stop: the plan must work without it. Before asking for more, check that a day still needs few
+  requests. `NO_TIMETABLE` and `GAPS` list what it can't answer; re-check them now and then.
 - The routing service (`src/lib/routing.ts`) allows one request a second and asks for a link to
   openstreetmap.org/fixthemap (on `/sources`).
 - Links that open a map app come from `src/lib/map-links.ts`: Google Maps doesn't work in mainland

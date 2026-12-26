@@ -161,6 +161,7 @@ place by hand. When Geoapify answers, results are credited "Search by Geoapify".
 | Geoapify       | 3,000 searches a day                                       | Optional backup; no card; must be credited                 |
 | Transitous     | 20 requests a minute per person; light use                 | Trains and buses. Open-source, non-commercial apps only    |
 | FOSSGIS OSRM   | 1 request a second; light use                              | Walking and driving; answers kept on the device            |
+| Open-Meteo     | 10,000 requests a day                                      | Forecasts; non-commercial only; must be credited           |
 
 ## How it fits together
 
@@ -183,3 +184,17 @@ place by hand. When Geoapify answers, results are credited "Search by Geoapify".
 - `src/lib/countries.ts`: country essentials (checked 2026-12; sources shown in the app).
 - `src/routes/`: screens. `src/components/`: their parts. `src/lib/api-client.ts`: account,
   trip-list and sharing calls.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). The data keeps its owners' terms:
+
+- `public/climate/`: monthly averages from the World Weather Information Service (WMO) and Taiwan's
+  Central Weather Administration. Credit them and leave the figures as they are.
+- `src/test/transit-answers.json`: a few saved answers from Transitous, for the tests. The
+  timetables belong to the operators on https://transitous.org/sources/, the places to
+  OpenStreetMap contributors.
+
+The live app also asks free services that set their own rules, listed under
+[Free-tier limits](#free-tier-limits). Two of them, Transitous and Open-Meteo, are for
+non-commercial use only: a paid version, or one with ads, needs other sources.
