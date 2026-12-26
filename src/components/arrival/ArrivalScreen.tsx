@@ -169,7 +169,7 @@ export function ArrivalScreen({
           />
           {problem}
           {wide ? (
-            <div className="fold-split mt-5 grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-6 px-5 [@media(min-height:500px)]:grid-cols-[minmax(17rem,1fr)_minmax(0,1.4fr)]">
+            <div className="fold-split mt-5 grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-6 px-5">
               {list}
               <div className="min-w-0">{details}</div>
             </div>
@@ -269,13 +269,15 @@ function CountryRow({
       aria-current={selected || undefined}
       className={cn(
         "flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left hover:bg-secondary",
+        // Two narrow panes: the label goes under the name instead of over it.
+        "tight:flex-wrap tight:gap-y-1.5",
         selected && "bg-secondary",
       )}
     >
       <span className="text-2xl" aria-hidden>
         {flagEmoji(arrival.countryCode)}
       </span>
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 tight:basis-[calc(100%-5rem)]">
         <span className="block font-semibold">{countryName(arrival.countryCode)}</span>
         {next && (
           <span className="block truncate text-xs text-muted-foreground">
@@ -294,6 +296,7 @@ function CountryRow({
       <span
         className={cn(
           "inline-flex max-w-[45%] items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold",
+          "tight:order-last tight:ml-9 tight:max-w-full",
           status.tone === "now" && "bg-clay-soft text-clay",
           status.tone === "done" && "bg-accent text-accent-foreground",
           status.tone === "quiet" && "bg-muted text-muted-foreground",

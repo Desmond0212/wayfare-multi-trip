@@ -75,7 +75,7 @@ export function DateRangeField({
   }
 
   const triggers = (
-    <div className="grid grid-cols-1 gap-3 xs:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 xs:grid-cols-2 tight:grid-cols-1">
       {(["start", "end"] as const).map((which) => {
         const value = which === "start" ? start : end;
         const label = which === "start" ? startLabel : endLabel;

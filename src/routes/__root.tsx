@@ -149,8 +149,8 @@ function RootComponent() {
         <div
           className={`mx-auto min-h-full bg-background ${
             wide
-              ? // Just over the 594 px a closed iPhone Duo on its side leaves, so the map fills it.
-                "max-w-[37.5rem] pb-nav sm:max-w-none lg:pb-6"
+              ? // Beside a foldable's status bar a little wider, so the map fills what's left.
+                "max-w-[calc(36rem+var(--bar-left)+var(--bar-right))] pb-nav sm:max-w-none lg:pb-6"
               : wizard
                 ? "max-w-xl sm:max-w-none"
                 : `max-w-xl sm:max-w-2xl ${showNav ? "pb-nav" : ""}`
