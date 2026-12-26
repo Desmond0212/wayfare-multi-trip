@@ -1,4 +1,5 @@
 import { PlaceDetails } from "@/components/places/PlaceDetails";
+import { useTrip } from "@/components/trip/TripContext";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import type { Place } from "@/lib/model";
 
@@ -10,6 +11,7 @@ export function PlaceDetailsSheet({
   place: Place | null;
   onClose: () => void;
 }) {
+  const { trip } = useTrip();
   return (
     <Sheet open={place !== null} onOpenChange={(open) => !open && onClose()}>
       <SheetContent
@@ -18,7 +20,9 @@ export function PlaceDetailsSheet({
         hideClose
       >
         <SheetTitle className="sr-only">{place?.name ?? "Place"}</SheetTitle>
-        <SheetDescription className="sr-only">Details, directions and comments</SheetDescription>
+        <SheetDescription className="sr-only">
+          {trip.guest ? "Details and directions" : "Details, directions and comments"}
+        </SheetDescription>
         <div className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-muted" aria-hidden />
         {place && <PlaceDetails key={place.id} place={place} onClose={onClose} />}
       </SheetContent>
@@ -28,10 +32,13 @@ export function PlaceDetailsSheet({
 
 /** Wide screens and unfolded foldables: details sit in the right pane. */
 export function PlaceDetailsPane({ place, onClose }: { place: Place | null; onClose: () => void }) {
+  const { trip } = useTrip();
   if (!place) {
     return (
       <div className="grid h-full min-h-60 place-items-center rounded-3xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-        Pick a place to see its facts, photos, directions and comments.
+        {trip.guest
+          ? "Pick a place to see its facts, photos and directions."
+          : "Pick a place to see its facts, photos, directions and comments."}
       </div>
     );
   }

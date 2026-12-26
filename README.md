@@ -45,9 +45,16 @@ Cloudflare Pages + D1, built to cost $0.
   Filters by city and category, "Mine" stars, visited ticks, your own photos, comments.
 - **Map.** All places with clusters, filters and your location; the list sits beside the map on
   wide and unfolded screens.
-- **Sharing.** Invite links for "can edit" or "can view", roles (owner, editor, viewer) checked
-  on the server, change roles, remove people, hand over ownership. Changes sync between phones
-  every few seconds; you can see who is active.
+- **Sharing.** Invite links for "can edit" or "can view", roles (admin, can edit, can view) checked
+  on the server. Changes sync between phones every few seconds. A trip shows its people like a group
+  chat: faces and names on its home, and a tap for the full list with roles and who is editing now.
+  Whoever made the trip is the group's admin: they add and remove people, change what each can do,
+  and can make others admins who do the same. Only the main admin chooses the admins and can delete
+  the trip. Opening an invite link asks before joining. Removing somebody closes
+  the trip to them and turns off its invite links, so an old one can't let them back in.
+- **Looking without an account.** A view-only link opens the trip straight away: plan, places and
+  map, but not the group, comments, checklists or arrival cards. An edit link asks people to sign
+  in or register first and shows nothing of the trip until they do.
 - **Checklist (More).** A shared list for the group plus a private list only you see. Above them,
   what to bring for the weather on your dates, for all places together, to add with one tap.
 - **Arrival cards (More).** For each country of the trip: whether a card is needed, when it
@@ -173,6 +180,7 @@ place by hand. When Geoapify answers, results are credited "Search by Geoapify".
 - `src/server/auth.ts`: Google sign-in (OAuth code flow with PKCE) and cookie sessions
   (HttpOnly, SameSite=Lax; only a SHA-256 of the token is stored).
 - `src/server/migrations.ts`: database tables, applied automatically in order.
+- `src/server/view-link.ts`: what a view-only link shows without an account.
 - `src/server/trips.ts`: trips, members, invite links, photos and the sync operations; every
   write checks the caller's role.
 - `src/server/geo.ts`: place lookup (OpenStreetMap Nominatim with a D1 cache, optional

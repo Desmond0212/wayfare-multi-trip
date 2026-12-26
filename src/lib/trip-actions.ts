@@ -14,7 +14,7 @@ import {
   type Stop,
   type Trip,
 } from "@/lib/model";
-import { getTripStore } from "@/lib/trip-store";
+import { getTripStore, type TripStore } from "@/lib/trip-store";
 
 export const newRowId = () => crypto.randomUUID();
 
@@ -26,8 +26,7 @@ function lastPosition(rows: { position: number }[]): number | undefined {
   return rows.length ? Math.max(...rows.map((r) => r.position)) : undefined;
 }
 
-export function tripActions(tripId: string) {
-  const store = getTripStore(tripId);
+export function tripActions(tripId: string, store: TripStore = getTripStore(tripId)) {
   const snap = () => store.getSnapshot();
 
   return {

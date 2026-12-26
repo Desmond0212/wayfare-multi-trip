@@ -2,16 +2,20 @@ import { createFileRoute, Link, useHydrated } from "@tanstack/react-router";
 import { ChevronRight, CloudOff, FileUp, Plus, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { RequireSignIn } from "@/components/RequireSignIn";
+import { GuestTrips } from "@/components/share/GuestTrips";
 import { ThemeButton } from "@/components/ThemeSwitch";
+import { Faces } from "@/components/trip/Faces";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTrips, type Me, type TripSummary } from "@/lib/api-client";
+import { groupLine } from "@/lib/members";
 import {
   ROLE_LABELS,
   daysUntil,
   flagEmoji,
   formatDateRange,
   groupTrips,
+  isMine,
   isTripTab,
   todayIso,
   type TripTab,
@@ -38,7 +42,7 @@ const EMPTY: Record<TripTab, { title: string; body: string }> = {
   },
   shared: {
     title: "Nothing shared with you yet",
-    body: "When a friend sends you a Wayfare trip link, open it and the trip shows up here.",
+    body: "When a friend sends you a Wayfare trip link, open it and join, and the trip shows up here.",
   },
   past: { title: "No past trips", body: "Trips move here after their last day." },
 };
@@ -87,6 +91,12 @@ function Trips({ me }: { me: Me }) {
   const today = todayIso();
   const groups = groupTrips(list ?? [], today);
   const shown = groups[tab];
+  const empty = list && shown.length === 0 && (
+    <div className="rounded-2xl border border-dashed border-border px-6 py-10 text-center">
+      <p className="font-display text-xl font-semibold">{EMPTY[tab].title}</p>
+      <p className="mx-auto mt-2 max-w-xs text-sm text-muted-foreground">{EMPTY[tab].body}</p>
+    </div>
+  );
 
   return (
     <div className="px-5 pt-[calc(1.25rem+var(--safe-top))]">
@@ -163,15 +173,11 @@ function Trips({ me }: { me: Me }) {
             </button>
           </div>
         )}
-        {list && shown.length === 0 && (
-          <div className="rounded-2xl border border-dashed border-border px-6 py-10 text-center">
-            <p className="font-display text-xl font-semibold">{EMPTY[tab].title}</p>
-            <p className="mx-auto mt-2 max-w-xs text-sm text-muted-foreground">{EMPTY[tab].body}</p>
-          </div>
-        )}
+        {tab !== "shared" && empty}
         {shown.map((trip) => (
-          <TripCard key={trip.id} trip={trip} today={today} />
+          <TripCard key={trip.id} trip={trip} today={today} myUserId={me.user.id} />
         ))}
+        {tab === "shared" && <GuestTrips otherwise={empty} />}
         {list && (
           <Link
             to="/import"
@@ -212,8 +218,17 @@ function coverFor(id: string): string {
   return COVERS[Math.abs(hash) % COVERS.length]!;
 }
 
-function TripCard({ trip, today }: { trip: TripSummary; today: string }) {
+function TripCard({
+  trip,
+  today,
+  myUserId,
+}: {
+  trip: TripSummary;
+  today: string;
+  myUserId: string;
+}) {
   const countdown = daysUntil(trip.startDate, today);
+  const group = trip.memberCount > 1 && trip.members?.length ? trip.members : null;
   return (
     <Link
       to="/trips/$tripId"
@@ -247,9 +262,19 @@ function TripCard({ trip, today }: { trip: TripSummary; today: string }) {
         {formatDateRange(trip.startDate, trip.endDate)}
       </p>
       <p className="mt-2 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
-        <Users className="size-3.5" aria-hidden />
-        {trip.memberCount === 1 ? "Just you" : `${trip.memberCount} travellers`}
-        {trip.role !== "owner" && trip.ownerName && <> · Shared by {trip.ownerName}</>}
+        {group ? (
+          <Faces people={group} small />
+        ) : (
+          <Users className="size-3.5 shrink-0" aria-hidden />
+        )}
+        <span className="min-w-0">
+          {group
+            ? groupLine(group, myUserId, trip.memberCount)
+            : trip.memberCount === 1
+              ? "Just you"
+              : `${trip.memberCount} travellers`}
+          {!isMine(trip) && trip.ownerName && <> · Shared by {trip.ownerName}</>}
+        </span>
       </p>
     </Link>
   );

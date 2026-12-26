@@ -11,7 +11,7 @@ const TABS = [
 ] as const;
 
 /** Bottom tabs on phones and unfolded foldables; a side rail from 1024 px. */
-export function TripNav({ tripId }: { tripId: string }) {
+export function TripNav({ tripId, signedIn = true }: { tripId: string; signedIn?: boolean }) {
   return (
     <nav
       aria-label="Trip"
@@ -21,15 +21,18 @@ export function TripNav({ tripId }: { tripId: string }) {
       )}
     >
       <ul className="mx-auto grid max-w-3xl grid-cols-5 lg:flex lg:h-full lg:flex-col lg:items-stretch lg:gap-1 lg:pt-4">
-        <li className="hidden lg:block">
-          <Link
-            to="/"
-            className="mb-3 flex min-h-14 flex-col items-center justify-center gap-1 text-[0.7rem] font-medium text-muted-foreground"
-          >
-            <ArrowLeft className="size-5" aria-hidden />
-            Trips
-          </Link>
-        </li>
+        {/* Without an account there is no list of trips to go back to. */}
+        {signedIn && (
+          <li className="hidden lg:block">
+            <Link
+              to="/"
+              className="mb-3 flex min-h-14 flex-col items-center justify-center gap-1 text-[0.7rem] font-medium text-muted-foreground"
+            >
+              <ArrowLeft className="size-5" aria-hidden />
+              Trips
+            </Link>
+          </li>
+        )}
         {TABS.map(({ to, label, icon: Icon, exact }) => (
           <li key={to}>
             <Link

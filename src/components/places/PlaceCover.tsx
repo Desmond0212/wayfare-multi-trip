@@ -8,7 +8,7 @@ import { CATEGORY_STYLE } from "@/components/places/category-style";
 /** The place's own photo, else its Wikimedia picture, else a category-coloured tile. */
 export function coverSource(place: Place, photos: Photo[]): string | null {
   const own = photos.find((p) => p.placeId === place.id);
-  if (own) return photoUrl(own.id);
+  if (own) return photoUrl(own);
   return place.imageUrl;
 }
 

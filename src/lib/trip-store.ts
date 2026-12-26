@@ -6,9 +6,13 @@
  * - asks the server for "everything after version N" every 5 seconds while on screen.
  *
  * The last change to reach the server wins per field; different rows never overwrite each other.
+ *
+ * A trip opened with its view-only link, without an account, has a store of its own: another
+ * address, another copy on the device, and nothing it does is sent.
  */
 import { useSyncExternalStore } from "react";
 import { forgetAllCardFiles, forgetTripCards } from "@/lib/card-files";
+import { forgetAllGuestLinks, forgetGuestLink, guestLink, guestLinks } from "@/lib/guest-links";
 import { forgetSaved } from "@/lib/saved";
 import { THEME_KEY } from "@/lib/theme";
 import type {
@@ -30,7 +34,11 @@ import type {
 } from "@/lib/model";
 
 const STORAGE_PREFIX = "wayfare:trip:";
+/** Apart from a member's copy, which may hold comments, lists and changes not sent yet. */
+const GUEST_STORAGE_PREFIX = "wayfare:guest-trip:";
 const POLL_MS = 5_000;
+/** Guests only look, and there can be many: the free plan has a daily number of requests. */
+const GUEST_POLL_MS = 30_000;
 const FLUSH_DELAY_MS = 800;
 const MAX_BATCH = 100;
 
@@ -54,7 +62,11 @@ export interface TripSnapshot {
   trip: Trip | null;
   myRole: TripRole | null;
   canEdit: boolean;
+  /** Opened with a view-only link, without an account. Stars and settings stay on the device. */
+  guest: boolean;
   members: Member[];
+  /** People outside the group can look too: the trip has a working view-only link. */
+  viewLinkOn: boolean;
   prefs: MyTripPrefs;
   destinations: Destination[];
   days: Day[];
@@ -78,6 +90,7 @@ interface Persisted {
   trip: Trip | null;
   myRole: TripRole | null;
   members: Member[];
+  viewLinkOn?: boolean;
   prefs: MyTripPrefs;
   rows: { [K in EntityType]?: EntityMap[K][] };
   pending: Op[];
@@ -142,10 +155,13 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 
 export class TripStore {
   readonly tripId: string;
+  /** The view-only link this trip was opened with; null for its members. */
+  private readonly guestToken: string | null;
   private version = 0;
   private trip: Trip | null = null;
   private myRole: TripRole | null = null;
   private members: Member[] = [];
+  private viewLinkOn = false;
   private prefs: MyTripPrefs = EMPTY_PREFS;
   private rows: Rows = emptyRows();
   private pending: Op[] = [];
@@ -159,14 +175,22 @@ export class TripStore {
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private retryMs = 5_000;
-  private polling = false;
+  /** The answer that is on its way, if any. */
+  private polling: Promise<void> | null = null;
+  /** Asked to refresh while an answer was on its way: that one may be from before the change. */
+  private pollAgain = false;
+  /** The server has said that this person is on the trip. */
+  private confirmed = false;
   /** This trip has been saved on the device. */
   private kept = false;
+  /** A guest starred something here, and it isn't in the device's copy yet. */
+  private prefsUnsaved = false;
   private flushing = false;
   private users = 0;
 
-  constructor(tripId: string) {
+  constructor(tripId: string, guestToken: string | null = null) {
     this.tripId = tripId;
+    this.guestToken = guestToken;
     this.restore();
   }
 
@@ -198,13 +222,17 @@ export class TripStore {
       trip: this.trip,
       myRole: this.myRole,
       canEdit: this.myRole === "owner" || this.myRole === "editor",
+      guest: this.guestToken !== null,
       members: this.members,
+      viewLinkOn: this.viewLinkOn,
       prefs: this.prefs,
       destinations: live("destination").sort(byPosition),
       days: live("day").sort(byPosition),
       stops: live("stop").sort(byPosition),
       places: live("place").sort((a, b) => a.name.localeCompare(b.name)),
-      photos: live("photo"),
+      photos: this.guestToken
+        ? live("photo").map((p) => ({ ...p, url: `/api/view/${this.guestToken}/photos/${p.id}` }))
+        : live("photo"),
       comments: live("comment").sort((a, b) => a.createdAt - b.createdAt),
       checklist: live("checklist").sort(byPosition),
       status: this.status,
@@ -218,7 +246,7 @@ export class TripStore {
   // ---------- device copy ----------
 
   private get storageKey() {
-    return `${STORAGE_PREFIX}${this.tripId}`;
+    return `${this.guestToken ? GUEST_STORAGE_PREFIX : STORAGE_PREFIX}${this.tripId}`;
   }
 
   private restore() {
@@ -228,10 +256,13 @@ export class TripStore {
       if (!raw) return;
       const saved = JSON.parse(raw) as Persisted;
       this.kept = true;
-      this.version = saved.version ?? 0;
+      // Saved before members were told about the view-only link: read the whole trip once.
+      const older = !this.guestToken && saved.viewLinkOn === undefined;
+      this.version = older ? 0 : (saved.version ?? 0);
       this.trip = saved.trip ?? null;
       this.myRole = saved.myRole ?? null;
       this.members = saved.members ?? [];
+      this.viewLinkOn = saved.viewLinkOn ?? false;
       this.prefs = saved.prefs ?? EMPTY_PREFS;
       this.pending = Array.isArray(saved.pending) ? saved.pending : [];
       this.lastSyncedAt = saved.lastSyncedAt ?? null;
@@ -252,11 +283,13 @@ export class TripStore {
     if (typeof window === "undefined" || !this.trip) return;
     // Signed out in another tab: this one must not write the trip back.
     if (this.kept && window.localStorage.getItem(this.storageKey) === null) return;
+    this.readGuestPrefs();
     const data: Persisted = {
       version: this.version,
       trip: this.trip,
       myRole: this.myRole,
       members: this.members,
+      viewLinkOn: this.viewLinkOn,
       prefs: this.prefs,
       rows: Object.fromEntries(
         ENTITY_TYPES.map((type) => [type, [...this.rows[type].values()].filter((r) => !r.deleted)]),
@@ -267,8 +300,34 @@ export class TripStore {
     try {
       window.localStorage.setItem(this.storageKey, JSON.stringify(data));
       this.kept = true;
+      this.prefsUnsaved = false;
     } catch {
       // Storage full or blocked: the trip still works online.
+    }
+  }
+
+  /**
+   * What a guest starred is kept nowhere but on this device, and another window may have saved
+   * more since this one read it.
+   */
+  private readGuestPrefs() {
+    if (!this.guestToken || this.prefsUnsaved) return;
+    this.prefs = savedPrefs(this.storageKey) ?? this.prefs;
+  }
+
+  /**
+   * Takes the trip off this device. What a guest starred is their own: it stays for when they get
+   * a new link, or join.
+   */
+  private dropCopy() {
+    this.readGuestPrefs();
+    const theirs = this.guestToken !== null && savedPrefs(this.storageKey) !== null;
+    removeCopy(this.storageKey);
+    if (!theirs || Object.keys(changedPrefs(this.prefs)).length === 0) return;
+    try {
+      window.localStorage.setItem(this.storageKey, JSON.stringify({ prefs: this.prefs }));
+    } catch {
+      // Storage full or blocked: they last until the page is closed.
     }
   }
 
@@ -309,7 +368,7 @@ export class TripStore {
 
   /** Apply changes now and queue them for the server. Viewers can only add their own extras. */
   apply(ops: Op[]) {
-    if (!ops.length) return;
+    if (!ops.length || this.guestToken) return;
     for (const op of ops) {
       this.applyLocal(op);
       this.pending.push(op);
@@ -352,8 +411,34 @@ export class TripStore {
     }
   }
 
+  /**
+   * The trip is closed to this person: they were removed, it was deleted, or the link they looked
+   * with was turned off. The copy on this device goes too, so it doesn't open offline either.
+   */
+  private close() {
+    this.status = "gone";
+    this.trip = null;
+    this.myRole = null;
+    this.members = [];
+    this.rows = emptyRows();
+    this.pending = [];
+    this.inFlight = [];
+    this.version = 0;
+    // The trip may have been opened with a newer link since, in another tab: that copy stays.
+    const newer = this.guestToken !== null && guestLink(this.tripId);
+    if (!newer || newer === this.guestToken) this.dropCopy();
+    // Invited again later, all of this may be needed again.
+    this.kept = false;
+    this.confirmed = false;
+    this.changed(false);
+  }
+
   private handleFailure(error: unknown, during: "send" | "poll") {
     if (error instanceof HttpFailure) {
+      if (this.guestToken && (error.status === 404 || error.status === 401)) {
+        this.close();
+        return;
+      }
       if (error.code === "daily-limit") {
         this.pending.unshift(...this.inFlight);
         this.inFlight = [];
@@ -363,11 +448,15 @@ export class TripStore {
         this.scheduleFlush(this.pausedUntil - Date.now() + 1000);
         return;
       }
+      if (error.code === "trip-not-found") {
+        forgetTripCards(this.tripId);
+        this.close();
+        return;
+      }
       if (error.status === 404) {
         this.inFlight = [];
         this.pending = [];
         this.status = "gone";
-        if (error.code === "trip-not-found") forgetTripCards(this.tripId);
         this.changed();
         return;
       }
@@ -407,18 +496,46 @@ export class TripStore {
 
   // ---------- receiving changes ----------
 
-  async poll(): Promise<void> {
-    if (this.polling) return;
+  /**
+   * Asks the server what changed. A trip that was closed to this person stays closed, until they
+   * come back to it (`comingBack`): they may have been invited again, or have joined in another tab.
+   */
+  poll(comingBack = false): Promise<void> {
+    this.polling ??= this.ask(comingBack).finally(() => {
+      this.polling = null;
+    });
+    return this.polling;
+  }
+
+  private async ask(comingBack: boolean): Promise<void> {
+    await this.askOnce(comingBack);
+    while (this.pollAgain) {
+      this.pollAgain = false;
+      this.version = 0;
+      await this.askOnce(true);
+    }
+  }
+
+  private async askOnce(comingBack: boolean): Promise<void> {
     if (this.status === "paused" && this.pausedUntil && Date.now() < this.pausedUntil) return;
-    if (this.status === "gone") return;
-    this.polling = true;
+    // A view-only link that was turned off never works again.
+    if (this.status === "gone" && (this.guestToken || !comingBack)) return;
     try {
       const since = this.trip ? this.version : 0;
       const data = await request<TripStateResponse>(
-        `/api/trips/${this.tripId}/state?since=${since}`,
+        this.guestToken
+          ? `/api/view/${this.guestToken}/state?since=${since}`
+          : `/api/trips/${this.tripId}/state?since=${since}`,
       );
-      this.merge(data, since === 0);
+      // A guest is always sent the whole trip, never a list of changes.
+      this.merge(data, since === 0 || this.guestToken !== null);
       this.lastSyncedAt = Date.now();
+      if (!this.guestToken && !this.confirmed) {
+        // Whoever is on the trip needs no link to look at it, also once their session ends.
+        this.confirmed = true;
+        forgetGuestLink(this.tripId);
+        clearGuestCopy(this.tripId);
+      }
       // A refused change stays on screen until the next change or "Reload".
       if (this.status !== "error") {
         this.status = this.pending.length || this.inFlight.length ? "saving" : "synced";
@@ -427,8 +544,6 @@ export class TripStore {
       this.changed();
     } catch (error) {
       this.handleFailure(error, "poll");
-    } finally {
-      this.polling = false;
     }
   }
 
@@ -439,6 +554,7 @@ export class TripStore {
     if (data.trip) this.trip = data.trip;
     if (data.myRole) this.myRole = data.myRole;
     if (data.members) this.members = data.members;
+    if (data.viewLinkOn !== undefined) this.viewLinkOn = data.viewLinkOn;
     if (data.prefs) this.prefs = data.prefs;
     for (const type of ENTITY_TYPES) {
       for (const row of data.rows?.[type] ?? []) {
@@ -454,7 +570,9 @@ export class TripStore {
   async setPrefs(next: Partial<MyTripPrefs>) {
     const previous = this.prefs;
     this.prefs = { ...this.prefs, ...next };
+    this.prefsUnsaved = this.guestToken !== null;
     this.changed();
+    if (this.guestToken) return;
     try {
       const saved = await request<{ prefs: MyTripPrefs }>(`/api/trips/${this.tripId}/prefs`, {
         method: "PUT",
@@ -476,15 +594,16 @@ export class TripStore {
   start(): () => void {
     this.users += 1;
     if (this.users === 1) {
-      void this.poll();
+      void this.poll(true);
       if (this.pending.length) this.scheduleFlush(0);
+      const pollMs = this.guestToken ? GUEST_POLL_MS : POLL_MS;
       const tick = () => {
         this.pollTimer = setTimeout(async () => {
           if (typeof document === "undefined" || document.visibilityState === "visible") {
             await this.poll();
           }
           if (this.users > 0) tick();
-        }, POLL_MS);
+        }, pollMs);
       };
       tick();
       if (typeof window !== "undefined") {
@@ -512,17 +631,18 @@ export class TripStore {
 
   private onVisible = () => {
     if (document.visibilityState === "visible") {
-      void this.poll();
+      void this.poll(true);
       void this.flush();
     }
   };
 
-  /** Re-read from the server now (after joining, a role change or "Try again"). */
-  refresh() {
+  /** Re-read from the server now (after joining, a change to the group or "Try again"). */
+  refresh(): Promise<void> {
     if (this.status === "gone" || this.status === "error") this.status = "loading";
     this.version = 0;
     this.errorMessage = null;
-    void this.poll();
+    this.pollAgain = this.polling !== null;
+    return this.poll();
   }
 
   /** For tests. */
@@ -617,11 +737,13 @@ function defaults(type: EntityType): Record<string, unknown> {
 
 const stores = new Map<string, TripStore>();
 
-export function getTripStore(tripId: string): TripStore {
-  let store = stores.get(tripId);
+/** The trip as its members have it, or as the view-only link `guestToken` shows it. */
+export function getTripStore(tripId: string, guestToken: string | null = null): TripStore {
+  const key = guestToken ? `${tripId}?${guestToken}` : tripId;
+  let store = stores.get(key);
   if (!store) {
-    store = new TripStore(tripId);
-    stores.set(tripId, store);
+    store = new TripStore(tripId, guestToken);
+    stores.set(key, store);
   }
   return store;
 }
@@ -638,7 +760,9 @@ function serverSnapshot(tripId: string): TripSnapshot {
       trip: null,
       myRole: null,
       canEdit: false,
+      guest: false,
       members: [],
+      viewLinkOn: false,
       prefs: EMPTY_PREFS,
       destinations: [],
       days: [],
@@ -658,8 +782,8 @@ function serverSnapshot(tripId: string): TripSnapshot {
   return snapshot;
 }
 
-export function useTripSnapshot(tripId: string): TripSnapshot {
-  const store = typeof window === "undefined" ? null : getTripStore(tripId);
+export function useTripSnapshot(tripId: string, guestToken: string | null = null): TripSnapshot {
+  const store = typeof window === "undefined" ? null : getTripStore(tripId, guestToken);
   return useSyncExternalStore(
     store ? store.subscribe : () => () => {},
     store ? store.getSnapshot : () => serverSnapshot(tripId),
@@ -684,6 +808,87 @@ export function hasDeviceCopies(): boolean {
   }
 }
 
+/** The trips a guest can open again on this device, by the title in the copy it kept. */
+export function guestTrips(): { tripId: string; title: string }[] {
+  return Object.entries(guestLinks()).flatMap(([tripId, token]) => {
+    const title = getTripStore(tripId, token).getSnapshot().trip?.title;
+    return title ? [{ tripId, title }] : [];
+  });
+}
+
+/** What a guest starred and changed on this device, to take along when they join the group. */
+export function guestPrefs(tripId: string): Partial<MyTripPrefs> {
+  const token = guestLink(tripId);
+  return token ? changedPrefs(getTripStore(tripId, token).getSnapshot().prefs) : {};
+}
+
+function changedPrefs({ starred, walkLimitKm }: MyTripPrefs): Partial<MyTripPrefs> {
+  return {
+    ...(starred.length > 0 ? { starred } : {}),
+    ...(walkLimitKm !== EMPTY_PREFS.walkLimitKm ? { walkLimitKm } : {}),
+  };
+}
+
+function savedPrefs(key: string): MyTripPrefs | null {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(key) ?? "null") as Persisted | null;
+    return saved?.prefs ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Adds that to what the person has as a member, perhaps from being in the group before. */
+export async function bringGuestPrefs(tripId: string, prefs: Partial<MyTripPrefs>) {
+  if (Object.keys(prefs).length === 0) return;
+  const store = getTripStore(tripId);
+  await store.refresh();
+  const mine = store.getSnapshot();
+  if (!mine.loaded) return;
+  const starred = [...new Set([...mine.prefs.starred, ...(prefs.starred ?? [])])];
+  await store.setPrefs({ ...prefs, starred });
+}
+
+/** Asks once whether the trips a guest can open are still shared; a closed one's copy goes. */
+export async function checkGuestTrips() {
+  await Promise.all(
+    guestTrips().map(({ tripId }) => getTripStore(tripId, guestLink(tripId)).poll()),
+  );
+}
+
+/**
+ * Asks about trips kept on this device that aren't among the person's trips (anymore), so that
+ * the copy of one they were removed from goes without them opening it again. The server is asked
+ * because a trip they have only just made or joined can be missing from the list too.
+ */
+export async function checkCopiesOutside(tripIds: string[]) {
+  const listed = new Set(tripIds);
+  const kept = Object.keys(window.localStorage)
+    .filter((key) => key.startsWith(STORAGE_PREFIX))
+    .map((key) => key.slice(STORAGE_PREFIX.length));
+  for (const id of kept) if (!listed.has(id)) await getTripStore(id).poll();
+}
+
+/** Forget a trip a guest looked at: its copy, stars and walking limit on this device. */
+export function clearGuestCopy(tripId: string) {
+  for (const key of stores.keys()) if (key.startsWith(`${tripId}?`)) stores.delete(key);
+  removeCopy(GUEST_STORAGE_PREFIX + tripId);
+}
+
+/** Forget a trip this person left or deleted, so it doesn't open offline afterwards. */
+export function clearMemberCopy(tripId: string) {
+  stores.delete(tripId);
+  removeCopy(STORAGE_PREFIX + tripId);
+}
+
+function removeCopy(key: string) {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Storage blocked: nothing was kept.
+  }
+}
+
 /** Forget every trip copy on this device (signing out, so the next person can't see them). */
 export function clearTripCopies() {
   stores.clear();
@@ -693,6 +898,7 @@ export function clearTripCopies() {
     if (key?.startsWith("wayfare:") && key !== LAST_USER_KEY && key !== THEME_KEY)
       window.localStorage.removeItem(key);
   }
+  forgetAllGuestLinks();
   forgetAllCardFiles();
   forgetSaved();
 }

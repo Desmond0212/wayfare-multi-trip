@@ -85,7 +85,7 @@ export function PlacePhotos({ place }: { place: Place }) {
       {own.map((photo) => (
         <figure key={photo.id} className="relative w-64 shrink-0 snap-start">
           <img
-            src={photoUrl(photo.id)}
+            src={photoUrl(photo)}
             alt={`Photo of ${place.name}`}
             loading="lazy"
             className="aspect-[4/3] w-full rounded-2xl object-cover"

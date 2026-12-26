@@ -7,7 +7,9 @@ import {
   isIsoDate,
   isRowId,
   type EntityType,
+  type LinkRole,
   type Member,
+  type MemberChange,
   type MyTripPrefs,
   type Op,
   type TripRole,
@@ -56,6 +58,52 @@ export async function requireRole(
   if (!role) throw new TripError(404, "trip-not-found");
   if (ROLE_RANK[role] < ROLE_RANK[needed]) throw new TripError(403, "not-allowed");
   return role;
+}
+
+/**
+ * The main admin of trip `t`, in SQL: whoever made the trip while they are an admin, and otherwise
+ * the admin who has been in the group longest. `trip.created_by` then moves on to that person
+ * (`settleAdmins`), so that making more admins never changes who it is.
+ */
+export const MAIN_ADMIN = `COALESCE(
+  (SELECT a.user_id FROM trip_member a
+   WHERE a.trip_id = t.id AND a.user_id = t.created_by AND a.role = 'owner'),
+  (SELECT a.user_id FROM trip_member a
+   WHERE a.trip_id = t.id AND a.role = 'owner' ORDER BY a.joined_at, a.user_id LIMIT 1))`;
+
+async function isMainAdmin(db: D1Database, tripId: string, userId: string): Promise<boolean> {
+  const row = await db
+    .prepare(`SELECT ${MAIN_ADMIN} AS id FROM trip t WHERE t.id = ?`)
+    .bind(tripId)
+    .first<{ id: string | null }>();
+  return row?.id === userId;
+}
+
+/**
+ * For the end of a batch that takes an admin away: somebody always runs the trip. Without any
+ * admin left the longest-standing editor becomes one (or viewer, when nobody can edit), and
+ * whoever is the main admin now is written down.
+ */
+function settleAdmins(db: D1Database, tripId: string): D1Statement[] {
+  return [
+    db
+      .prepare(
+        `UPDATE trip_member SET role = 'owner'
+         WHERE trip_id = ? AND user_id =
+             (SELECT user_id FROM trip_member WHERE trip_id = ?
+              ORDER BY role = 'editor' DESC, joined_at, user_id LIMIT 1)
+           AND NOT EXISTS (SELECT 1 FROM trip_member WHERE trip_id = ? AND role = 'owner')`,
+      )
+      .bind(tripId, tripId, tripId),
+    keepMainAdmin(db, tripId),
+  ];
+}
+
+/** Writes down who the main admin is, before another admin could be taken for them. */
+function keepMainAdmin(db: D1Database, tripId: string): D1Statement {
+  return db
+    .prepare(`UPDATE trip AS t SET created_by = COALESCE(${MAIN_ADMIN}, created_by) WHERE t.id = ?`)
+    .bind(tripId);
 }
 
 // ---------- row mapping ----------
@@ -156,16 +204,29 @@ export async function tripState(
     trip: rowToEntity(trip) as unknown as NonNullable<TripStateResponse["trip"]>,
     myRole: role,
     members: await listMembers(db, tripId),
+    viewLinkOn: await viewLinkOn(db, tripId),
     prefs: await myPrefs(db, tripId, userId),
     rows,
   };
 }
 
+/** Whether people outside the group can look: a view-only link of the trip works. */
+async function viewLinkOn(db: D1Database, tripId: string): Promise<boolean> {
+  const row = await db
+    .prepare(
+      "SELECT 1 FROM invite_link WHERE trip_id = ? AND role = 'viewer' AND revoked_at IS NULL LIMIT 1",
+    )
+    .bind(tripId)
+    .first();
+  return row !== null;
+}
+
 export async function listMembers(db: D1Database, tripId: string): Promise<Member[]> {
   const { results } = await db
     .prepare(
-      `SELECT m.user_id, u.name, u.avatar_url, m.role, m.joined_at, m.last_active_at
-       FROM trip_member m JOIN user u ON u.id = m.user_id
+      `SELECT m.user_id, u.name, u.avatar_url, m.role, m.joined_at, m.last_active_at,
+              m.user_id = ${MAIN_ADMIN} AS main_admin
+       FROM trip_member m JOIN user u ON u.id = m.user_id JOIN trip t ON t.id = m.trip_id
        WHERE m.trip_id = ? ORDER BY m.joined_at`,
     )
     .bind(tripId)
@@ -176,12 +237,14 @@ export async function listMembers(db: D1Database, tripId: string): Promise<Membe
       role: TripRole;
       joined_at: number;
       last_active_at: number | null;
+      main_admin: number;
     }>();
   return results.map((r) => ({
     userId: r.user_id,
     name: r.name,
     avatarUrl: r.avatar_url,
     role: r.role,
+    ...(r.main_admin ? { mainAdmin: true } : {}),
     joinedAt: r.joined_at,
     lastActiveAt: r.last_active_at,
   }));
@@ -764,110 +827,246 @@ export async function copyTrip(
 
 // ---------- members ----------
 
-export async function setMemberRole(
+/**
+ * Turns off a trip's invite links, one kind or all of them, as part of a batch, and only when
+ * `when` (SQL, with its values) is so by then. Whoever is removed, or may no longer edit, usually
+ * still has the link they came with in a chat.
+ */
+function linksOff(
   db: D1Database,
   tripId: string,
-  ownerId: string,
-  memberId: string,
-  role: unknown,
+  role: LinkRole | null,
+  when = "1",
+  ...values: string[]
 ) {
-  await requireRole(db, tripId, ownerId, "owner");
-  if (memberId === ownerId) throw new TripError(400, "cannot-change-own-role");
-  if (role !== "editor" && role !== "viewer") throw new TripError(400, "bad-role");
-  const result = (await db
+  return db
     .prepare(
-      "UPDATE trip_member SET role = ? WHERE trip_id = ? AND user_id = ? AND role != 'owner'",
+      `UPDATE invite_link SET revoked_at = ?
+       WHERE trip_id = ? AND revoked_at IS NULL ${role ? "AND role = ?" : ""} AND ${when}
+       RETURNING token_hash`,
     )
-    .bind(role, tripId, memberId)
-    .run()) as { meta?: { changes?: number } };
-  if (result.meta?.changes === 0) throw new TripError(404, "member-not-found");
-  await bump(db, tripId);
+    .bind(Date.now(), tripId, ...(role ? [role] : []), ...values);
+}
+
+/** The kinds of invite link that work now. */
+async function linksOn(db: D1Database, tripId: string): Promise<LinkRole[]> {
+  const { results } = await db
+    .prepare(
+      "SELECT DISTINCT role FROM invite_link WHERE trip_id = ? AND revoked_at IS NULL ORDER BY role",
+    )
+    .bind(tripId)
+    .all<{ role: LinkRole }>();
+  return results.map((row) => row.role);
 }
 
 /**
- * Deletes the files of a person's saved arrival cards, in one trip or everywhere. Done before
- * their membership goes: if the file database fails, they're still on the trip and can retry,
- * and no passport details stay behind out of their reach.
+ * Changes what a person may do. Every admin decides who can edit; only the main admin decides who
+ * is an admin, except that admins may step down themselves. Taking editing away also turns off the
+ * edit link: opening it again would give it straight back.
  */
-async function deleteCardFiles(
+export async function setMemberRole(
+  db: D1Database,
+  tripId: string,
+  adminId: string,
+  memberId: string,
+  role: unknown,
+): Promise<MemberChange> {
+  await requireRole(db, tripId, adminId, "owner");
+  if (role !== "owner" && role !== "editor" && role !== "viewer")
+    throw new TripError(400, "bad-role");
+  const current = await roleIn(db, tripId, memberId);
+  if (!current) throw new TripError(404, "member-not-found");
+  if (current === role) return { linksOff: [] };
+  if (memberId === adminId) {
+    // Only ever down: somebody who is being dismissed can't undo that with a request of their own.
+    if (role !== "editor") throw new TripError(403, "main-admin-only");
+    await stepDown(db, tripId, adminId);
+    return { linksOff: [] };
+  }
+  const aboutAdmins = current === "owner" || role === "owner";
+  if (aboutAdmins && !(await isMainAdmin(db, tripId, adminId)))
+    throw new TripError(403, "main-admin-only");
+  const lowered = role === "viewer";
+  const off = lowered ? (await linksOn(db, tripId)).filter((link) => link === "editor") : [];
+  const [, changed] = (await db.batch([
+    keepMainAdmin(db, tripId),
+    db
+      .prepare(
+        // Whoever was made an admin a moment ago isn't lowered by somebody who may not do that.
+        `UPDATE trip_member SET role = ? WHERE trip_id = ? AND user_id = ?
+           ${aboutAdmins ? "" : "AND role != 'owner'"} AND ${IS_ADMIN} RETURNING user_id`,
+      )
+      .bind(role, tripId, memberId, tripId, adminId),
+    ...(lowered
+      ? [
+          linksOff(
+            db,
+            tripId,
+            "editor",
+            "EXISTS (SELECT 1 FROM trip_member WHERE trip_id = ? AND user_id = ? AND role = 'viewer')",
+            tripId,
+            memberId,
+          ),
+        ]
+      : []),
+    ...(current === "owner" ? settleAdmins(db, tripId) : []),
+    newVersion(db, tripId),
+  ])) as { results: unknown[] }[];
+  if (!changed!.results.length) return overtaken(db, tripId, adminId, memberId);
+  return { linksOff: off };
+}
+
+/** In SQL, binds the trip and the person asking: they are an admin at this very moment. */
+const IS_ADMIN =
+  "EXISTS (SELECT 1 FROM trip_member WHERE trip_id = ? AND user_id = ? AND role = 'owner')";
+
+/** Says why a change to a person was refused after all: something else changed while it was asked. */
+async function overtaken(
+  db: D1Database,
+  tripId: string,
+  adminId: string,
+  memberId: string,
+): Promise<never> {
+  await requireRole(db, tripId, adminId, "owner");
+  if (!(await roleIn(db, tripId, memberId))) throw new TripError(404, "member-not-found");
+  throw new TripError(403, "main-admin-only");
+}
+
+/** Opens the file database, which can fail while the main one works. */
+type OpenFiles = () => Promise<D1Database | undefined>;
+
+/** Deletes saved arrival cards: the files first, so a card that is still there can be retried. */
+async function deleteCards(
   db: D1Database,
   photosDb: D1Database | undefined,
-  userId: string,
-  tripId?: string,
+  cards: { id: string }[],
 ) {
-  if (!photosDb) return;
-  const { results } = await db
-    .prepare(`SELECT id FROM arrival_card WHERE user_id = ?${tripId ? " AND trip_id = ?" : ""}`)
-    .bind(...(tripId ? [userId, tripId] : [userId]))
-    .all<{ id: string }>();
-  for (let i = 0; i < results.length; i += 90) {
-    const ids = results.slice(i, i + 90).map((r) => r.id);
-    await photosDb
-      .prepare(`DELETE FROM photo_blob WHERE id IN (${ids.map(() => "?").join(",")})`)
-      .bind(...ids)
+  if (!cards.length) return;
+  const ids = JSON.stringify(cards.map((card) => card.id));
+  for (const [files, table] of [[photosDb, "photo_blob"] as const, [db, "arrival_card"] as const])
+    await files
+      ?.prepare(`DELETE FROM ${table} WHERE id IN (SELECT value FROM json_each(?))`)
+      .bind(ids)
       .run();
+}
+
+/**
+ * Deletes the arrival cards of people who aren't on the card's trip anymore, on any trip, so
+ * whatever the file database couldn't do the last time is done now. Never fails the request: the
+ * person is off the trip already, and nobody sees a card that is still waiting for this.
+ */
+export async function clearLeftCards(db: D1Database, openFiles: OpenFiles) {
+  try {
+    const { results } = await db
+      .prepare(
+        `SELECT id FROM arrival_card c WHERE NOT EXISTS
+           (SELECT 1 FROM trip_member m WHERE m.trip_id = c.trip_id AND m.user_id = c.user_id)`,
+      )
+      .all<{ id: string }>();
+    if (results.length) await deleteCards(db, await openFiles(), results);
+  } catch (error) {
+    console.error("Deleting the arrival cards of people who left failed", error);
   }
 }
 
-/** Ends a (non-owner) membership together with the person's saved arrival cards. */
-async function endMembership(
-  db: D1Database,
-  photosDb: D1Database | undefined,
-  tripId: string,
-  userId: string,
-) {
-  await deleteCardFiles(db, photosDb, userId, tripId);
+/** In SQL, binds the trip and the person: somebody else on the trip is an admin too. */
+const OTHER_ADMIN =
+  "EXISTS (SELECT 1 FROM trip_member WHERE trip_id = ? AND user_id != ? AND role = 'owner')";
+
+/**
+ * Makes an admin somebody who can edit, for as long as there is another admin: the last one has to
+ * choose who that is first. Part of the change itself, so two who go at once can't both succeed.
+ */
+async function stepDown(db: D1Database, tripId: string, adminId: string) {
   await db.batch([
-    db.prepare("DELETE FROM arrival_card WHERE trip_id = ? AND user_id = ?").bind(tripId, userId),
-    db.prepare("DELETE FROM trip_member WHERE trip_id = ? AND user_id = ?").bind(tripId, userId),
-    db.prepare("UPDATE trip SET version = version + 1 WHERE id = ?").bind(tripId),
+    db
+      .prepare(
+        `UPDATE trip_member SET role = 'editor'
+         WHERE trip_id = ? AND user_id = ? AND role = 'owner' AND ${OTHER_ADMIN}`,
+      )
+      .bind(tripId, adminId, tripId, adminId),
+    keepMainAdmin(db, tripId),
+    newVersion(db, tripId),
   ]);
+  if ((await roleIn(db, tripId, adminId)) === "owner") throw new TripError(400, "last-admin");
 }
 
+/**
+ * Ends a membership, or says no and leaves everything as it was. It never takes the last admin: of
+ * two who leave in the same moment, one stays. Whether the person goes is decided first, in one
+ * step; only then do their saved arrival cards go. With `by`, an admin takes them off, who has to
+ * be one still: all invite links are turned off too, and only the main admin can take an admin off.
+ */
+async function endMembership(
+  db: D1Database,
+  openFiles: OpenFiles,
+  tripId: string,
+  userId: string,
+  by?: { adminId: string; isMain: boolean },
+): Promise<boolean> {
+  const gone = "NOT EXISTS (SELECT 1 FROM trip_member WHERE trip_id = ? AND user_id = ?)";
+  const may = by
+    ? `${by.isMain ? "" : "role != 'owner' AND "}${IS_ADMIN}`
+    : `(role != 'owner' OR ${OTHER_ADMIN})`;
+  await db.batch([
+    db
+      .prepare(`DELETE FROM trip_member WHERE trip_id = ? AND user_id = ? AND ${may}`)
+      .bind(tripId, userId, tripId, by?.adminId ?? userId),
+    // Nobody else sees the cards from here on, even when deleting them has to wait.
+    db
+      .prepare(`UPDATE arrival_card SET shared = 0 WHERE trip_id = ? AND user_id = ? AND ${gone}`)
+      .bind(tripId, userId, tripId, userId),
+    ...(by
+      ? [
+          linksOff(
+            db,
+            tripId,
+            null,
+            `${gone} AND ${IS_ADMIN}`,
+            ...[tripId, userId, tripId, by.adminId],
+          ),
+        ]
+      : []),
+    ...settleAdmins(db, tripId),
+    newVersion(db, tripId),
+  ]);
+  if (await roleIn(db, tripId, userId)) return false;
+  await clearLeftCards(db, openFiles);
+  return true;
+}
+
+/**
+ * Takes a person off the trip for good: they can't open it anymore, and all its invite links are
+ * turned off with it, so an old one can't let them back in, with another account or without one.
+ * Every admin may, but only the main admin can remove another admin.
+ */
 export async function removeMember(
   db: D1Database,
-  photosDb: D1Database | undefined,
+  openFiles: OpenFiles,
   tripId: string,
-  ownerId: string,
+  adminId: string,
   memberId: string,
-) {
-  await requireRole(db, tripId, ownerId, "owner");
-  if ((await roleIn(db, tripId, memberId)) === "owner")
-    throw new TripError(400, "owner-cannot-leave");
-  await endMembership(db, photosDb, tripId, memberId);
+): Promise<MemberChange> {
+  await requireRole(db, tripId, adminId, "owner");
+  if (memberId === adminId) throw new TripError(400, "cannot-remove-yourself");
+  const role = await roleIn(db, tripId, memberId);
+  if (!role) throw new TripError(404, "member-not-found");
+  const isMain = await isMainAdmin(db, tripId, adminId);
+  if (role === "owner" && !isMain) throw new TripError(403, "main-admin-only");
+  const off = await linksOn(db, tripId);
+  if (!(await endMembership(db, openFiles, tripId, memberId, { adminId, isMain })))
+    return overtaken(db, tripId, adminId, memberId);
+  return { linksOff: off };
 }
 
 export async function leaveTrip(
   db: D1Database,
-  photosDb: D1Database | undefined,
+  openFiles: OpenFiles,
   tripId: string,
   userId: string,
 ) {
-  const role = await requireRole(db, tripId, userId, "viewer");
-  if (role === "owner") throw new TripError(400, "owner-cannot-leave");
-  await endMembership(db, photosDb, tripId, userId);
-}
-
-export async function transferOwnership(
-  db: D1Database,
-  tripId: string,
-  ownerId: string,
-  newOwnerId: unknown,
-) {
-  await requireRole(db, tripId, ownerId, "owner");
-  if (typeof newOwnerId !== "string" || newOwnerId === ownerId)
-    throw new TripError(400, "bad-member");
-  const target = await roleIn(db, tripId, newOwnerId);
-  if (!target) throw new TripError(404, "member-not-found");
-  await db.batch([
-    db
-      .prepare("UPDATE trip_member SET role = 'owner' WHERE trip_id = ? AND user_id = ?")
-      .bind(tripId, newOwnerId),
-    db
-      .prepare("UPDATE trip_member SET role = 'editor' WHERE trip_id = ? AND user_id = ?")
-      .bind(tripId, ownerId),
-    db.prepare("UPDATE trip SET version = version + 1 WHERE id = ?").bind(tripId),
-  ]);
+  await requireRole(db, tripId, userId, "viewer");
+  if (!(await endMembership(db, openFiles, tripId, userId))) throw new TripError(400, "last-admin");
 }
 
 /** Deletes the trip and everything in it, photos included. Members lose it at their next sync. */
@@ -875,9 +1074,10 @@ export async function deleteTrip(
   db: D1Database,
   photosDb: D1Database | undefined,
   tripId: string,
-  ownerId: string,
+  adminId: string,
 ) {
-  await requireRole(db, tripId, ownerId, "owner");
+  await requireRole(db, tripId, adminId, "owner");
+  if (!(await isMainAdmin(db, tripId, adminId))) throw new TripError(403, "main-admin-only");
   await purgeTrip(db, photosDb, tripId);
 }
 
@@ -904,12 +1104,18 @@ async function purgeTrip(db: D1Database, photosDb: D1Database | undefined, tripI
     ),
     db.prepare("DELETE FROM trip WHERE id = ?").bind(tripId),
   ]);
+  // Once more for a file that was saved in between. The trip is gone, so this can't fail anymore.
+  try {
+    await photosDb?.prepare("DELETE FROM photo_blob WHERE trip_id = ?").bind(tripId).run();
+  } catch (error) {
+    console.error("Deleting the last files of a deleted trip failed", error);
+  }
 }
 
 /**
- * Deletes an account. Trips the person owns go to another member (an editor first, then the
- * longest-standing viewer), or are deleted when nobody else is in them. Their memberships,
- * private checklist items, arrival cards, settings and sessions are removed, and the account row keeps only
+ * Deletes an account. Trips the person was the only admin of go to another member (an editor
+ * first, then the longest-standing viewer), or are deleted when nobody else is in them. Their
+ * memberships, private checklist items, arrival cards, settings and sessions are removed, and the account row keeps only
  * an id with the name "Former member", so shared trips that mention them still load.
  * Comments and places they added to trips that live on stay with those trips.
  */
@@ -918,28 +1124,42 @@ export async function deleteAccount(
   photosDb: D1Database | undefined,
   userId: string,
 ) {
-  await deleteCardFiles(db, photosDb, userId);
+  // Before anything else: if the file database fails, the account is still there to try again.
+  const { results: cards } = await db
+    .prepare("SELECT id FROM arrival_card WHERE user_id = ?")
+    .bind(userId)
+    .all<{ id: string }>();
+  await deleteCards(db, photosDb, cards);
   const { results: owned } = await db
     .prepare("SELECT trip_id FROM trip_member WHERE user_id = ? AND role = 'owner'")
     .bind(userId)
     .all<{ trip_id: string }>();
   for (const { trip_id: tripId } of owned) {
-    const heir = await db
+    // Alone on it: nobody joins between the question and the end of the trip.
+    const alone = "NOT EXISTS (SELECT 1 FROM trip_member WHERE trip_id = ? AND user_id != ?)";
+    const { results: closed } = await linksOff(db, tripId, null, alone, tripId, userId).all<{
+      token_hash: string;
+    }>();
+    const somebodyElse = await db
       .prepare(
-        `SELECT m.user_id FROM trip_member m JOIN trip t ON t.id = m.trip_id
-         WHERE m.trip_id = ? AND m.user_id != ? AND t.deleted_at IS NULL
-         ORDER BY CASE m.role WHEN 'editor' THEN 0 ELSE 1 END, m.joined_at
-         LIMIT 1`,
+        `SELECT 1 FROM trip_member m JOIN trip t ON t.id = m.trip_id
+         WHERE m.trip_id = ? AND m.user_id != ? AND t.deleted_at IS NULL LIMIT 1`,
       )
       .bind(tripId, userId)
-      .first<{ user_id: string }>();
-    if (heir) {
-      await db
-        .prepare("UPDATE trip_member SET role = 'owner' WHERE trip_id = ? AND user_id = ?")
-        .bind(tripId, heir.user_id)
-        .run();
-    } else {
+      .first();
+    if (somebodyElse) continue;
+    try {
       await purgeTrip(db, photosDb, tripId);
+    } catch (error) {
+      // The account and the trip are both still there, so its links work again.
+      await db
+        .prepare(
+          `UPDATE invite_link SET revoked_at = NULL
+           WHERE token_hash IN (SELECT value FROM json_each(?))`,
+        )
+        .bind(JSON.stringify(closed.map((link) => link.token_hash)))
+        .run();
+      throw error;
     }
   }
 
@@ -949,7 +1169,8 @@ export async function deleteAccount(
     .all<{ trip_id: string }>();
   await db.batch([
     db.prepare("DELETE FROM checklist_item WHERE owner_user_id = ?").bind(userId),
-    db.prepare("DELETE FROM arrival_card WHERE user_id = ?").bind(userId),
+    // One that was saved since then. Its file goes with it below.
+    db.prepare("UPDATE arrival_card SET shared = 0 WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM member_pref WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM trip_member WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM session WHERE user_id = ?").bind(userId),
@@ -960,67 +1181,103 @@ export async function deleteAccount(
          avatar_url = NULL, updated_at = ? WHERE id = ?`,
       )
       .bind(Date.now(), userId),
-    ...memberOf.map(({ trip_id }) =>
-      db.prepare("UPDATE trip SET version = version + 1 WHERE id = ?").bind(trip_id),
-    ),
+    ...memberOf.flatMap(({ trip_id }) => [
+      // On every trip: they may have become its admin a moment ago.
+      ...settleAdmins(db, trip_id),
+      // The others may have gone in the same moment. Nobody joins or views the trip after that.
+      linksOff(
+        db,
+        trip_id,
+        null,
+        "NOT EXISTS (SELECT 1 FROM trip_member WHERE trip_id = ?)",
+        trip_id,
+      ),
+      newVersion(db, trip_id),
+    ]),
   ]);
+
+  // The account is gone, so nothing from here on can make this fail anymore.
+  await clearLeftCards(db, async () => photosDb);
+  try {
+    const { results: empty } = await db
+      .prepare(
+        `SELECT value AS trip_id FROM json_each(?)
+         WHERE NOT EXISTS (SELECT 1 FROM trip_member WHERE trip_id = value)`,
+      )
+      .bind(JSON.stringify(memberOf.map((m) => m.trip_id)))
+      .all<{ trip_id: string }>();
+    for (const { trip_id } of empty) await purgeTrip(db, photosDb, trip_id);
+  } catch (error) {
+    console.error("Deleting a trip nobody is on failed", error);
+  }
 }
 
-async function bump(db: D1Database, tripId: string) {
-  await db.prepare("UPDATE trip SET version = version + 1 WHERE id = ?").bind(tripId).run();
+/** Makes every device on the trip read what changed; for the same batch as the change itself. */
+function newVersion(db: D1Database, tripId: string) {
+  return db.prepare("UPDATE trip SET version = version + 1 WHERE id = ?").bind(tripId);
 }
 
 // ---------- invite links ----------
 
-export async function listLinks(db: D1Database, tripId: string, ownerId: string) {
-  await requireRole(db, tripId, ownerId, "owner");
+export async function listLinks(db: D1Database, tripId: string, adminId: string) {
+  await requireRole(db, tripId, adminId, "owner");
   const { results } = await db
     .prepare(
       "SELECT role, created_at FROM invite_link WHERE trip_id = ? AND revoked_at IS NULL ORDER BY role",
     )
     .bind(tripId)
-    .all<{ role: "editor" | "viewer"; created_at: number }>();
+    .all<{ role: LinkRole; created_at: number }>();
   return results.map((r) => ({ role: r.role, createdAt: r.created_at }));
 }
 
-/** A new link for the role; any earlier link for that role stops working. */
+/**
+ * A new link for the role; any earlier link for that role stops working. Only somebody who is still
+ * an admin at that very moment gets one: an admin who is being removed can't keep a way back in.
+ */
 export async function createLink(
   db: D1Database,
   tripId: string,
-  ownerId: string,
+  adminId: string,
   role: unknown,
-): Promise<{ token: string; role: "editor" | "viewer" }> {
-  await requireRole(db, tripId, ownerId, "owner");
+): Promise<{ token: string; role: LinkRole }> {
+  await requireRole(db, tripId, adminId, "owner");
   if (role !== "editor" && role !== "viewer") throw new TripError(400, "bad-role");
   const token = randomToken(32);
+  const linkId = newId();
   const now = Date.now();
   await db.batch([
     db
       .prepare(
-        "UPDATE invite_link SET revoked_at = ? WHERE trip_id = ? AND role = ? AND revoked_at IS NULL",
+        `INSERT INTO invite_link (id, trip_id, role, token_hash, created_by, created_at)
+         SELECT ?, trip_id, ?, ?, user_id, ? FROM trip_member
+         WHERE trip_id = ? AND user_id = ? AND role = 'owner'`,
       )
-      .bind(now, tripId, role),
+      .bind(linkId, role, await hashToken(token), now, tripId, adminId),
     db
       .prepare(
-        "INSERT INTO invite_link (id, trip_id, role, token_hash, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        `UPDATE invite_link SET revoked_at = ?
+         WHERE trip_id = ? AND role = ? AND id != ? AND revoked_at IS NULL
+           AND EXISTS (SELECT 1 FROM invite_link WHERE id = ?)`,
       )
-      .bind(newId(), tripId, role, await hashToken(token), ownerId, now),
+      .bind(now, tripId, role, linkId, linkId),
+    // Everyone on the trip is told whether people outside the group can look.
+    ...(role === "viewer" ? [newVersion(db, tripId)] : []),
   ]);
+  await requireRole(db, tripId, adminId, "owner");
   return { token, role };
 }
 
-export async function revokeLink(db: D1Database, tripId: string, ownerId: string, role: unknown) {
-  await requireRole(db, tripId, ownerId, "owner");
+export async function revokeLink(db: D1Database, tripId: string, adminId: string, role: unknown) {
+  await requireRole(db, tripId, adminId, "owner");
   if (role !== "editor" && role !== "viewer") throw new TripError(400, "bad-role");
-  await db
-    .prepare(
-      "UPDATE invite_link SET revoked_at = ? WHERE trip_id = ? AND role = ? AND revoked_at IS NULL",
-    )
-    .bind(Date.now(), tripId, role)
-    .run();
+  await db.batch([
+    linksOff(db, tripId, role),
+    ...(role === "viewer" ? [newVersion(db, tripId)] : []),
+  ]);
 }
 
-async function findInvite(db: D1Database, token: string) {
+/** The working link behind a token, or null when it's unknown, turned off or its trip is gone. */
+export async function findInvite(db: D1Database, token: string) {
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
   return db
     .prepare(
@@ -1031,7 +1288,7 @@ async function findInvite(db: D1Database, token: string) {
     .bind(await hashToken(token))
     .first<{
       trip_id: string;
-      role: "editor" | "viewer";
+      role: LinkRole;
       created_by: string;
       title: string;
       start_date: string | null;
@@ -1076,28 +1333,41 @@ export async function previewInvite(db: D1Database, token: string, userId: strin
   };
 }
 
-/** Joins with the link's role; an existing member is only ever moved up, never down. */
+/**
+ * Joins with the link's role; an existing member is only ever moved up, never down. The link has to
+ * be on at that very moment: whoever is being removed can't come back with it in the same instant.
+ */
 export async function acceptInvite(db: D1Database, token: string, userId: string) {
   const invite = await findInvite(db, token);
   if (!invite) throw new TripError(404, "invite-not-found");
   const current = await roleIn(db, invite.trip_id, userId);
-  const now = Date.now();
+  const hash = await hashToken(token);
   if (!current) {
-    await db
-      .prepare(
-        "INSERT INTO trip_member (trip_id, user_id, role, joined_at, last_active_at) VALUES (?, ?, ?, ?, ?)",
-      )
-      .bind(invite.trip_id, userId, invite.role, now, now)
-      .run();
-    await bump(db, invite.trip_id);
+    await db.batch([
+      db
+        .prepare(
+          // Not active yet: joining isn't editing.
+          `INSERT INTO trip_member (trip_id, user_id, role, joined_at)
+           SELECT trip_id, ?, role, ? FROM invite_link WHERE token_hash = ? AND revoked_at IS NULL
+           ON CONFLICT DO NOTHING`,
+        )
+        .bind(userId, Date.now(), hash),
+      newVersion(db, invite.trip_id),
+    ]);
   } else if (ROLE_RANK[invite.role] > ROLE_RANK[current]) {
-    await db
-      .prepare("UPDATE trip_member SET role = ? WHERE trip_id = ? AND user_id = ?")
-      .bind(invite.role, invite.trip_id, userId)
-      .run();
-    await bump(db, invite.trip_id);
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE trip_member SET role = ? WHERE trip_id = ? AND user_id = ? AND role != 'owner'
+             AND EXISTS (SELECT 1 FROM invite_link WHERE token_hash = ? AND revoked_at IS NULL)`,
+        )
+        .bind(invite.role, invite.trip_id, userId, hash),
+      newVersion(db, invite.trip_id),
+    ]);
   }
-  return { tripId: invite.trip_id, role: (await roleIn(db, invite.trip_id, userId))! };
+  const role = await roleIn(db, invite.trip_id, userId);
+  if (!role) throw new TripError(404, "invite-not-found");
+  return { tripId: invite.trip_id, role };
 }
 
 // ---------- photos ----------
@@ -1181,6 +1451,14 @@ export async function readPhoto(
     .first<{ trip_id: string }>();
   if (!photo) throw new TripError(404, "photo-not-found");
   await requireRole(db, photo.trip_id, userId, "viewer");
+  return readPhotoBytes(photosDb, photoId);
+}
+
+/** The picture itself. The caller has checked that it may be seen. */
+export async function readPhotoBytes(
+  photosDb: D1Database,
+  photoId: string,
+): Promise<{ mime: string; bytes: ArrayBuffer }> {
   const blob = await photosDb
     .prepare("SELECT mime, bytes FROM photo_blob WHERE id = ?")
     .bind(photoId)

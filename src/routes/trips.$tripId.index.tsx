@@ -6,6 +6,7 @@ import { NextUp } from "@/components/home/NextUp";
 import { TripHero } from "@/components/home/TripHero";
 import { ViewerBanner } from "@/components/home/ViewerBanner";
 import { localToday } from "@/components/home/home-utils";
+import { GuestBanner } from "@/components/trip/GuestParts";
 import { useTrip } from "@/components/trip/TripContext";
 import { WeatherCard } from "@/components/weather/WeatherCard";
 import { tripCurrencyFor } from "@/lib/countries";
@@ -26,13 +27,13 @@ function TripHome() {
       <div className="fold-split grid gap-4 sm:grid-cols-2 sm:gap-6">
         <div className="min-w-0 space-y-4">
           <TripHero today={today} />
-          <ViewerBanner />
-          {today && <PermitReminders today={today} />}
+          {trip.guest ? <GuestBanner /> : <ViewerBanner />}
+          {today && !trip.guest && <PermitReminders today={today} />}
           {today && <NextUp today={today} />}
           {today && <WeatherCard today={today} />}
         </div>
         <div className="min-w-0 space-y-4">
-          {countries.length === 0 && (
+          {countries.length === 0 && !trip.guest && (
             <p className="rounded-2xl border border-dashed border-border p-4 text-sm text-muted-foreground">
               Add a destination in trip settings to see money, plugs and emergency numbers.
             </p>
@@ -43,6 +44,7 @@ function TripHome() {
               countryCode={code}
               homeCurrency={me.prefs.homeCurrency}
               currency={tripCurrencyFor(trip.trip?.currencies, code)}
+              canEdit={trip.canEdit}
             />
           ))}
         </div>

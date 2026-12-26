@@ -20,7 +20,8 @@ import { LeaveButton } from "@/components/share/SharePanel";
 import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { useTrip } from "@/components/trip/TripContext";
 import { copyTrip, deleteTrip, storageUsage } from "@/lib/api-client";
-import type { TripSnapshot } from "@/lib/trip-store";
+import { mainAdmin, nextMainAdmin } from "@/lib/members";
+import { clearMemberCopy, type TripSnapshot } from "@/lib/trip-store";
 import { cn } from "@/lib/utils";
 
 const DEFAULT_LIMIT_BYTES = 500 * 1024 * 1024;
@@ -57,10 +58,11 @@ function megabytes(bytes: number) {
 }
 
 export function MoreScreen() {
-  const { tripId, trip, actions } = useTrip();
+  const { tripId, trip, actions, me } = useTrip();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const isOwner = trip.myRole === "owner";
+  const isMain = mainAdmin(trip.members)?.userId === me.user.id;
+  const successor = isMain ? nextMainAdmin(trip.members)?.name : undefined;
   const title = trip.trip?.title ?? "Trip";
   const [copying, setCopying] = useState(false);
 
@@ -157,42 +159,45 @@ export function MoreScreen() {
 
         <div className="min-w-0 space-y-4">
           <About />
-          <Section title={isOwner ? "Delete trip" : "Leave trip"}>
-            {isOwner ? (
-              <>
-                <p className="text-sm text-muted-foreground">
-                  Deletes the trip for everyone on it, with its places, days, photos and lists. To
-                  keep it going without you, make someone else the owner under Share.
-                </p>
-                <ConfirmButton
-                  className={cn(dangerButton, "mt-4 w-full")}
-                  title={`Delete “${title}”?`}
-                  description="This removes it for everyone, and can't be undone."
-                  confirmLabel="Delete trip"
-                  onConfirm={async () => {
-                    try {
-                      await deleteTrip(tripId);
-                    } catch {
-                      toast.error("Couldn't delete the trip. Check your connection and try again.");
-                      return;
-                    }
-                    await queryClient.invalidateQueries({ queryKey: ["trips"] });
-                    toast.success("Trip deleted");
-                    await navigate({ to: "/" });
-                  }}
-                >
-                  <Trash2 className="size-4" aria-hidden /> Delete trip
-                </ConfirmButton>
-              </>
-            ) : (
-              <>
-                <p className="text-sm text-muted-foreground">
-                  The trip stays for everyone else. Your personal list for it goes with you.
-                </p>
-                <LeaveButton tripId={tripId} />
-              </>
-            )}
-          </Section>
+          {(!isMain || successor) && (
+            <Section title="Leave trip">
+              <p className="text-sm text-muted-foreground">
+                The trip stays for everyone else. Your personal list for it goes with you.
+              </p>
+              <LeaveButton tripId={tripId} {...(successor ? { successor } : {})} />
+            </Section>
+          )}
+          {isMain && (
+            <Section title="Delete trip">
+              <p className="text-sm text-muted-foreground">
+                Deletes the trip for everyone on it, with its places, days, photos and lists.{" "}
+                {successor
+                  ? "To keep it going without you, leave it instead."
+                  : trip.members.length > 1 &&
+                    "To keep it going without you, make someone an admin under Share, then leave."}
+              </p>
+              <ConfirmButton
+                className={cn(dangerButton, "mt-4 w-full")}
+                title={`Delete “${title}”?`}
+                description="This removes it for everyone, and can't be undone."
+                confirmLabel="Delete trip"
+                onConfirm={async () => {
+                  try {
+                    await deleteTrip(tripId);
+                  } catch {
+                    toast.error("Couldn't delete the trip. Check your connection and try again.");
+                    return;
+                  }
+                  await queryClient.invalidateQueries({ queryKey: ["trips"] });
+                  toast.success("Trip deleted");
+                  await navigate({ to: "/" });
+                  clearMemberCopy(tripId);
+                }}
+              >
+                <Trash2 className="size-4" aria-hidden /> Delete trip
+              </ConfirmButton>
+            </Section>
+          )}
         </div>
       </div>
     </div>
@@ -234,7 +239,7 @@ function MenuLink({
   );
 }
 
-function WalkLimit({ value, onChange }: { value: number; onChange: (km: number) => void }) {
+export function WalkLimit({ value, onChange }: { value: number; onChange: (km: number) => void }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   useEffect(() => {
@@ -270,23 +275,33 @@ function WalkLimit({ value, onChange }: { value: number; onChange: (km: number) 
   );
 }
 
-function About() {
-  const usage = useQuery({ queryKey: ["usage"], queryFn: storageUsage, staleTime: 60_000 });
+/** `storage` is how full the site's photo storage is, which only signed-in people can ask. */
+export function About({ storage = true }: { storage?: boolean }) {
+  const usage = useQuery({
+    queryKey: ["usage"],
+    queryFn: storageUsage,
+    staleTime: 60_000,
+    enabled: storage,
+  });
   const limit = usage.data?.limitBytes ?? DEFAULT_LIMIT_BYTES;
   const used = usage.data?.photos?.bytes ?? 0;
 
   return (
     <Section title="About">
-      <h3 className="text-sm font-semibold">Photo storage</h3>
-      <p className="mt-1 text-sm text-muted-foreground" aria-live="polite">
-        {usage.isPending
-          ? "Checking…"
-          : usage.isError
-            ? "Couldn't check right now."
-            : usage.data.photos === null
-              ? "Photo uploads aren't switched on for this site."
-              : `${megabytes(used)} MB of ${megabytes(limit)} MB used · ${usage.data.photos.count} photo${usage.data.photos.count === 1 ? "" : "s"}`}
-      </p>
+      {storage && (
+        <>
+          <h3 className="text-sm font-semibold">Photo storage</h3>
+          <p className="mt-1 text-sm text-muted-foreground" aria-live="polite">
+            {usage.isPending
+              ? "Checking…"
+              : usage.isError
+                ? "Couldn't check right now."
+                : usage.data.photos === null
+                  ? "Photo uploads aren't switched on for this site."
+                  : `${megabytes(used)} MB of ${megabytes(limit)} MB used · ${usage.data.photos.count} photo${usage.data.photos.count === 1 ? "" : "s"}`}
+          </p>
+        </>
+      )}
       {usage.data?.photos && (
         <div
           className="mt-2 h-2 overflow-hidden rounded-full bg-secondary"
@@ -303,7 +318,7 @@ function About() {
         </div>
       )}
 
-      <h3 className="mt-4 text-sm font-semibold">Data sources</h3>
+      <h3 className={cn("text-sm font-semibold", storage && "mt-4")}>Data sources</h3>
       <ul className="mt-1 space-y-1 text-sm text-muted-foreground">
         <li>
           Maps and place details ©{" "}

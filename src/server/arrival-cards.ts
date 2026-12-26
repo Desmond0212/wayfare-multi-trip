@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import { newId } from "@/server/crypto";
 import type { D1Database } from "@/server/db";
-import { TripError, requireRole } from "@/server/trips";
+import { TripError, clearLeftCards, requireRole } from "@/server/trips";
 import { isCountryCode, isIsoDate, isRowId, type ArrivalCard } from "@/lib/model";
 
 /**
@@ -197,6 +197,8 @@ export async function createCard(
     await dropFile();
     throw new TripError(404, "trip-not-found");
   }
+  // The file database works right now: a good moment for files it couldn't delete before.
+  if (files) await clearLeftCards(db, filesDb);
   return toCard(row);
 }
 
@@ -245,13 +247,20 @@ export async function updateCard(
     next.shared = body["shared"] ? 1 : 0;
   }
   if (!next.mime && !next.reference) throw new TripError(400, "empty-card");
-  await db
+  // Checked again here: the card of somebody who left meanwhile must not be shared again.
+  const written = await db
     .prepare(
       `UPDATE arrival_card SET traveller = ?, reference = ?, arrival_date = ?, shared = ?
-       WHERE id = ? AND user_id = ?`,
+       WHERE id = ? AND user_id = ?
+         AND EXISTS (SELECT 1 FROM trip_member WHERE trip_id = ? AND user_id = ?)
+       RETURNING id`,
     )
-    .bind(next.traveller, next.reference, next.arrival_date, next.shared, cardId, userId)
-    .run();
+    .bind(
+      ...[next.traveller, next.reference, next.arrival_date, next.shared],
+      ...[cardId, userId, tripId, userId],
+    )
+    .first();
+  if (!written) throw new TripError(404, "card-not-found");
   return toCard(next);
 }
 

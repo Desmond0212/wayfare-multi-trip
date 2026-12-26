@@ -22,7 +22,13 @@ export function todayIso(now = new Date()): string {
 export function tripTab(trip: TripSummary, today: string): TripTab {
   const lastDay = trip.endDate ?? trip.startDate;
   if (lastDay && lastDay < today) return "past";
-  return trip.role === "owner" ? "upcoming" : "shared";
+  return isMine(trip) ? "upcoming" : "shared";
+}
+
+/** Theirs to run, rather than shared with them, also as one of its admins. */
+export function isMine(trip: TripSummary): boolean {
+  // A list saved before a trip could have several admins doesn't say.
+  return trip.mainAdmin ?? trip.role === "owner";
 }
 
 export function groupTrips(trips: TripSummary[], today: string): Record<TripTab, TripSummary[]> {
@@ -33,7 +39,7 @@ export function groupTrips(trips: TripSummary[], today: string): Record<TripTab,
 }
 
 export const ROLE_LABELS: Record<TripRole, string> = {
-  owner: "Owner",
+  owner: "Admin",
   editor: "Can edit",
   viewer: "Can view",
 };

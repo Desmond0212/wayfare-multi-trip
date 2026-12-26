@@ -173,7 +173,8 @@ describe("official seasons", () => {
 });
 
 describe("official averages (public/climate)", () => {
-  it("has twelve sensible figures for every city", () => {
+  // Over 100,000 small checks: on a busy computer they can take longer than the usual five seconds.
+  it("has twelve sensible figures for every city", { timeout: 30_000 }, () => {
     let cities = 0;
     for (const [country, file] of files) {
       expect(country).toMatch(/^[A-Z]{2}$/);

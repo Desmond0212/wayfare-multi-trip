@@ -3,7 +3,14 @@
  * Used by the server (validation, SQL) and the client (types, optimistic updates).
  */
 
+/** `owner` is an admin of the group on screen; a trip can have several (see `Member.mainAdmin`). */
 export type TripRole = "owner" | "editor" | "viewer";
+/** What an invite link lets people do. */
+export type LinkRole = Exclude<TripRole, "owner">;
+/** What changing or removing a person did to the invite links: these were on and are off now. */
+export interface MemberChange {
+  linksOff: LinkRole[];
+}
 
 export const CATEGORIES = [
   "food",
@@ -182,6 +189,8 @@ export interface Photo extends Synced {
   size: number;
   mime: string;
   uploadedBy: string | null;
+  /** Where to load it, when that isn't the members' address (a trip opened with a view link). */
+  url?: string;
 }
 
 export interface Comment extends Synced {
@@ -206,6 +215,8 @@ export interface Member {
   name: string;
   avatarUrl: string | null;
   role: TripRole;
+  /** The one admin who chooses the other admins and may delete the trip. */
+  mainAdmin?: boolean;
   joinedAt: number;
   lastActiveAt: number | null;
 }
@@ -235,6 +246,8 @@ export interface TripStateResponse {
   trip?: Trip;
   myRole?: TripRole;
   members?: Member[];
+  /** Anyone holding the view-only link can look without signing in. Only told to members. */
+  viewLinkOn?: boolean;
   prefs?: MyTripPrefs;
   rows?: { [K in EntityType]?: EntityMap[K][] };
 }

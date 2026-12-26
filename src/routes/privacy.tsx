@@ -5,7 +5,7 @@ import { ExternalLink } from "@/components/ExternalLink";
 
 /** Where people can reach whoever runs this copy of Wayfare. */
 const CONTACT_URL = "https://github.com/Desmond0212/wayfare-multi-trip/issues";
-const UPDATED = "25 December 2026";
+const UPDATED = "26 December 2026";
 
 export const Route = createFileRoute("/privacy")({
   head: () => ({ meta: [{ title: "Privacy · Wayfare" }] }),
@@ -76,6 +76,23 @@ function Privacy() {
             checklist stays yours. Nobody else sees your email address.
           </p>
           <p>
+            If an admin of the group makes a view-only link, anyone who has that link can see the
+            trip&apos;s dates, plan, places, notes and photos, and that admin&apos;s name (or the
+            main admin&apos;s, once that person has left the group), without an account. They
+            don&apos;t see who else is on the trip, comments, checklists or arrival cards. Wayfare
+            keeps nothing about people who look this way; their own browser keeps the link, their
+            stars and a copy of the trip until they remove it under More. When an admin turns the
+            link off, the trip closes on their screen within about half a minute, or the next time
+            their device is online, and the copy goes too. Their stars stay on the device for when
+            they get a new link.
+          </p>
+          <p>
+            Opening an invite link never adds you to a trip by itself: you&apos;re asked first.
+            Admins can also remove people. The trip then closes to them, and the copy on their
+            device is deleted the next time they open that trip or their list of trips with a
+            connection. What they added to the plan stays with the trip.
+          </p>
+          <p>
             A saved arrival card is visible only to you until you switch on &quot;Show to everyone
             on this trip&quot;. Then everyone on it, including people who join later, can open and
             keep it. Switching it off hides it again, but not copies someone already saved.
@@ -135,9 +152,10 @@ function Privacy() {
         <Part title="Deleting your data">
           <ul className="list-disc space-y-1.5 pl-5">
             <li>
-              <strong>A trip:</strong> the owner can delete it from the trip&apos;s More tab.
-              Everything in it, photos and saved arrival cards included, is removed. Phones that had
-              saved a shared card forget it the next time they load their trips.
+              <strong>A trip:</strong> the group&apos;s main admin (at first whoever made it) can
+              delete it from the trip&apos;s More tab. Everything in it, photos and saved arrival
+              cards included, is removed. Phones that had saved a shared card forget it the next
+              time they load their trips.
             </li>
             <li>
               <strong>A saved arrival card:</strong> open it and tap Delete card. Yours are also

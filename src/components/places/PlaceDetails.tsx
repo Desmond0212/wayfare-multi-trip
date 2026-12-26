@@ -362,7 +362,7 @@ function Details({ place, onClose }: { place: Place; onClose?: () => void }) {
         {fromOsm && <p>Map data © OpenStreetMap contributors</p>}
       </footer>
 
-      <PlaceComments placeId={place.id} />
+      {!trip.guest && <PlaceComments placeId={place.id} />}
 
       {trip.canEdit && (
         <button

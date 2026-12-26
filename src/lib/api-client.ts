@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { forgetCardsOutside, forgetTripCards } from "@/lib/card-files";
-import { clearTripCopies, LAST_USER_KEY } from "@/lib/trip-store";
+import { hasGuestLinks } from "@/lib/guest-links";
+import { checkCopiesOutside, clearTripCopies, LAST_USER_KEY } from "@/lib/trip-store";
 
 export interface Me {
   user: {
@@ -13,8 +14,8 @@ export interface Me {
   prefs: { homeCurrency: string };
 }
 
-import type { TripRole } from "@/lib/model";
-export type { TripRole };
+import type { LinkRole, MemberChange, Photo, TripRole } from "@/lib/model";
+export type { LinkRole, TripRole };
 
 export interface TripSummary {
   id: string;
@@ -23,7 +24,12 @@ export interface TripSummary {
   endDate: string | null;
   role: TripRole;
   memberCount: number;
+  /** The first few people on it. Missing in a list saved by an older version. */
+  members?: { userId: string; name: string; avatarUrl: string | null }[];
   countries: string[];
+  /** They run it: they made it, or took over. Missing in a list saved by an older version. */
+  mainAdmin?: boolean;
+  /** The main admin's name. */
   ownerName: string | null;
 }
 
@@ -80,7 +86,10 @@ export async function fetchMe(): Promise<Me | null> {
   const saved = savedMe();
   try {
     // A weak signal can hang for minutes; with a copy to fall back on, don't wait for it.
-    const me = await apiFetch<Me>("/api/me", saved ? { signal: AbortSignal.timeout(6000) } : {});
+    const me = await apiFetch<Me>(
+      "/api/me",
+      saved || hasGuestLinks() ? { signal: AbortSignal.timeout(6000) } : {},
+    );
     rememberMe(me);
     return me;
   } catch (error) {
@@ -117,7 +126,9 @@ export function useTrips(enabled: boolean) {
     queryKey: ["trips"],
     queryFn: async () => {
       const { trips } = await apiFetch<{ trips: TripSummary[] }>("/api/trips");
-      void forgetCardsOutside(trips.map((t) => t.id)).catch(() => {});
+      const ids = trips.map((t) => t.id);
+      void forgetCardsOutside(ids).catch(() => {});
+      void checkCopiesOutside(ids).catch(() => {});
       return trips;
     },
     enabled,
@@ -183,16 +194,8 @@ export async function leaveTrip(tripId: string) {
   forgetTripCards(tripId);
 }
 
-export function transferTrip(tripId: string, userId: string) {
-  return apiFetch(`/api/trips/${tripId}/transfer`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ userId }),
-  });
-}
-
-export function setMemberRole(tripId: string, userId: string, role: "editor" | "viewer") {
-  return apiFetch(`/api/trips/${tripId}/members/${userId}`, {
+export function setMemberRole(tripId: string, userId: string, role: TripRole) {
+  return apiFetch<MemberChange>(`/api/trips/${tripId}/members/${userId}`, {
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ role }),
@@ -200,10 +203,8 @@ export function setMemberRole(tripId: string, userId: string, role: "editor" | "
 }
 
 export function removeMember(tripId: string, userId: string) {
-  return apiFetch(`/api/trips/${tripId}/members/${userId}`, { method: "DELETE" });
+  return apiFetch<MemberChange>(`/api/trips/${tripId}/members/${userId}`, { method: "DELETE" });
 }
-
-export type LinkRole = "editor" | "viewer";
 
 export function listInviteLinks(tripId: string) {
   return apiFetch<{ links: { role: LinkRole; createdAt: number }[] }>(`/api/trips/${tripId}/links`);
@@ -240,6 +241,14 @@ export function previewInvite(token: string) {
   return apiFetch<InvitePreview>(`/api/invites/${encodeURIComponent(token)}`);
 }
 
+/** What a link says to someone who isn't signed in. */
+export type SignedOutInvite =
+  { role: "viewer"; tripId: string } | { role: "editor"; inviterName: string };
+
+export function lookAtInvite(token: string) {
+  return apiFetch<SignedOutInvite>(`/api/invites/${encodeURIComponent(token)}`);
+}
+
 export function acceptInvite(token: string) {
   return apiFetch<{ tripId: string; role: TripRole }>(
     `/api/invites/${encodeURIComponent(token)}/accept`,
@@ -272,8 +281,8 @@ export function uploadPhoto(
   });
 }
 
-export function photoUrl(photoId: string) {
-  return `/api/photos/${photoId}`;
+export function photoUrl(photo: Pick<Photo, "id" | "url">) {
+  return photo.url ?? `/api/photos/${photo.id}`;
 }
 
 export function storageUsage() {

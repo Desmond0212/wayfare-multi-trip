@@ -1,7 +1,7 @@
 /** Small shared building blocks for the wizard, More, Share, Settings and Checklist screens. */
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -75,10 +75,16 @@ export function Section({
   return (
     <section
       aria-labelledby={id}
-      className={cn("rounded-2xl border border-border bg-card p-4 shadow-card", className)}
+      // Takes the keyboard when the button it was on goes away (see ConfirmButton).
+      tabIndex={-1}
+      className={cn(
+        "rounded-2xl border border-border bg-card p-4 shadow-card outline-none",
+        className,
+      )}
     >
       {title && (
-        <h2 id={id} className="text-base font-semibold">
+        // The margin keeps a heading that is linked to clear of the phone's clock.
+        <h2 id={id} className="scroll-mt-[calc(var(--safe-top)+2rem)] text-base font-semibold">
           {title}
         </h2>
       )}
@@ -116,6 +122,7 @@ export function Field({
  */
 export function ConfirmButton({
   children,
+  label,
   title,
   description,
   confirmLabel,
@@ -125,6 +132,8 @@ export function ConfirmButton({
   disabled,
 }: {
   children: ReactNode;
+  /** Names a button that is only a picture. */
+  label?: string;
   title: string;
   description: ReactNode;
   confirmLabel: string;
@@ -135,13 +144,33 @@ export function ConfirmButton({
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Where the keyboard goes back to: the button, or the sheet or card it was in when it went.
+  const button = useRef<HTMLButtonElement>(null);
+  const around = useRef<HTMLElement | null>(null);
   return (
     <>
-      <button type="button" className={className} disabled={disabled} onClick={() => setOpen(true)}>
+      <button
+        ref={button}
+        type="button"
+        className={className}
+        disabled={disabled}
+        aria-label={label}
+        onClick={() => {
+          around.current =
+            button.current?.closest<HTMLElement>("[role=dialog], section[tabindex]") ?? null;
+          setOpen(true);
+        }}
+      >
         {children}
       </button>
       <AlertDialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
-        <AlertDialogContent className="max-w-[calc(var(--page-width)-2rem)] rounded-2xl sm:max-w-md">
+        <AlertDialogContent
+          className="max-h-[calc(var(--page-height)-2rem)] max-w-[calc(var(--page-width)-2rem)] overflow-y-auto rounded-2xl sm:max-w-md"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            (button.current ?? around.current)?.focus({ preventScroll: true });
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>{title}</AlertDialogTitle>
             <AlertDialogDescription>{description}</AlertDialogDescription>
@@ -177,17 +206,25 @@ export function ConfirmButton({
 
 /** Plain-words description of each role, used on Share and Join. */
 export const ROLE_EXPLAINED = {
-  owner: "Owns the trip: can change everything, invite people and delete the trip.",
+  owner:
+    "Runs the group: can change everything, and add and remove people. The main admin also chooses the admins and can delete the trip.",
   editor: "Can change the plan, places and lists, and add comments.",
   viewer:
     "Sees everything, changes nothing. Can still comment, keep a personal list and copy the trip.",
 } as const;
 
 function roleLabel(role: "owner" | "editor" | "viewer"): string {
-  return role === "owner" ? "Owner" : role === "editor" ? "Can edit" : "Can view";
+  return role === "owner" ? "Admin" : role === "editor" ? "Can edit" : "Can view";
 }
 
-export function RoleChip({ role }: { role: "owner" | "editor" | "viewer" }) {
+export function RoleChip({
+  role,
+  main = false,
+}: {
+  role: "owner" | "editor" | "viewer";
+  /** Of several admins, the one who chooses the others. */
+  main?: boolean;
+}) {
   return (
     <span
       className={cn(
@@ -197,7 +234,7 @@ export function RoleChip({ role }: { role: "owner" | "editor" | "viewer" }) {
         role === "viewer" && "bg-muted text-muted-foreground",
       )}
     >
-      {roleLabel(role)}
+      {main ? "Main admin" : roleLabel(role)}
     </span>
   );
 }

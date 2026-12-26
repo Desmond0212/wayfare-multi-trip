@@ -213,16 +213,18 @@ export function StopCard({
           </label>
         )}
 
-        <div className="mt-1 flex items-center">
-          <button
-            type="button"
-            onClick={onComments}
-            className="-mb-1.5 -ml-2 inline-flex min-h-11 items-center gap-1.5 rounded-full px-2 text-xs font-semibold text-muted-foreground"
-          >
-            <MessageCircle className="size-4" aria-hidden />
-            {commentCount ? `${commentCount} comment${commentCount === 1 ? "" : "s"}` : "Comment"}
-          </button>
-        </div>
+        {!trip.guest && (
+          <div className="mt-1 flex items-center">
+            <button
+              type="button"
+              onClick={onComments}
+              className="-mb-1.5 -ml-2 inline-flex min-h-11 items-center gap-1.5 rounded-full px-2 text-xs font-semibold text-muted-foreground"
+            >
+              <MessageCircle className="size-4" aria-hidden />
+              {commentCount ? `${commentCount} comment${commentCount === 1 ? "" : "s"}` : "Comment"}
+            </button>
+          </div>
+        )}
       </div>
     </article>
   );

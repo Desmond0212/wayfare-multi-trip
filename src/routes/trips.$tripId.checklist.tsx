@@ -4,13 +4,18 @@ import { ChecklistView, type ChecklistTab } from "@/components/checklist/Checkli
 import { WhatToBring } from "@/components/checklist/WhatToBring";
 import { localToday } from "@/components/home/home-utils";
 import { PageHeader } from "@/components/more/ui";
+import { MembersOnly } from "@/components/trip/GuestParts";
 import { useTrip } from "@/components/trip/TripContext";
 
 export const Route = createFileRoute("/trips/$tripId/checklist")({
   validateSearch: (search: Record<string, unknown>): { list?: "mine" } =>
     search["list"] === "mine" ? { list: "mine" } : {},
   head: () => ({ meta: [{ title: "Checklist · Wayfare" }] }),
-  component: ChecklistScreen,
+  component: () => (
+    <MembersOnly>
+      <ChecklistScreen />
+    </MembersOnly>
+  ),
 });
 
 function ChecklistScreen() {

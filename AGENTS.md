@@ -17,6 +17,8 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   deployed Cloudflare config; Pages then locks them in its dashboard.
 - **Generated files.** Do not edit a file whose header says it is generated (for example
   `src/routeTree.gen.ts`).
+- **Routing rules.** Cloudflare takes 100 rules for files that skip the server. `vite.config.ts` has one
+  per folder (`/assets/*`, `/climate/*`); a new folder of files in `public/` needs its own.
 - **Build config.** `@lovable.dev/vite-tanstack-config` is kept because it is proven on Pages.
   Replacing it is its own change, tested on a Cloudflare build.
 
@@ -30,6 +32,29 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   reorder one that has reached `main`. Why: they run automatically on first use in production.
 - Every API write checks the caller's role on the server. Hiding a button is not enough.
 - Tokens (sessions, invite links) are stored only as SHA-256 hashes.
+- Only a view-only link works without an account, and only through `src/server/view-link.ts`: read-only,
+  on its own addresses, listing the kinds of rows it shows. An edit link gives nothing away, not even
+  the trip's name, until the person signs in. Why: the owner's rule that whoever can change a trip is
+  somebody the group can see. Something new and private (another person's name, a comment) must not be
+  added to `SHOWN`.
+- Taking access away also turns off the links that would give it back, in the same batch: removing
+  somebody turns off all of the trip's links, lowering them to "can view" the edit link. Nobody joins
+  by opening a link: `JoinDialog` asks first. Why: the owner wants a removed person out for good, and a
+  confirm step like a group chat's.
+- On screen the `owner` role is the group's "Admin"; in code, the API and the database it stays `owner`.
+  A trip can have several. One of them is the main admin (`MAIN_ADMIN` on the server, `mainAdmin()` in
+  `src/lib/members.ts`): only that person chooses the admins, removes one, or deletes the trip. It is
+  whoever `trip.created_by` names, so a change that takes an admin away ends with `settleAdmins`. Ask
+  `mayManage()` before showing a control. Why: the owner wants the first admin to choose the others.
+- Who may come in, stay or be an admin is part of the write itself (`stepDown`, `endMembership`,
+  `createLink`, `acceptInvite`), not only checked before it. Why: a request sent in the same moment as
+  a removal must not undo it (`group-races.test.ts`).
+- When the server says a trip is closed (404 `trip-not-found`), its copy on the device goes too.
+  Only a guest's own stars and walking limit stay, for a new link or for when they join.
+- On the device a trip seen through a view-only link is `trip.guest` (also for somebody signed in who
+  hasn't joined; `isStandIn(me)` tells the two apart): it has a store and a copy of its own
+  (`getTripStore(tripId, guestToken)`, `wayfare:guest-trip:`), never a member's, and sends nothing.
+  A screen or part for the group only is wrapped in `MembersOnly` or left out when `trip.guest`.
 - Place facts are shown only with a source (OpenStreetMap, Wikipedia, Google, or a traveller)
   and a fetched date; missing facts read "Not yet verified" and are never guessed.
 - Google Places content (rating, hours, photos) is never stored; only the `place_id`. A pasted
@@ -53,6 +78,9 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
 - Saved arrival cards (`src/server/arrival-cards.ts`, `src/lib/arrival-cards.ts`) stay out of
   `trip-store`, trip copies and exports: they are one person's, private until shared, and only
   the person who saved one can change it. Why: they show passport details.
+- Whether somebody goes is decided before anything of theirs is deleted (`endMembership`), and what
+  can't be deleted then is hidden and tried again (`clearLeftCards`). Why: a person who has to stay
+  lost their arrival card once when the files went first.
 - Details typed for arrival cards live only in `src/lib/travellers.ts` (on the device) and are
   never sent to the server; health and criminal-record answers are never kept at all.
 - Each country's arrival guide is one file in `src/lib/arrival-countries/`, picked up by

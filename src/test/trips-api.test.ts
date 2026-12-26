@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { handleApi } from "@/server/api";
 import type { D1Database } from "@/server/db";
-import type { TripStateResponse } from "@/lib/model";
+import type { TripRole, TripStateResponse } from "@/lib/model";
 import { localD1 } from "@/test/local-d1";
 
 const ORIGIN = "https://wayfare.test";
@@ -10,10 +10,11 @@ let db: D1Database;
 let photosDb: D1Database;
 let dispose: () => Promise<void>;
 const cookies: Record<string, string> = {};
+type Who = "alex" | "mei" | "sam";
 
 beforeAll(async () => {
   ({ db, photosDb, dispose } = await localD1());
-  for (const who of ["alex", "mei"] as const) {
+  for (const who of ["alex", "mei", "sam"] as const) {
     const response = await handleApi(
       new Request(`${ORIGIN}/api/auth/dev?as=${who}`, { method: "POST" }),
       { DB: db },
@@ -25,7 +26,7 @@ beforeAll(async () => {
 afterAll(async () => dispose());
 
 async function api<T = Record<string, unknown>>(
-  who: "alex" | "mei" | null,
+  who: Who | null,
   path: string,
   init: { method?: string; body?: unknown; raw?: BodyInit; headers?: Record<string, string> } = {},
 ): Promise<{ status: number; body: T; response: Response }> {
@@ -84,19 +85,24 @@ async function newTrip(who: "alex" | "mei" = "alex", extra: Record<string, unkno
   return { tripId: body.id, destinationId };
 }
 
-async function state(who: "alex" | "mei", tripId: string, since = 0) {
+async function state(who: Who, tripId: string, since = 0) {
   return api<TripStateResponse>(who, `/api/trips/${tripId}/state?since=${since}`);
 }
 
-async function ops(who: "alex" | "mei", tripId: string, list: unknown[]) {
+async function ops(who: Who, tripId: string, list: unknown[]) {
   return api<{ version: number; error?: string }>(who, `/api/trips/${tripId}/ops`, {
     method: "POST",
     body: { ops: list },
   });
 }
 
-async function invite(tripId: string, role: "editor" | "viewer", joiner: "mei" = "mei") {
-  const link = await api<{ token: string }>("alex", `/api/trips/${tripId}/links`, {
+async function invite(
+  tripId: string,
+  role: "editor" | "viewer",
+  joiner: Who = "mei",
+  admin: Who = "alex",
+) {
+  const link = await api<{ token: string }>(admin, `/api/trips/${tripId}/links`, {
     method: "POST",
     body: { role },
   });
@@ -105,6 +111,14 @@ async function invite(tripId: string, role: "editor" | "viewer", joiner: "mei" =
   expect(accepted.status).toBe(200);
   return link.body.token;
 }
+
+const setRole = (who: Who, tripId: string, userId: string, role: TripRole) =>
+  api(who, `/api/trips/${tripId}/members/${userId}`, { method: "PUT", body: { role } });
+
+const admins = (trip: TripStateResponse) =>
+  trip
+    .members!.filter((m) => m.role === "owner")
+    .map((m) => (m.mainAdmin ? `${m.name}, main` : m.name));
 
 describe("creating a trip", () => {
   it("makes the creator the owner and returns everything in the first state", async () => {
@@ -419,7 +433,7 @@ describe("sharing", () => {
     expect((await api("mei", `/api/invites/${viewerLink.body.token}`)).status).toBe(404);
   });
 
-  it("lets the owner change roles, remove people and hand over the trip", async () => {
+  it("lets the admin change roles, and leave once there is another admin", async () => {
     const { tripId } = await newTrip();
     await invite(tripId, "editor");
     const meiId = (await state("alex", tripId)).body.members!.find(
@@ -432,14 +446,264 @@ describe("sharing", () => {
     expect((await state("mei", tripId)).body.myRole).toBe("viewer");
 
     expect((await api("alex", `/api/trips/${tripId}/leave`, { method: "POST" })).body).toEqual({
-      error: "owner-cannot-leave",
+      error: "last-admin",
     });
-    await api("alex", `/api/trips/${tripId}/transfer`, { method: "POST", body: { userId: meiId } });
+    await setRole("alex", tripId, meiId, "owner");
     expect((await state("mei", tripId)).body.myRole).toBe("owner");
-    expect((await state("alex", tripId)).body.myRole).toBe("editor");
+    expect((await state("alex", tripId)).body.myRole).toBe("owner");
 
     await api("alex", `/api/trips/${tripId}/leave`, { method: "POST" });
     expect((await state("alex", tripId)).status).toBe(404);
+    expect(admins((await state("mei", tripId)).body)).toEqual(["Mei Tester, main"]);
+  });
+
+  describe("a trip with several admins", () => {
+    /** Alex made the trip and made Mei an admin; Sam can edit. */
+    async function withAdmins() {
+      const { tripId } = await newTrip();
+      await invite(tripId, "editor", "sam");
+      await invite(tripId, "editor", "mei");
+      const ids = Object.fromEntries(
+        (await state("alex", tripId)).body.members!.map((m) => [m.name.split(" ")[0], m.userId]),
+      ) as Record<"Alex" | "Mei" | "Sam", string>;
+      expect((await setRole("alex", tripId, ids.Mei, "owner")).status).toBe(200);
+      return { tripId, ids };
+    }
+    const remove = (who: Who, tripId: string, userId: string) =>
+      api(who, `/api/trips/${tripId}/members/${userId}`, { method: "DELETE" });
+    const leave = (who: Who, tripId: string) =>
+      api(who, `/api/trips/${tripId}/leave`, { method: "POST" });
+
+    it("lets every admin add and remove people, and change who can edit", async () => {
+      const { tripId, ids } = await withAdmins();
+      expect(admins((await state("sam", tripId)).body)).toEqual([
+        "Alex Tester, main",
+        "Mei Tester",
+      ]);
+      expect((await setRole("mei", tripId, ids.Sam, "viewer")).status).toBe(200);
+      const link = await api<{ token: string }>("mei", `/api/trips/${tripId}/links`, {
+        method: "POST",
+        body: { role: "viewer" },
+      });
+      expect(link.status).toBe(201);
+      // Someone looking with the link is told who sent it.
+      const seen = await api<TripStateResponse>(null, `/api/view/${link.body.token}/state`);
+      expect(seen.body.members?.map((m) => m.name)).toEqual(["Mei Tester"]);
+      expect((await remove("mei", tripId, ids.Sam)).body).toEqual({ linksOff: ["viewer"] });
+      expect((await state("sam", tripId)).status).toBe(404);
+    });
+
+    it("leaves it to the main admin who the admins are, and to delete the trip", async () => {
+      const { tripId, ids } = await withAdmins();
+      const refused = { status: 403, body: { error: "main-admin-only" } };
+      expect(await setRole("mei", tripId, ids.Sam, "owner")).toMatchObject(refused);
+      expect(await setRole("mei", tripId, ids.Alex, "editor")).toMatchObject(refused);
+      expect(await remove("mei", tripId, ids.Alex)).toMatchObject(refused);
+      expect(await api("mei", `/api/trips/${tripId}`, { method: "DELETE" })).toMatchObject(refused);
+      // Somebody who only edits can do none of it, not even about themselves.
+      for (const attempt of [
+        await setRole("sam", tripId, ids.Sam, "owner"),
+        await setRole("sam", tripId, ids.Mei, "viewer"),
+        await remove("sam", tripId, ids.Mei),
+        await api("sam", `/api/trips/${tripId}`, { method: "DELETE" }),
+      ])
+        expect(attempt).toMatchObject({ status: 403, body: { error: "not-allowed" } });
+      expect(admins((await state("sam", tripId)).body)).toEqual([
+        "Alex Tester, main",
+        "Mei Tester",
+      ]);
+
+      // Sam came first, but making Sam an admin doesn't put Sam above anybody.
+      expect((await setRole("alex", tripId, ids.Sam, "owner")).status).toBe(200);
+      expect(await remove("sam", tripId, ids.Mei)).toMatchObject(refused);
+      expect((await setRole("alex", tripId, ids.Mei, "editor")).body).toEqual({ linksOff: [] });
+      expect((await state("mei", tripId)).body.myRole).toBe("editor");
+      expect((await remove("alex", tripId, ids.Sam)).status).toBe(200);
+      expect((await state("sam", tripId)).status).toBe(404);
+    });
+
+    it("goes on with the admin who has been in the group longest when the main one leaves", async () => {
+      const { tripId, ids } = await withAdmins();
+      expect((await leave("alex", tripId)).status).toBe(200);
+      expect(admins((await state("mei", tripId)).body)).toEqual(["Mei Tester, main"]);
+      expect(await leave("mei", tripId)).toMatchObject({
+        status: 400,
+        body: { error: "last-admin" },
+      });
+      // Sam has been here longer than Mei. Mei stays the main admin all the same.
+      expect((await setRole("mei", tripId, ids.Sam, "owner")).status).toBe(200);
+      expect(admins((await state("sam", tripId)).body)).toEqual(["Sam Tester", "Mei Tester, main"]);
+      expect(await remove("sam", tripId, ids.Mei)).toMatchObject({ status: 403 });
+      // Whoever made the trip comes back as anybody else would.
+      await invite(tripId, "editor", "alex", "mei");
+      expect((await setRole("mei", tripId, ids.Alex, "owner")).status).toBe(200);
+      expect(await remove("alex", tripId, ids.Mei)).toMatchObject({ status: 403 });
+    });
+
+    it("lets an admin step down while there is another one", async () => {
+      const { tripId, ids } = await withAdmins();
+      expect((await setRole("alex", tripId, ids.Alex, "editor")).status).toBe(200);
+      expect((await state("alex", tripId)).body.myRole).toBe("editor");
+      expect(admins((await state("alex", tripId)).body)).toEqual(["Mei Tester, main"]);
+      expect(await setRole("mei", tripId, ids.Mei, "editor")).toMatchObject({
+        status: 400,
+        body: { error: "last-admin" },
+      });
+      expect(await remove("mei", tripId, ids.Mei)).toMatchObject({
+        status: 400,
+        body: { error: "cannot-remove-yourself" },
+      });
+    });
+
+    it("turns off the edit link when an admin may only view from now on", async () => {
+      const { tripId, ids } = await withAdmins();
+      expect((await setRole("alex", tripId, ids.Mei, "viewer")).body).toEqual({
+        linksOff: ["editor"],
+      });
+    });
+
+    it("always leaves somebody in charge, also when both admins go at once", async () => {
+      const { tripId } = await withAdmins();
+      await Promise.all([leave("alex", tripId), leave("mei", tripId)]);
+      const { body } = await state("sam", tripId);
+      expect(admins(body).filter((name) => name.endsWith("main"))).toHaveLength(1);
+    });
+
+    it("lists the trip as shared for an admin who didn't make it", async () => {
+      const { tripId } = await withAdmins();
+      const mine = async (who: Who) =>
+        (await api<{ trips: { id: string }[] }>(who, "/api/trips")).body.trips.find(
+          (t) => t.id === tripId,
+        );
+      const ownerName = "Alex Tester";
+      expect(await mine("alex")).toMatchObject({ role: "owner", mainAdmin: true, ownerName });
+      expect(await mine("mei")).toMatchObject({ role: "owner", mainAdmin: false, ownerName });
+      expect(await mine("sam")).toMatchObject({ role: "editor", mainAdmin: false, ownerName });
+    });
+
+    it("keeps to the admin a trip was handed to before there could be several", async () => {
+      const { tripId, ids } = await withAdmins();
+      // How handing over used to leave it: made by Alex, run by Mei.
+      await db
+        .prepare("UPDATE trip_member SET role = 'editor' WHERE trip_id = ? AND user_id = ?")
+        .bind(tripId, ids.Alex)
+        .run();
+      expect(admins((await state("mei", tripId)).body)).toEqual(["Mei Tester, main"]);
+      expect((await setRole("mei", tripId, ids.Alex, "owner")).status).toBe(200);
+      expect(admins((await state("mei", tripId)).body)).toEqual([
+        "Alex Tester",
+        "Mei Tester, main",
+      ]);
+    });
+  });
+
+  describe("the admin takes somebody off the trip", () => {
+    const makeLink = async (tripId: string, role: "editor" | "viewer") =>
+      (
+        await api<{ token: string }>("alex", `/api/trips/${tripId}/links`, {
+          method: "POST",
+          body: { role },
+        })
+      ).body.token;
+    const linksOn = async (tripId: string) =>
+      (
+        await api<{ links: { role: string }[] }>("alex", `/api/trips/${tripId}/links`)
+      ).body.links.map((l) => l.role);
+    const meiIn = async (tripId: string) =>
+      (await state("alex", tripId)).body.members!.find((m) => m.name.startsWith("Mei"))!.userId;
+
+    it("closes the trip to them, and no old link lets them back in", async () => {
+      const { tripId } = await newTrip();
+      const editLink = await invite(tripId, "editor");
+      const viewLink = await makeLink(tripId, "viewer");
+      const meiId = await meiIn(tripId);
+
+      const removed = await api("alex", `/api/trips/${tripId}/members/${meiId}`, {
+        method: "DELETE",
+      });
+      expect(removed.body).toEqual({ linksOff: ["editor", "viewer"] });
+      expect((await state("alex", tripId)).body.members).toHaveLength(1);
+      expect((await state("alex", tripId)).body.viewLinkOn).toBe(false);
+
+      expect((await state("mei", tripId)).status).toBe(404);
+      const change = {
+        op: "put",
+        type: "place",
+        id: id(),
+        fields: { name: "X", category: "food" },
+      };
+      expect((await ops("mei", tripId, [change])).status).toBe(404);
+      for (const link of [editLink, viewLink]) {
+        expect((await api("mei", `/api/invites/${link}`)).status).toBe(404);
+        expect((await api("mei", `/api/invites/${link}/accept`, { method: "POST" })).status).toBe(
+          404,
+        );
+      }
+      // Nor without signing in.
+      expect((await api(null, `/api/view/${viewLink}/state`)).status).toBe(404);
+
+      // Invited again with a new link, they're back.
+      await invite(tripId, "viewer");
+      expect((await state("mei", tripId)).body.myRole).toBe("viewer");
+    });
+
+    it("leaves other trips' links alone, and says so when nobody was removed", async () => {
+      const { tripId } = await newTrip();
+      const other = await newTrip();
+      await makeLink(other.tripId, "editor");
+      await invite(tripId, "editor");
+      const meiId = await meiIn(tripId);
+      const remove = () =>
+        api("alex", `/api/trips/${tripId}/members/${meiId}`, { method: "DELETE" });
+      expect((await remove()).status).toBe(200);
+      expect(await linksOn(other.tripId)).toEqual(["editor"]);
+
+      await makeLink(tripId, "editor");
+      expect(await remove()).toMatchObject({ status: 404, body: { error: "member-not-found" } });
+      expect(await linksOn(tripId)).toEqual(["editor"]);
+    });
+
+    it("is for the admin only, and never the admin themselves", async () => {
+      const { tripId } = await newTrip();
+      await invite(tripId, "editor");
+      const { members } = (await state("mei", tripId)).body;
+      const alexId = members!.find((m) => m.role === "owner")!.userId;
+      const meiId = await meiIn(tripId);
+      const remove = (who: "alex" | "mei", userId: string) =>
+        api(who, `/api/trips/${tripId}/members/${userId}`, { method: "DELETE" });
+      expect((await remove("mei", alexId)).status).toBe(403);
+      expect((await remove("mei", meiId)).status).toBe(403);
+      expect((await remove("alex", alexId)).status).toBe(400);
+      expect(await linksOn(tripId)).toEqual(["editor"]);
+    });
+
+    it("turns only the edit link off when somebody may no longer edit", async () => {
+      const { tripId } = await newTrip();
+      const editLink = await invite(tripId, "editor");
+      await makeLink(tripId, "viewer");
+      const meiId = await meiIn(tripId);
+      const setRole = (role: string) =>
+        api("alex", `/api/trips/${tripId}/members/${meiId}`, { method: "PUT", body: { role } });
+      expect((await setRole("viewer")).body).toEqual({ linksOff: ["editor"] });
+      expect(await linksOn(tripId)).toEqual(["viewer"]);
+      expect((await api("mei", `/api/invites/${editLink}/accept`, { method: "POST" })).status).toBe(
+        404,
+      );
+      expect((await state("mei", tripId)).body.myRole).toBe("viewer");
+
+      // Giving it back, or saying the same again, leaves the links as they are.
+      await makeLink(tripId, "editor");
+      expect((await setRole("viewer")).body).toEqual({ linksOff: [] });
+      expect((await setRole("editor")).body).toEqual({ linksOff: [] });
+      expect(await linksOn(tripId)).toEqual(["editor", "viewer"]);
+    });
+
+    it("leaves the links on when somebody leaves by themselves", async () => {
+      const { tripId } = await newTrip();
+      await invite(tripId, "editor");
+      await api("mei", `/api/trips/${tripId}/leave`, { method: "POST" });
+      expect(await linksOn(tripId)).toEqual(["editor"]);
+    });
   });
 
   it("lets any member copy the trip into their own account", async () => {

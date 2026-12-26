@@ -4,6 +4,7 @@ import { Compass, FlaskConical } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmButton } from "@/components/more/ui";
+import { GuestTrips } from "@/components/share/GuestTrips";
 import { apiFetch, useAuthOptions, useMe } from "@/lib/api-client";
 import { clearTripCopies, hasDeviceCopies } from "@/lib/trip-store";
 
@@ -127,6 +128,7 @@ function SignIn() {
           </div>
         )}
 
+        <GuestTrips className="mt-2" />
         <DeviceCopies />
 
         <p className="mt-auto pt-6 text-center text-xs text-muted-foreground">
@@ -157,7 +159,7 @@ function DeviceCopies() {
       <ConfirmButton
         className="mt-1 min-h-11 font-semibold text-destructive underline underline-offset-4"
         title="Remove everything saved on this device?"
-        description="Trips stay safe in the account. Passport details typed here, and changes that weren't sent yet, are gone for good."
+        description="Trips stay safe in the account. Passport details typed here, and changes that weren't sent yet, are gone for good. Trips opened with a view-only link need their link again."
         confirmLabel="Remove"
         onConfirm={() => {
           clearTripCopies();

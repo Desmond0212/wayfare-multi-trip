@@ -1,10 +1,21 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
+import { GuestTrips } from "@/components/share/GuestTrips";
 import { Skeleton } from "@/components/ui/skeleton";
 import { HttpError, useMe, type Me } from "@/lib/api-client";
 
-/** Renders children for a signed-in user; sends anyone else to sign in and back here after. */
-export function RequireSignIn({ children }: { children: (me: Me) => ReactNode }) {
+/**
+ * Renders children for a signed-in user; sends anyone else to sign in and back here after.
+ * `guest` can show something without an account instead, also when the server can't say who this
+ * is; it returns null when it has nothing to show.
+ */
+export function RequireSignIn({
+  children,
+  guest,
+}: {
+  children: (me: Me) => ReactNode;
+  guest?: () => ReactNode;
+}) {
   // Captured once: while the sign-in page loads, the location already reads /signin, and
   // following it would send the traveller to /signin?returnTo=/signin… over and over.
   const href = useRouterState({ select: (s) => s.location.href });
@@ -12,11 +23,18 @@ export function RequireSignIn({ children }: { children: (me: Me) => ReactNode })
   const navigate = useNavigate();
   const me = useMe();
   const signedOut = me.isSuccess && me.data === null;
+  // One failed try is enough: a guest's copy on the device needn't wait for the next ones. It
+  // then stays on screen while the server is asked again, until there is an answer.
+  const [unsure, setUnsure] = useState(false);
+  if (!unsure && !me.isSuccess && me.failureCount > 0) setUnsure(true);
+  const guestView = signedOut || (unsure && !me.isSuccess) ? (guest?.() ?? null) : null;
+  const leave = signedOut && guestView === null;
 
   useEffect(() => {
-    if (signedOut) void navigate({ to: "/signin", search: { returnTo }, replace: true });
-  }, [signedOut, navigate, returnTo]);
+    if (leave) void navigate({ to: "/signin", search: { returnTo }, replace: true });
+  }, [leave, navigate, returnTo]);
 
+  if (guestView !== null) return <>{guestView}</>;
   if (me.isPending) {
     return (
       <div className="space-y-4 px-5 pt-10" aria-busy="true" aria-label="Loading">
@@ -38,6 +56,7 @@ export function RequireSignIn({ children }: { children: (me: Me) => ReactNode })
         >
           Try again
         </button>
+        <GuestTrips className="mx-auto mt-8 max-w-sm" />
       </div>
     );
   }

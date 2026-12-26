@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { handleApi } from "@/server/api";
 import { MAX_CARD_BYTES } from "@/server/arrival-cards";
 import type { D1Database } from "@/server/db";
@@ -280,7 +280,7 @@ describe("saved arrival cards", () => {
     expect(await photosDb.prepare("SELECT COUNT(*) AS n FROM photo_blob").first()).toEqual(before);
   });
 
-  it("leaves the person on the trip, able to retry, when their files can't be deleted", async () => {
+  it("hides the card of somebody who left, and deletes a file it couldn't the next time", async () => {
     const tripId = await newTrip("alex");
     await join("alex", "mei", tripId);
     const { card } = (await save("mei", tripId, { file: png(), shared: "1" })).body;
@@ -295,7 +295,8 @@ describe("saved arrival cards", () => {
         return typeof value === "function" ? (value as () => unknown).bind(target) : value;
       },
     });
-    const failed = await handleApi(
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const left = await handleApi(
       new Request(`${ORIGIN}/api/trips/${tripId}/leave`, {
         method: "POST",
         headers: { cookie: cookies["mei"]! },
@@ -303,10 +304,13 @@ describe("saved arrival cards", () => {
       { DB: db, PHOTOS_DB: broken },
       { dev: true },
     );
-    expect(failed.status).toBeGreaterThanOrEqual(500);
-    expect(await list("mei", tripId)).toHaveLength(1);
-    expect((await api("mei", `/api/trips/${tripId}/leave`, { method: "POST" })).status).toBe(200);
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
+    expect(left.status).toBe(200);
     expect(await list("alex", tripId)).toHaveLength(0);
+    expect(await blobs(card.id)).toBe(1);
+    // Anybody saving a card anywhere is the next time.
+    await save("alex", await newTrip("alex"), { file: png() });
     expect(await blobs(card.id)).toBe(0);
   });
 });
