@@ -157,7 +157,13 @@ function Members({
                 )}
               </div>
               {(may.access || may.admin || may.remove || mayStepDown) && (
-                <div className="mt-2 flex flex-wrap items-center gap-2 pl-[3.25rem]">
+                <div
+                  className={cn(
+                    "mt-2 flex flex-wrap items-center gap-2",
+                    // In line with the name: a button without an outline starts further in.
+                    may.access ? "pl-[3.25rem]" : "-mt-1 pl-10",
+                  )}
+                >
                   {may.access && (
                     <>
                       <label htmlFor={`role-${member.userId}`} className="sr-only">
