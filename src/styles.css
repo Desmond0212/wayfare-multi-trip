@@ -14,6 +14,29 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
+ * Layouts are chosen by the width of the screen, but closed, an iPhone Duo gives part of that to its
+ * status bar (src/screen-edges.css): 382 of 466 upright, 594 of 678 sideways. Its two sizes are left
+ * out here, so it gets the phone layout, as it does in a browser tab. No other phone has that shape.
+ *   sm: two panes, from 640 px. Keep it the same as `useIsWide` in src/hooks/use-wide.ts.
+ *   xs: two fields side by side, from 400 px.
+ */
+@custom-variant sm {
+  @media (min-width: 640px) and (max-height: 439.9px),
+    (min-width: 640px) and (min-height: 500.1px),
+    (min-width: 700.1px) {
+    @slot;
+  }
+}
+@custom-variant xs {
+  @media (min-width: 400px) and (max-width: 465.9px),
+    (min-width: 400px) and (max-height: 639.9px),
+    (min-width: 400px) and (min-height: 690.1px),
+    (min-width: 466.1px) {
+    @slot;
+  }
+}
+
+/*
  * Design system definition.
  *
  * The design lives in this file: oklch color tokens on the shadcn variables
@@ -450,8 +473,8 @@ html[data-map-full] [data-bottom-nav] {
 /*
  * Foldables. Folded, they are phones (< 640 px) and get the phone layout. Unfolded, two-pane
  * screens use `.fold-split` grids. When the device reports its hinge (Viewport Segments API),
- * the gap between the panes sits on the fold, so neither runs across it. The fold is in the middle
- * of the screen; the panes aren't when something takes space on one side only.
+ * the gap between the panes sits on the fold, so neither runs across it, also when something takes
+ * space on one side only.
  */
 @media (horizontal-viewport-segments: 2) {
   .fold-split {
@@ -459,9 +482,15 @@ html[data-map-full] [data-bottom-nav] {
       env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0),
       var(--split-gap, 1.5rem)
     );
+    /* Twice how far the fold is from the middle of the window. */
+    --fold-shift: calc(env(viewport-segment-right 0 0) + env(viewport-segment-left 1 0) - 100vw);
     grid-template-columns:
       calc(
-        (100% + var(--bar-right) - var(--bar-left) - var(--tabs-left, 0px) - var(--fold-gap)) / 2
+        (
+            100% + var(--fold-shift) + var(--bar-right) - var(--bar-left) - var(--tabs-left, 0px) -
+              var(--fold-gap)
+          ) /
+          2
       )
       minmax(0, 1fr) !important;
     column-gap: var(--fold-gap) !important;

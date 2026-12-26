@@ -285,7 +285,7 @@ function Days() {
                   </ConfirmButton>
                 )}
               </div>
-              <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 xs:grid-cols-2">
                 <div>
                   <label htmlFor={`day-date-${day.id}`} className="sr-only">
                     Date of Day {index + 1}

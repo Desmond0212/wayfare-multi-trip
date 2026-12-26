@@ -169,7 +169,7 @@ export function ArrivalScreen({
           />
           {problem}
           {wide ? (
-            <div className="fold-split mt-5 grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-6 px-5">
+            <div className="fold-split mt-5 grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-6 px-5 [@media(min-height:500px)]:grid-cols-[minmax(17rem,1fr)_minmax(0,1.4fr)]">
               {list}
               <div className="min-w-0">{details}</div>
             </div>

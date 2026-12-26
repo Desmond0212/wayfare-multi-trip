@@ -261,7 +261,7 @@ export function PlaceForm({
           </Field>
         )}
       </div>
-      <fieldset className="space-y-2">
+      <fieldset className="min-w-0 space-y-2">
         <legend className="text-sm font-semibold">Map pin</legend>
         <PinField
           pin={pin}

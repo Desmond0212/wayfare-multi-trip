@@ -97,7 +97,7 @@ export function JoinInvite({ token }: { token: string }) {
             </p>
           )}
         </div>
-        <dl className="grid grid-cols-1 gap-3 p-5 text-sm min-[400px]:grid-cols-2">
+        <dl className="grid grid-cols-1 gap-3 p-5 text-sm xs:grid-cols-2">
           <div className="flex items-center gap-2">
             <CalendarDays className="size-4 text-muted-foreground" aria-hidden />
             <dt className="sr-only">Dates</dt>
@@ -138,26 +138,26 @@ export function JoinInvite({ token }: { token: string }) {
         </div>
       </article>
 
-      <div className="flex flex-col gap-2 min-[400px]:flex-row">
+      <div className="flex flex-col gap-2 xs:flex-row">
         {already && !upgrade ? (
           <Link
             to="/trips/$tripId"
             params={{ tripId: invite.tripId }}
-            className={`${primaryButton} min-[400px]:flex-1`}
+            className={`${primaryButton} xs:flex-1`}
           >
             Open trip
           </Link>
         ) : (
           <button
             type="button"
-            className={`${primaryButton} min-[400px]:flex-1`}
+            className={`${primaryButton} xs:flex-1`}
             disabled={busy}
             onClick={() => void join()}
           >
             {busy ? "Joining…" : upgrade ? "Get edit access" : "Join trip"}
           </button>
         )}
-        <Link to="/" className={`${secondaryButton} min-[400px]:flex-1`}>
+        <Link to="/" className={`${secondaryButton} xs:flex-1`}>
           Not now
         </Link>
       </div>

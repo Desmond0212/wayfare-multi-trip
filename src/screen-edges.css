@@ -65,10 +65,22 @@
  */
 @media (min-width: 600px) and (max-width: 720px) and (min-height: 800px) {
   :root {
-    --bar-top: env(safe-area-inset-top, 0px);
-    --safe-top: 0px;
-    --floor: max(min(0px, 100% - 100dvh), 0px - var(--bar-top));
-    --page-height: calc(100dvh - var(--bar-top));
+    /* Over 50 it's the Duo's row; a tablet's thin bar in a split window is less. */
+    --bar-top: clamp(
+      0px,
+      (env(safe-area-inset-top, 0px) - 50px) * 999,
+      env(safe-area-inset-top, 0px)
+    );
+    --safe-top: calc(env(safe-area-inset-top, 0px) - var(--bar-top));
+    --page-height: calc(100svh - var(--bar-top));
+  }
+
+  /* An older browser would drop the whole "bottom" of a bar over a unit it doesn't know. */
+  @supports (height: 100dvh) {
+    :root {
+      --floor: max(min(0px, 100% - 100dvh), 0px - var(--bar-top));
+      --page-height: calc(100dvh - var(--bar-top));
+    }
   }
 }
 

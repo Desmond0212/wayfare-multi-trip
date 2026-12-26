@@ -537,7 +537,7 @@ function CopyFromTrip() {
       <p className="text-xs text-muted-foreground">
         Copies the places, days and shared checklist into a new trip that only you own.
       </p>
-      <div className="flex flex-col gap-2 min-[420px]:flex-row">
+      <div className="flex flex-col gap-2 xs:min-[420px]:flex-row">
         <label htmlFor="wiz-copy" className="sr-only">
           Trip to copy
         </label>
@@ -545,7 +545,7 @@ function CopyFromTrip() {
           id="wiz-copy"
           value={source}
           onChange={(e) => setSource(e.target.value)}
-          className={cn(inputClass, "min-[420px]:flex-1")}
+          className={cn(inputClass, "xs:min-[420px]:flex-1")}
         >
           <option value="">Choose a trip…</option>
           {trips.data.map((t) => (

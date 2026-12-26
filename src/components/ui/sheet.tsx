@@ -21,7 +21,7 @@ const SheetOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SheetPrimitive.Overlay
     className={cn(
-      "fixed inset-0 z-50 bg-black/80  data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+      "fixed inset-x-0 bottom-(--floor) top-0 z-50 bg-black/80  data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className,
     )}
     {...props}
@@ -38,9 +38,9 @@ const sheetVariants = cva(
         top: "left-(--bar-left) right-(--bar-right) top-(--bar-top) border-b data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
         bottom:
           "left-(--bar-left) right-(--bar-right) bottom-(--floor) border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
-        left: "bottom-(--floor) left-(--bar-left) top-(--bar-top) w-3/4 border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-sm",
+        left: "bottom-(--floor) left-(--bar-left) top-(--bar-top) w-3/4 border-r data-[state=closed]:slide-out-to-left-[calc(100%+var(--bar-left))] data-[state=open]:slide-in-from-left-[calc(100%+var(--bar-left))] sm:max-w-sm",
         right:
-          "bottom-(--floor) right-(--bar-right) top-(--bar-top) w-3/4 border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-sm",
+          "bottom-(--floor) right-(--bar-right) top-(--bar-top) w-3/4 border-l data-[state=closed]:slide-out-to-right-[calc(100%+var(--bar-right))] data-[state=open]:slide-in-from-right-[calc(100%+var(--bar-right))] sm:max-w-sm",
       },
     },
     defaultVariants: {

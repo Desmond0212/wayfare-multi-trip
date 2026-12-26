@@ -16,9 +16,12 @@ function mediaHook(query: string) {
 
 /**
  * Two-pane layouts from 640 px: unfolded foldables (iPhone and Android book-style folds),
- * tablets and laptops. Folded phones get the single-column phone layout.
+ * tablets and laptops. Folded phones get the single-column phone layout, and so does a closed
+ * iPhone Duo on its side: the same query as the `sm:` classes (src/styles.css says why).
  */
-export const useIsWide = mediaHook("(min-width: 640px)");
+export const useIsWide = mediaHook(
+  "(min-width: 640px) and (max-height: 439.9px), (min-width: 640px) and (min-height: 500.1px), (min-width: 700.1px)",
+);
 
 /** Laptops and large tablets in landscape: navigation moves to a side rail. */
 export const useIsDesktop = mediaHook("(min-width: 1024px)");

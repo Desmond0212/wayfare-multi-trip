@@ -59,7 +59,7 @@ function SignIn() {
   }
 
   return (
-    <div className="flex min-h-svh flex-col">
+    <div className="flex min-h-(--page-height) flex-col">
       <section className="relative isolate overflow-hidden rounded-b-[2rem] bg-brand px-6 pb-10 pt-[calc(2.5rem+var(--safe-top))] text-brand-foreground">
         <div
           aria-hidden

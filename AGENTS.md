@@ -106,4 +106,6 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   screen, or as wide or high as it, uses the variables of `src/screen-edges.css` (`--bar-left`,
   `--bar-right`, `--bar-top`, `--safe-top`, `--floor`, `--page-width`, `--page-height`) instead of 0,
   `100vw`, `100svh` or `env(safe-area-inset-top)`. They change nothing on other phones, and it must stay
-  that way (the owner's choice). `screen-edges.test.ts` checks both.
+  that way (the owner's choice). Choose layouts
+  with `sm:`, `xs:` or `useIsWide()`: they leave out a closed iPhone Duo, which has less room than its
+  size says. Put `xs:` before any `min-[…px]:` from 400 to 466 px. `screen-edges.test.ts` checks this.
