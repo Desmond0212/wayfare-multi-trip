@@ -46,7 +46,7 @@ async function api<T = Record<string, unknown>>(
 }
 
 /** The database, but `then` happens right after the first question that matches. */
-function interrupted(question: RegExp, then: () => Promise<unknown>): D1Database {
+function interrupted(question: RegExp, then: () => Promise<unknown>, database = db): D1Database {
   let done = false;
   const real = new WeakMap<D1Statement, D1Statement>();
   const wrap = (statement: D1Statement, sql: string): D1Statement => {
@@ -68,12 +68,53 @@ function interrupted(question: RegExp, then: () => Promise<unknown>): D1Database
     return wrapped;
   };
   return {
-    prepare: (sql) => wrap(db.prepare(sql), sql),
-    batch: (statements) => db.batch(statements.map((s) => real.get(s)!)),
+    prepare: (sql) => wrap(database.prepare(sql), sql),
+    batch: (statements) => database.batch(statements.map((s) => real.get(s)!)),
   };
 }
 const ROLE = /SELECT m\.role FROM trip_member m JOIN trip t/;
 const INVITE = /FROM invite_link l JOIN trip t/;
+const MAIN = /AS id FROM trip t WHERE t\.id = \?/;
+
+/** The file database, while nothing can be deleted from it. */
+const withoutFiles = (): D1Database => ({
+  prepare: (sql) => {
+    if (sql.startsWith("DELETE FROM photo_blob")) throw new Error("the files can't be reached");
+    return photosDb.prepare(sql);
+  },
+  batch: (statements) => photosDb.batch(statements),
+});
+
+/** An arrival card that `name` shares with the trip, with its file. */
+async function saveCard(tripId: string, name: string) {
+  const card = crypto.randomUUID();
+  await db
+    .prepare(
+      `INSERT INTO arrival_card (id, trip_id, user_id, country_code, traveller, mime, shared, created_at)
+       SELECT ?, m.trip_id, m.user_id, 'JP', u.name, 'image/png', 1, 0
+       FROM trip_member m JOIN user u ON u.id = m.user_id
+       WHERE m.trip_id = ? AND u.name LIKE ?`,
+    )
+    .bind(card, tripId, `${name}%`)
+    .run();
+  await photosDb
+    .prepare("INSERT INTO photo_blob (id, trip_id, mime, bytes, created_at) VALUES (?, ?, ?, ?, 0)")
+    .bind(card, tripId, "image/png", "AAAA")
+    .run();
+  return card;
+}
+
+/** What is left of an arrival card: whether the trip sees it, and whether its file is there. */
+async function kept(card: string) {
+  const row = await db
+    .prepare("SELECT shared FROM arrival_card WHERE id = ?")
+    .bind(card)
+    .first<{ shared: number }>();
+  const file = await photosDb.prepare("SELECT 1 FROM photo_blob WHERE id = ?").bind(card).first();
+  return { shared: row?.shared ?? null, file: file !== null };
+}
+const SHARED = { shared: 1, file: true };
+const GONE = { shared: null, file: false };
 
 /** Alex made the trip; `editors` joined with the edit link. Mei is an admin when `meiRuns`. */
 async function group(editors: Who[], meiRuns = true) {
@@ -171,55 +212,9 @@ describe("in the same moment", () => {
     expect(await roles(id)).toEqual(["Alex Tester: owner", "Mei Tester: viewer"]);
   });
 
-  it("an admin whose leaving fails halfway is still one, and can try again", async () => {
-    const { id, trip } = await group(["mei"]);
-    await db
-      .prepare(
-        `INSERT INTO arrival_card (id, trip_id, user_id, country_code, traveller, created_at)
-         SELECT 'card-1', id, created_by, 'JP', 'Alex', 0 FROM trip WHERE id = ?`,
-      )
-      .bind(id)
-      .run();
-    const broken: D1Database = {
-      ...photosDb,
-      prepare: (sql) => {
-        if (sql.startsWith("DELETE FROM photo_blob")) throw new Error("the files can't be reached");
-        return photosDb.prepare(sql);
-      },
-      batch: (statements) => photosDb.batch(statements),
-    };
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect((await api("alex", `${trip}/leave`, "POST", undefined, db, broken)).status).toBe(500);
-    quiet.mockRestore();
-    const { members } = (await api<TripStateResponse>("alex", `${trip}/state`)).body;
-    expect(members!.find((m) => m.mainAdmin)?.name).toBe("Alex Tester");
-    expect((await api("alex", `${trip}/leave`, "POST")).status).toBe(200);
-    expect(await roles(id)).toEqual(["Mei Tester: owner"]);
-  });
-
-  it("a trip nobody is left on goes, with its view-only link", async () => {
-    const { id, trip } = await group(["mei"]);
-    const { token } = (
-      await api<{ token: string }>("alex", `${trip}/links`, "POST", { role: "viewer" })
-    ).body;
-    // Mei deletes the account while Alex, seen a moment ago, is leaving.
-    const leave = () => api("alex", `${trip}/leave`, "POST");
-    const gone = await api(
-      "mei",
-      "/api/me",
-      "DELETE",
-      undefined,
-      interrupted(/SELECT trip_id, role FROM trip_member WHERE user_id = \?/, leave),
-    );
-    expect(gone.status).toBe(200);
-    expect(await roles(id)).toEqual([]);
-    expect((await api(null, `/api/view/${token}/state`)).status).toBe(404);
-    expect(await db.prepare("SELECT 1 FROM trip WHERE id = ?").bind(id).first()).toBeNull();
-    await signIn("mei");
-  });
-
   it("two admins who are alone on a trip can't both leave it", async () => {
     const { id, trip } = await group(["mei"]);
+    const cards = [await saveCard(id, "Alex"), await saveCard(id, "Mei")];
     const answers = await Promise.all([
       api("alex", `${trip}/leave`, "POST"),
       api("mei", `${trip}/leave`, "POST"),
@@ -227,8 +222,149 @@ describe("in the same moment", () => {
     expect(answers.map((a) => a.status).sort()).toEqual([200, 400]);
     expect(answers.find((a) => a.status === 400)!.body).toEqual({ error: "last-admin" });
     expect(await roles(id)).toEqual([expect.stringMatching(/: owner$/)]);
+    // Whoever has to stay still has their arrival card, as they shared it.
+    const alexWent = answers[0]!.status === 200;
+    expect(await kept(cards[0]!)).toEqual(alexWent ? GONE : SHARED);
+    expect(await kept(cards[1]!)).toEqual(alexWent ? SHARED : GONE);
   });
 
+  it("leaving while the trip is being deleted is simply done", async () => {
+    const { trip } = await group(["mei"]);
+    const close = () => api("alex", trip, "DELETE");
+    const left = await api("mei", `${trip}/leave`, "POST", undefined, interrupted(ROLE, close));
+    expect(left.status).toBe(200);
+  });
+
+  it("somebody who was just made an admin isn't removed by an admin who may not do that", async () => {
+    const { id, trip, token, mei } = await group(["mei", "sam"]);
+    const card = await saveCard(id, "Sam");
+    const { members } = (await api<TripStateResponse>("alex", `${trip}/state`)).body;
+    const sam = `${trip}/members/${members!.find((m) => m.name.startsWith("Sam"))!.userId}`;
+    const promote = () => api("alex", sam, "PUT", { role: "owner" });
+    const refused = await api("mei", sam, "DELETE", undefined, interrupted(MAIN, promote));
+    expect(refused).toEqual({ status: 403, body: { error: "main-admin-only" } });
+    expect(await roles(id)).toHaveLength(3);
+    expect(await kept(card)).toEqual(SHARED);
+    expect((await api(null, `/api/invites/${token}`)).status).toBe(200);
+    // The main admin still can.
+    expect((await api("alex", mei, "DELETE")).status).toBe(200);
+  });
+
+  it("the last admin isn't removed by somebody who has just left", async () => {
+    const { id, trip, token, mei } = await group(["mei"]);
+    const card = await saveCard(id, "Mei");
+    const leave = () => api("alex", `${trip}/leave`, "POST");
+    const refused = await api("alex", mei, "DELETE", undefined, interrupted(MAIN, leave));
+    expect(refused).toEqual({ status: 404, body: { error: "trip-not-found" } });
+    expect(await roles(id)).toEqual(["Mei Tester: owner"]);
+    expect(await kept(card)).toEqual(SHARED);
+    expect((await api(null, `/api/invites/${token}`)).status).toBe(200);
+  });
+});
+
+describe("when the files can't be reached", () => {
+  const quiet = () => vi.spyOn(console, "error").mockImplementation(() => {});
+
+  it("leaving works, nobody sees the arrival card, and its file goes the next time", async () => {
+    const { id, trip } = await group(["mei", "sam"], false);
+    const card = await saveCard(id, "Mei");
+    const logged = quiet();
+    const left = await api("mei", `${trip}/leave`, "POST", undefined, db, withoutFiles());
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
+    expect(left.status).toBe(200);
+    expect(await kept(card)).toEqual({ shared: 0, file: true });
+    expect((await api("alex", `${trip}/arrival-cards`)).body).toEqual({ cards: [] });
+    expect((await api("alex", `/api/arrival-cards/${card}/file`)).status).toBe(404);
+    expect((await api("sam", `${trip}/leave`, "POST")).status).toBe(200);
+    expect(await kept(card)).toEqual(GONE);
+  });
+
+  it("an account isn't deleted by halves", async () => {
+    const { id } = await group(["mei"], false);
+    const card = await saveCard(id, "Mei");
+    const logged = quiet();
+    const first = await api("mei", "/api/me", "DELETE", undefined, db, withoutFiles());
+    logged.mockRestore();
+    expect(first.status).toBe(500);
+    expect(await kept(card)).toEqual(SHARED);
+    expect(await roles(id)).toEqual(["Alex Tester: owner", "Mei Tester: editor"]);
+    expect((await api("mei", "/api/me", "DELETE")).status).toBe(200);
+    expect(await kept(card)).toEqual(GONE);
+    await signIn("mei");
+  });
+});
+
+/** Mei deletes the account; `then` happens after the server looked up which trips Mei is on. */
+const deleteMei = async (then: () => Promise<unknown>, files = photosDb) => {
+  const gone = await api(
+    "mei",
+    "/api/me",
+    "DELETE",
+    undefined,
+    interrupted(MEMBER_OF, then),
+    files,
+  );
+  await signIn("mei");
+  return gone.status;
+};
+const MEMBER_OF = /SELECT trip_id FROM trip_member WHERE user_id = \?$/;
+
+describe("when the last two people go in the same moment", () => {
+  const viewLink = async (trip: string) => {
+    const link = await api<{ token: string }>("alex", `${trip}/links`, "POST", { role: "viewer" });
+    return `/api/view/${link.body.token}/state`;
+  };
+
+  it("the trip goes, with its view-only link", async () => {
+    const { id, trip } = await group(["mei"]);
+    const link = await viewLink(trip);
+    expect(await deleteMei(() => api("alex", `${trip}/leave`, "POST"))).toBe(200);
+    expect(await roles(id)).toEqual([]);
+    expect((await api(null, link)).status).toBe(404);
+    expect(await db.prepare("SELECT 1 FROM trip WHERE id = ?").bind(id).first()).toBeNull();
+  });
+
+  it("the account and the view-only link go even when the trip's photos can't be reached", async () => {
+    const { id, trip } = await group(["mei"]);
+    const link = await viewLink(trip);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const status = await deleteMei(() => api("alex", `${trip}/leave`, "POST"), withoutFiles());
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
+    expect(status).toBe(200);
+    expect(await roles(id)).toEqual([]);
+    expect((await api(null, link)).status).toBe(404);
+  });
+
+  it("nobody can join the trip before it goes", async () => {
+    const { id, trip, token } = await group(["mei"]);
+    let joined = 0;
+    const join = async () => {
+      joined = (await api("sam", `/api/invites/${token}/accept`, "POST")).status;
+    };
+    // Alex leaves first; Sam taps Join between the account going and the trip going.
+    const leaveFirst = interrupted(MEMBER_OF, () => api("alex", `${trip}/leave`, "POST"));
+    const thenJoin = interrupted(/json_each/, join, leaveFirst);
+    expect((await api("mei", "/api/me", "DELETE", undefined, thenJoin)).status).toBe(200);
+    await signIn("mei");
+    expect(joined).toBe(404);
+    expect(await roles(id)).toEqual([]);
+  });
+
+  it("somebody who can only view becomes the admin when they stay", async () => {
+    const { id, trip } = await group(["mei", "sam"], false);
+    const { members } = (await api<TripStateResponse>("alex", `${trip}/state`)).body;
+    const sam = members!.find((m) => m.name.startsWith("Sam"))!.userId;
+    await api("alex", `${trip}/members/${sam}`, "PUT", { role: "viewer" });
+    // Alex goes first, which makes Mei the admin while Mei's account is being deleted.
+    expect(await deleteMei(() => api("alex", "/api/me", "DELETE"))).toBe(200);
+    await signIn("alex");
+    expect(await roles(id)).toEqual(["Sam Tester: owner"]);
+  });
+});
+
+describe("two taps", () => {
   it("joining twice with two taps is joining once", async () => {
     const { id, token } = await group(["mei"], false);
     const join = () => api("sam", `/api/invites/${token}/accept`, "POST");

@@ -78,6 +78,9 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
 - Saved arrival cards (`src/server/arrival-cards.ts`, `src/lib/arrival-cards.ts`) stay out of
   `trip-store`, trip copies and exports: they are one person's, private until shared, and only
   the person who saved one can change it. Why: they show passport details.
+- Whether somebody goes is decided before anything of theirs is deleted (`endMembership`), and what
+  can't be deleted then is hidden and tried again (`clearLeftCards`). Why: a person who has to stay
+  lost their arrival card once when the files went first.
 - Details typed for arrival cards live only in `src/lib/travellers.ts` (on the device) and are
   never sent to the server; health and criminal-record answers are never kept at all.
 - Each country's arrival guide is one file in `src/lib/arrival-countries/`, picked up by

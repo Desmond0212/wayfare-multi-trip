@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import { newId } from "@/server/crypto";
 import type { D1Database } from "@/server/db";
-import { TripError, requireRole } from "@/server/trips";
+import { TripError, clearLeftCards, requireRole } from "@/server/trips";
 import { isCountryCode, isIsoDate, isRowId, type ArrivalCard } from "@/lib/model";
 
 /**
@@ -197,6 +197,8 @@ export async function createCard(
     await dropFile();
     throw new TripError(404, "trip-not-found");
   }
+  // The file database works right now: a good moment for files it couldn't delete before.
+  if (files) await clearLeftCards(db, files);
   return toCard(row);
 }
 
