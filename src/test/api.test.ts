@@ -296,6 +296,7 @@ describe("trip list", () => {
         startDate: "2027-03-12",
         endDate: "2027-03-19",
         role: "editor",
+        mainAdmin: false,
         memberCount: 2,
         members: [
           { userId: expect.any(String), name: "Mei Tester", avatarUrl: null },

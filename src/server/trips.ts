@@ -60,6 +60,52 @@ export async function requireRole(
   return role;
 }
 
+/**
+ * The main admin of trip `t`, in SQL: whoever made the trip while they are an admin, and otherwise
+ * the admin who has been in the group longest. `trip.created_by` then moves on to that person
+ * (`settleAdmins`), so that making more admins never changes who it is.
+ */
+export const MAIN_ADMIN = `COALESCE(
+  (SELECT a.user_id FROM trip_member a
+   WHERE a.trip_id = t.id AND a.user_id = t.created_by AND a.role = 'owner'),
+  (SELECT a.user_id FROM trip_member a
+   WHERE a.trip_id = t.id AND a.role = 'owner' ORDER BY a.joined_at, a.user_id LIMIT 1))`;
+
+async function isMainAdmin(db: D1Database, tripId: string, userId: string): Promise<boolean> {
+  const row = await db
+    .prepare(`SELECT ${MAIN_ADMIN} AS id FROM trip t WHERE t.id = ?`)
+    .bind(tripId)
+    .first<{ id: string | null }>();
+  return row?.id === userId;
+}
+
+/**
+ * For the end of a batch that takes an admin away: somebody always runs the trip. Without any
+ * admin left the longest-standing editor becomes one (or viewer, when nobody can edit), and
+ * whoever is the main admin now is written down.
+ */
+function settleAdmins(db: D1Database, tripId: string): D1Statement[] {
+  return [
+    db
+      .prepare(
+        `UPDATE trip_member SET role = 'owner'
+         WHERE trip_id = ? AND user_id =
+             (SELECT user_id FROM trip_member WHERE trip_id = ?
+              ORDER BY role = 'editor' DESC, joined_at, user_id LIMIT 1)
+           AND NOT EXISTS (SELECT 1 FROM trip_member WHERE trip_id = ? AND role = 'owner')`,
+      )
+      .bind(tripId, tripId, tripId),
+    keepMainAdmin(db, tripId),
+  ];
+}
+
+/** Writes down who the main admin is, before another admin could be taken for them. */
+function keepMainAdmin(db: D1Database, tripId: string): D1Statement {
+  return db
+    .prepare(`UPDATE trip AS t SET created_by = COALESCE(${MAIN_ADMIN}, created_by) WHERE t.id = ?`)
+    .bind(tripId);
+}
+
 // ---------- row mapping ----------
 
 const BOOL_COLUMNS = new Set(["deleted", "done", "visited", "coordinates_approximate"]);
@@ -164,7 +210,7 @@ export async function tripState(
   };
 }
 
-/** Whether people outside the group can look: the owner has a working view-only link. */
+/** Whether people outside the group can look: a view-only link of the trip works. */
 async function viewLinkOn(db: D1Database, tripId: string): Promise<boolean> {
   const row = await db
     .prepare(
@@ -178,8 +224,9 @@ async function viewLinkOn(db: D1Database, tripId: string): Promise<boolean> {
 export async function listMembers(db: D1Database, tripId: string): Promise<Member[]> {
   const { results } = await db
     .prepare(
-      `SELECT m.user_id, u.name, u.avatar_url, m.role, m.joined_at, m.last_active_at
-       FROM trip_member m JOIN user u ON u.id = m.user_id
+      `SELECT m.user_id, u.name, u.avatar_url, m.role, m.joined_at, m.last_active_at,
+              m.user_id = ${MAIN_ADMIN} AS main_admin
+       FROM trip_member m JOIN user u ON u.id = m.user_id JOIN trip t ON t.id = m.trip_id
        WHERE m.trip_id = ? ORDER BY m.joined_at`,
     )
     .bind(tripId)
@@ -190,12 +237,14 @@ export async function listMembers(db: D1Database, tripId: string): Promise<Membe
       role: TripRole;
       joined_at: number;
       last_active_at: number | null;
+      main_admin: number;
     }>();
   return results.map((r) => ({
     userId: r.user_id,
     name: r.name,
     avatarUrl: r.avatar_url,
     role: r.role,
+    ...(r.main_admin ? { mainAdmin: true } : {}),
     joinedAt: r.joined_at,
     lastActiveAt: r.last_active_at,
   }));
@@ -802,30 +851,39 @@ async function linksOn(db: D1Database, tripId: string): Promise<LinkRole[]> {
 }
 
 /**
- * Changes what a person may do. Taking editing away also turns off the edit link: opening it
- * again would give it straight back.
+ * Changes what a person may do. Every admin decides who can edit; only the main admin decides who
+ * is an admin, except that admins may step down themselves. Taking editing away also turns off the
+ * edit link: opening it again would give it straight back.
  */
 export async function setMemberRole(
   db: D1Database,
   tripId: string,
-  ownerId: string,
+  adminId: string,
   memberId: string,
   role: unknown,
 ): Promise<MemberChange> {
-  await requireRole(db, tripId, ownerId, "owner");
-  if (memberId === ownerId) throw new TripError(400, "cannot-change-own-role");
-  if (role !== "editor" && role !== "viewer") throw new TripError(400, "bad-role");
+  await requireRole(db, tripId, adminId, "owner");
+  if (role !== "owner" && role !== "editor" && role !== "viewer")
+    throw new TripError(400, "bad-role");
   const current = await roleIn(db, tripId, memberId);
   if (!current) throw new TripError(404, "member-not-found");
-  const lowered = current === "editor" && role === "viewer";
+  if (current === role) return { linksOff: [] };
+  const aboutAdmins = current === "owner" || role === "owner";
+  if (memberId === adminId) await requireOtherAdmin(db, tripId, adminId);
+  else if (aboutAdmins && !(await isMainAdmin(db, tripId, adminId)))
+    throw new TripError(403, "main-admin-only");
+  const lowered = role === "viewer";
   const off = lowered ? (await linksOn(db, tripId)).filter((link) => link === "editor") : [];
   await db.batch([
+    ...(role === "owner" ? [keepMainAdmin(db, tripId)] : []),
     db
       .prepare(
-        "UPDATE trip_member SET role = ? WHERE trip_id = ? AND user_id = ? AND role != 'owner'",
+        // Whoever was made an admin a moment ago isn't lowered by somebody who may not do that.
+        `UPDATE trip_member SET role = ? WHERE trip_id = ? AND user_id = ?${aboutAdmins ? "" : " AND role != 'owner'"}`,
       )
       .bind(role, tripId, memberId),
     ...(lowered ? [linksOff(db, tripId, "editor")] : []),
+    ...(current === "owner" ? settleAdmins(db, tripId) : []),
     newVersion(db, tripId),
   ]);
   return { linksOff: off };
@@ -856,7 +914,18 @@ async function deleteCardFiles(
   }
 }
 
-/** Ends a (non-owner) membership together with the person's saved arrival cards. */
+/** Admins may only go, or step down, while there is another one: they choose who that is. */
+async function requireOtherAdmin(db: D1Database, tripId: string, adminId: string) {
+  const other = await db
+    .prepare(
+      "SELECT 1 FROM trip_member WHERE trip_id = ? AND user_id != ? AND role = 'owner' LIMIT 1",
+    )
+    .bind(tripId, adminId)
+    .first();
+  if (!other) throw new TripError(400, "last-admin");
+}
+
+/** Ends a membership together with the person's saved arrival cards. */
 async function endMembership(
   db: D1Database,
   photosDb: D1Database | undefined,
@@ -869,6 +938,7 @@ async function endMembership(
     ...also,
     db.prepare("DELETE FROM arrival_card WHERE trip_id = ? AND user_id = ?").bind(tripId, userId),
     db.prepare("DELETE FROM trip_member WHERE trip_id = ? AND user_id = ?").bind(tripId, userId),
+    ...settleAdmins(db, tripId),
     newVersion(db, tripId),
   ]);
 }
@@ -876,18 +946,21 @@ async function endMembership(
 /**
  * Takes a person off the trip for good: they can't open it anymore, and all its invite links are
  * turned off with it, so an old one can't let them back in, with another account or without one.
+ * Every admin may, but only the main admin can remove another admin.
  */
 export async function removeMember(
   db: D1Database,
   photosDb: D1Database | undefined,
   tripId: string,
-  ownerId: string,
+  adminId: string,
   memberId: string,
 ): Promise<MemberChange> {
-  await requireRole(db, tripId, ownerId, "owner");
+  await requireRole(db, tripId, adminId, "owner");
+  if (memberId === adminId) throw new TripError(400, "cannot-remove-yourself");
   const role = await roleIn(db, tripId, memberId);
   if (!role) throw new TripError(404, "member-not-found");
-  if (role === "owner") throw new TripError(400, "owner-cannot-leave");
+  if (role === "owner" && !(await isMainAdmin(db, tripId, adminId)))
+    throw new TripError(403, "main-admin-only");
   const off = await linksOn(db, tripId);
   await endMembership(db, photosDb, tripId, memberId, [linksOff(db, tripId)]);
   return { linksOff: off };
@@ -900,30 +973,8 @@ export async function leaveTrip(
   userId: string,
 ) {
   const role = await requireRole(db, tripId, userId, "viewer");
-  if (role === "owner") throw new TripError(400, "owner-cannot-leave");
+  if (role === "owner") await requireOtherAdmin(db, tripId, userId);
   await endMembership(db, photosDb, tripId, userId);
-}
-
-export async function transferOwnership(
-  db: D1Database,
-  tripId: string,
-  ownerId: string,
-  newOwnerId: unknown,
-) {
-  await requireRole(db, tripId, ownerId, "owner");
-  if (typeof newOwnerId !== "string" || newOwnerId === ownerId)
-    throw new TripError(400, "bad-member");
-  const target = await roleIn(db, tripId, newOwnerId);
-  if (!target) throw new TripError(404, "member-not-found");
-  await db.batch([
-    db
-      .prepare("UPDATE trip_member SET role = 'owner' WHERE trip_id = ? AND user_id = ?")
-      .bind(tripId, newOwnerId),
-    db
-      .prepare("UPDATE trip_member SET role = 'editor' WHERE trip_id = ? AND user_id = ?")
-      .bind(tripId, ownerId),
-    newVersion(db, tripId),
-  ]);
 }
 
 /** Deletes the trip and everything in it, photos included. Members lose it at their next sync. */
@@ -931,9 +982,10 @@ export async function deleteTrip(
   db: D1Database,
   photosDb: D1Database | undefined,
   tripId: string,
-  ownerId: string,
+  adminId: string,
 ) {
-  await requireRole(db, tripId, ownerId, "owner");
+  await requireRole(db, tripId, adminId, "owner");
+  if (!(await isMainAdmin(db, tripId, adminId))) throw new TripError(403, "main-admin-only");
   await purgeTrip(db, photosDb, tripId);
 }
 
@@ -963,9 +1015,9 @@ async function purgeTrip(db: D1Database, photosDb: D1Database | undefined, tripI
 }
 
 /**
- * Deletes an account. Trips the person owns go to another member (an editor first, then the
- * longest-standing viewer), or are deleted when nobody else is in them. Their memberships,
- * private checklist items, arrival cards, settings and sessions are removed, and the account row keeps only
+ * Deletes an account. Trips the person was the only admin of go to another member (an editor
+ * first, then the longest-standing viewer), or are deleted when nobody else is in them. Their
+ * memberships, private checklist items, arrival cards, settings and sessions are removed, and the account row keeps only
  * an id with the name "Former member", so shared trips that mention them still load.
  * Comments and places they added to trips that live on stay with those trips.
  */
@@ -980,29 +1032,20 @@ export async function deleteAccount(
     .bind(userId)
     .all<{ trip_id: string }>();
   for (const { trip_id: tripId } of owned) {
-    const heir = await db
+    const somebodyElse = await db
       .prepare(
-        `SELECT m.user_id FROM trip_member m JOIN trip t ON t.id = m.trip_id
-         WHERE m.trip_id = ? AND m.user_id != ? AND t.deleted_at IS NULL
-         ORDER BY CASE m.role WHEN 'editor' THEN 0 ELSE 1 END, m.joined_at
-         LIMIT 1`,
+        `SELECT 1 FROM trip_member m JOIN trip t ON t.id = m.trip_id
+         WHERE m.trip_id = ? AND m.user_id != ? AND t.deleted_at IS NULL LIMIT 1`,
       )
       .bind(tripId, userId)
-      .first<{ user_id: string }>();
-    if (heir) {
-      await db
-        .prepare("UPDATE trip_member SET role = 'owner' WHERE trip_id = ? AND user_id = ?")
-        .bind(tripId, heir.user_id)
-        .run();
-    } else {
-      await purgeTrip(db, photosDb, tripId);
-    }
+      .first();
+    if (!somebodyElse) await purgeTrip(db, photosDb, tripId);
   }
 
   const { results: memberOf } = await db
-    .prepare("SELECT trip_id FROM trip_member WHERE user_id = ?")
+    .prepare("SELECT trip_id, role FROM trip_member WHERE user_id = ?")
     .bind(userId)
-    .all<{ trip_id: string }>();
+    .all<{ trip_id: string; role: TripRole }>();
   await db.batch([
     db.prepare("DELETE FROM checklist_item WHERE owner_user_id = ?").bind(userId),
     db.prepare("DELETE FROM arrival_card WHERE user_id = ?").bind(userId),
@@ -1016,7 +1059,10 @@ export async function deleteAccount(
          avatar_url = NULL, updated_at = ? WHERE id = ?`,
       )
       .bind(Date.now(), userId),
-    ...memberOf.map(({ trip_id }) => newVersion(db, trip_id)),
+    ...memberOf.flatMap(({ trip_id, role }) => [
+      ...(role === "owner" ? settleAdmins(db, trip_id) : []),
+      newVersion(db, trip_id),
+    ]),
   ]);
 }
 
@@ -1027,8 +1073,8 @@ function newVersion(db: D1Database, tripId: string) {
 
 // ---------- invite links ----------
 
-export async function listLinks(db: D1Database, tripId: string, ownerId: string) {
-  await requireRole(db, tripId, ownerId, "owner");
+export async function listLinks(db: D1Database, tripId: string, adminId: string) {
+  await requireRole(db, tripId, adminId, "owner");
   const { results } = await db
     .prepare(
       "SELECT role, created_at FROM invite_link WHERE trip_id = ? AND revoked_at IS NULL ORDER BY role",
@@ -1042,10 +1088,10 @@ export async function listLinks(db: D1Database, tripId: string, ownerId: string)
 export async function createLink(
   db: D1Database,
   tripId: string,
-  ownerId: string,
+  adminId: string,
   role: unknown,
 ): Promise<{ token: string; role: LinkRole }> {
-  await requireRole(db, tripId, ownerId, "owner");
+  await requireRole(db, tripId, adminId, "owner");
   if (role !== "editor" && role !== "viewer") throw new TripError(400, "bad-role");
   const token = randomToken(32);
   await db.batch([
@@ -1054,15 +1100,15 @@ export async function createLink(
       .prepare(
         "INSERT INTO invite_link (id, trip_id, role, token_hash, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
       )
-      .bind(newId(), tripId, role, await hashToken(token), ownerId, Date.now()),
+      .bind(newId(), tripId, role, await hashToken(token), adminId, Date.now()),
     // Everyone on the trip is told whether people outside the group can look.
     ...(role === "viewer" ? [newVersion(db, tripId)] : []),
   ]);
   return { token, role };
 }
 
-export async function revokeLink(db: D1Database, tripId: string, ownerId: string, role: unknown) {
-  await requireRole(db, tripId, ownerId, "owner");
+export async function revokeLink(db: D1Database, tripId: string, adminId: string, role: unknown) {
+  await requireRole(db, tripId, adminId, "owner");
   if (role !== "editor" && role !== "viewer") throw new TripError(400, "bad-role");
   await db.batch([
     linksOff(db, tripId, role),

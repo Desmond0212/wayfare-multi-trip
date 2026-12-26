@@ -3,6 +3,7 @@ import { Copy, Eye, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { useTrip } from "@/components/trip/TripContext";
 import { copyTrip } from "@/lib/api-client";
+import { mainAdmin } from "@/lib/members";
 
 export function ViewerBanner() {
   const { trip, tripId } = useTrip();
@@ -10,7 +11,7 @@ export function ViewerBanner() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (trip.canEdit) return null;
-  const owner = trip.members.find((m) => m.role === "owner")?.name ?? "the group admin";
+  const admin = mainAdmin(trip.members)?.name ?? "the group's admin";
 
   async function copy() {
     setBusy(true);
@@ -27,7 +28,7 @@ export function ViewerBanner() {
   return (
     <section className="rounded-2xl bg-clay-soft p-4 text-sm text-clay" aria-label="View only">
       <p className="flex items-center gap-2 font-semibold">
-        <Eye className="size-4 shrink-0" aria-hidden /> View only · ask {owner} for edit access
+        <Eye className="size-4 shrink-0" aria-hidden /> View only · ask {admin} for edit access
       </p>
       <button
         onClick={() => void copy()}

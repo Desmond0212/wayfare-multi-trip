@@ -1,4 +1,4 @@
-/** Who's on the trip, what they can do, and the invite links (for the group's admin only). */
+/** Who's on the trip, what they can do, and the invite links (for the group's admins only). */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Copy, Link2, LogOut, Share2 } from "lucide-react";
@@ -25,12 +25,20 @@ import {
   revokeInviteLink,
   type LinkRole,
 } from "@/lib/api-client";
-import { sortMembers } from "@/lib/members";
+import {
+  adminsLine,
+  isMarkedMain,
+  mainAdmin,
+  mayManage,
+  nextMainAdmin,
+  sortMembers,
+} from "@/lib/members";
 import { forgetLinkToken, inviteUrl, rememberLinkToken, savedLinkToken } from "@/lib/invite-links";
 import type { Member, TripRole } from "@/lib/model";
 import { clearMemberCopy } from "@/lib/trip-store";
 import { cn } from "@/lib/utils";
 
+const quietButton = "min-h-11 rounded-full px-3 text-sm font-semibold text-primary";
 const failed = () => toast.error("That didn't go through. Check your connection and try again.");
 
 export function SharePanel({
@@ -46,12 +54,12 @@ export function SharePanel({
   myRole: TripRole | null;
   myUserId: string;
 }) {
-  const isOwner = myRole === "owner";
+  const isAdmin = myRole === "owner";
   return (
     <div className="space-y-4">
       <div className="fold-split grid gap-4 *:min-w-0 sm:grid-cols-2">
-        <Members tripId={tripId} members={members} isOwner={isOwner} myUserId={myUserId} />
-        {isOwner ? (
+        <Members tripId={tripId} members={members} myUserId={myUserId} />
+        {isAdmin ? (
           <InviteLinks tripId={tripId} title={title} />
         ) : (
           <Section title="Your access">
@@ -62,7 +70,7 @@ export function SharePanel({
               </p>
             </div>
             <p className="mt-3 text-sm text-muted-foreground">
-              Only the group&apos;s admin can add or remove people, or change who can edit.
+              {adminsLine(members)} can add or remove people, or change who can edit.
             </p>
             <LeaveButton tripId={tripId} />
           </Section>
@@ -87,14 +95,16 @@ export function SharePanel({
   );
 }
 
-export function LeaveButton({ tripId }: { tripId: string }) {
+export function LeaveButton({ tripId, successor }: { tripId: string; successor?: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   return (
     <ConfirmButton
       className={cn(dangerButton, "mt-4 w-full")}
       title="Leave this trip?"
-      description="It disappears from your trips. You'd need an invite link to come back."
+      description={`It disappears from your trips. You'd need an invite link to come back.${
+        successor ? ` ${successor} becomes the main admin.` : ""
+      }`}
       confirmLabel="Leave trip"
       onConfirm={async () => {
         try {
@@ -116,23 +126,23 @@ export function LeaveButton({ tripId }: { tripId: string }) {
 function Members({
   tripId,
   members,
-  isOwner,
   myUserId,
 }: {
   tripId: string;
   members: Member[];
-  isOwner: boolean;
   myUserId: string;
 }) {
   const admin = useGroupAdmin(tripId);
-  const sorted = sortMembers(members);
+  const next = nextMainAdmin(members);
 
   return (
     <Section title={`People (${members.length})`} id="share-members">
       <ul className="divide-y divide-border">
-        {sorted.map((member) => {
+        {sortMembers(members).map((member) => {
           const isMe = member.userId === myUserId;
-          const manage = isOwner && !isMe && member.role !== "owner";
+          const may = mayManage(members, myUserId, member);
+          // One admin is always left: whoever steps down has another one beside them.
+          const mayStepDown = isMe && member.role === "owner" && next !== undefined;
           const busy = admin.busyId === member.userId;
           return (
             <li key={member.userId} className="py-3 first:pt-0 last:pb-0">
@@ -142,42 +152,78 @@ function Members({
                   {member.name}
                   {isMe && <span className="text-muted-foreground"> (you)</span>}
                 </p>
-                {!manage && <RoleChip role={member.role} />}
+                {!may.access && (
+                  <RoleChip role={member.role} main={isMarkedMain(members, member)} />
+                )}
               </div>
-              {manage && (
+              {(may.access || may.admin || may.remove || mayStepDown) && (
                 <div className="mt-2 flex flex-wrap items-center gap-2 pl-[3.25rem]">
-                  <label htmlFor={`role-${member.userId}`} className="sr-only">
-                    Access for {member.name}
-                  </label>
-                  <select
-                    id={`role-${member.userId}`}
-                    value={member.role}
-                    disabled={busy}
-                    onChange={(e) => void admin.setRole(member, e.target.value as LinkRole)}
-                    className={cn(inputClass, "w-auto")}
-                  >
-                    <option value="editor">Can edit</option>
-                    <option value="viewer">Can view</option>
-                  </select>
-                  <ConfirmButton
-                    className="min-h-11 rounded-full px-3 text-sm font-semibold text-primary"
-                    destructive={false}
-                    disabled={busy}
-                    title={`Make ${member.name} the admin?`}
-                    description="They run the group from then on: only they can add or remove people, or delete the trip. You stay in the group and can still edit."
-                    confirmLabel="Make admin"
-                    onConfirm={() => admin.makeAdmin(member)}
-                  >
-                    Make admin
-                  </ConfirmButton>
-                  <RemoveButton
-                    member={member}
-                    className="min-h-11 rounded-full px-3 text-sm font-semibold text-destructive"
-                    disabled={busy}
-                    onRemove={() => admin.remove(member)}
-                  >
-                    Remove
-                  </RemoveButton>
+                  {may.access && (
+                    <>
+                      <label htmlFor={`role-${member.userId}`} className="sr-only">
+                        Access for {member.name}
+                      </label>
+                      <select
+                        id={`role-${member.userId}`}
+                        value={member.role}
+                        disabled={busy}
+                        onChange={(e) => void admin.setRole(member, e.target.value as LinkRole)}
+                        className={cn(inputClass, "w-auto")}
+                      >
+                        <option value="editor">Can edit</option>
+                        <option value="viewer">Can view</option>
+                      </select>
+                    </>
+                  )}
+                  {may.admin && member.role !== "owner" && (
+                    <ConfirmButton
+                      className={quietButton}
+                      destructive={false}
+                      disabled={busy}
+                      title={`Make ${member.name} an admin?`}
+                      description="They can then add and remove people and change who can edit, like you. Only you choose the admins and can delete the trip."
+                      confirmLabel="Make admin"
+                      onConfirm={() => admin.makeAdmin(member)}
+                    >
+                      Make admin
+                    </ConfirmButton>
+                  )}
+                  {may.admin && member.role === "owner" && (
+                    <ConfirmButton
+                      className={quietButton}
+                      disabled={busy}
+                      title={`Dismiss ${member.name} as admin?`}
+                      description="They stay in the group and can still edit the trip, but no longer add or remove people."
+                      confirmLabel="Dismiss as admin"
+                      onConfirm={() => admin.dismiss(member)}
+                    >
+                      Dismiss as admin
+                    </ConfirmButton>
+                  )}
+                  {mayStepDown && (
+                    <ConfirmButton
+                      className={quietButton}
+                      disabled={busy}
+                      title="Stop being an admin?"
+                      description={`You stay in the group and can still edit the trip, but no longer add or remove people.${
+                        member === mainAdmin(members) ? ` ${next.name} becomes the main admin.` : ""
+                      }`}
+                      confirmLabel="Stop being an admin"
+                      onConfirm={() => admin.stepDown(member)}
+                    >
+                      Stop being an admin
+                    </ConfirmButton>
+                  )}
+                  {may.remove && (
+                    <RemoveButton
+                      member={member}
+                      className="min-h-11 rounded-full px-3 text-sm font-semibold text-destructive"
+                      disabled={busy}
+                      onRemove={() => admin.remove(member)}
+                    >
+                      Remove
+                    </RemoveButton>
+                  )}
                 </div>
               )}
             </li>

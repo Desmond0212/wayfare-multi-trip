@@ -49,7 +49,8 @@ Cloudflare Pages + D1, built to cost $0.
   on the server. Changes sync between phones every few seconds. A trip shows its people like a group
   chat: faces and names on its home, and a tap for the full list with roles and who is editing now.
   Whoever made the trip is the group's admin: they add and remove people, change what each can do,
-  and can hand the group over. Opening an invite link asks before joining. Removing somebody closes
+  and can make others admins who do the same. Only the main admin chooses the admins and can delete
+  the trip. Opening an invite link asks before joining. Removing somebody closes
   the trip to them and turns off its invite links, so an old one can't let them back in.
 - **Looking without an account.** A view-only link opens the trip straight away: plan, places and
   map, but not the group, comments, checklists or arrival cards. An edit link asks people to sign

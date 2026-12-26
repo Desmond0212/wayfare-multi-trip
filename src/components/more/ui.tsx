@@ -200,7 +200,8 @@ export function ConfirmButton({
 
 /** Plain-words description of each role, used on Share and Join. */
 export const ROLE_EXPLAINED = {
-  owner: "Runs the group: can change everything, add and remove people, and delete the trip.",
+  owner:
+    "Runs the group: can change everything, and add and remove people. The main admin also chooses the admins and can delete the trip.",
   editor: "Can change the plan, places and lists, and add comments.",
   viewer:
     "Sees everything, changes nothing. Can still comment, keep a personal list and copy the trip.",
@@ -210,7 +211,14 @@ function roleLabel(role: "owner" | "editor" | "viewer"): string {
   return role === "owner" ? "Admin" : role === "editor" ? "Can edit" : "Can view";
 }
 
-export function RoleChip({ role }: { role: "owner" | "editor" | "viewer" }) {
+export function RoleChip({
+  role,
+  main = false,
+}: {
+  role: "owner" | "editor" | "viewer";
+  /** Of several admins, the one who chooses the others. */
+  main?: boolean;
+}) {
   return (
     <span
       className={cn(
@@ -220,7 +228,7 @@ export function RoleChip({ role }: { role: "owner" | "editor" | "viewer" }) {
         role === "viewer" && "bg-muted text-muted-foreground",
       )}
     >
-      {roleLabel(role)}
+      {main ? "Main admin" : roleLabel(role)}
     </span>
   );
 }

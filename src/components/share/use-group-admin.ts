@@ -1,14 +1,8 @@
-/** What the group's admin does to the people on a trip, wherever their names are listed. */
+/** What the group's admins do to the people on a trip, wherever their names are listed. */
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import {
-  HttpError,
-  listInviteLinks,
-  removeMember,
-  setMemberRole,
-  transferTrip,
-} from "@/lib/api-client";
+import { HttpError, listInviteLinks, removeMember, setMemberRole } from "@/lib/api-client";
 import { forgetLinkToken } from "@/lib/invite-links";
 import type { LinkRole, Member, MemberChange } from "@/lib/model";
 import { getTripStore } from "@/lib/trip-store";
@@ -43,6 +37,8 @@ export function useGroupAdmin(tripId: string) {
     } catch (error) {
       if (error instanceof HttpError && error.code === "member-not-found")
         toast(`${member.name} isn't in the group anymore.`);
+      else if (error instanceof HttpError && error.status === 403)
+        toast.error("You can't do that anymore. The group's admins have changed.");
       else toast.error("That didn't go through. Check your connection and try again.");
       // Only the answer may have got lost: the links could be off all the same.
       void queryClient.invalidateQueries({ queryKey: ["invite-links", tripId] });
@@ -65,8 +61,20 @@ export function useGroupAdmin(tripId: string) {
     makeAdmin: (member: Member) =>
       change(
         member,
-        () => transferTrip(tripId, member.userId),
-        `${member.name} is the group's admin now`,
+        () => setMemberRole(tripId, member.userId, "owner"),
+        `${member.name} is an admin now`,
+      ),
+    dismiss: (member: Member) =>
+      change(
+        member,
+        () => setMemberRole(tripId, member.userId, "editor"),
+        `${member.name} isn't an admin anymore`,
+      ),
+    stepDown: (me: Member) =>
+      change(
+        me,
+        () => setMemberRole(tripId, me.userId, "editor"),
+        "You aren't an admin of this group anymore",
       ),
     remove: (member: Member) =>
       change(

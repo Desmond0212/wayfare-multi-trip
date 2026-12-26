@@ -26,6 +26,8 @@ describe("trip lists", () => {
         trip({ id: "mine", startDate: "2026-12-25", endDate: "2026-12-27" }),
         trip({ id: "undated" }),
         trip({ id: "theirs", role: "viewer", startDate: "2027-03-01" }),
+        // An admin of somebody else's trip: it doesn't move out of Shared.
+        trip({ id: "helping", role: "owner", mainAdmin: false, startDate: "2027-04-01" }),
         trip({ id: "now", startDate: "2026-12-18", endDate: "2026-12-20" }),
         trip({ id: "old", startDate: "2025-01-01", endDate: "2025-01-05" }),
         trip({ id: "older", startDate: "2024-01-01", endDate: "2024-01-05", role: "editor" }),
@@ -33,7 +35,7 @@ describe("trip lists", () => {
       today,
     );
     expect(groups.upcoming.map((t) => t.id)).toEqual(["mine", "undated", "now"]);
-    expect(groups.shared.map((t) => t.id)).toEqual(["theirs"]);
+    expect(groups.shared.map((t) => t.id)).toEqual(["theirs", "helping"]);
     expect(groups.past.map((t) => t.id)).toEqual(["older", "old"]);
   });
 

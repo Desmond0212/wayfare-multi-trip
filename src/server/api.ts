@@ -22,6 +22,7 @@ import type { AppEnv } from "@/server/env";
 import { GeoError, lookupPlace, resolveInput, searchPlaces, type GeoContext } from "@/server/geo";
 import { ensureMigrated, PHOTO_MIGRATIONS } from "@/server/migrations";
 import {
+  MAIN_ADMIN,
   TripError,
   acceptInvite,
   applyOps,
@@ -40,7 +41,6 @@ import {
   revokeLink,
   saveMyPrefs,
   setMemberRole,
-  transferOwnership,
   tripState,
   uploadPhoto,
 } from "@/server/trips";
@@ -119,10 +119,13 @@ export interface TripSummary {
   startDate: string | null;
   endDate: string | null;
   role: "owner" | "editor" | "viewer";
+  /** They run this trip: they made it, or took over from whoever did. */
+  mainAdmin?: boolean;
   memberCount: number;
   /** The first few people on it, in the order they joined, for the pictures on the trip's card. */
   members: { userId: string; name: string; avatarUrl: string | null }[];
   countries: string[];
+  /** The main admin's name. */
   ownerName: string | null;
 }
 
@@ -150,8 +153,8 @@ async function listTrips(db: D1Database, userId: string): Promise<TripSummary[]>
     .prepare(
       `SELECT t.id, t.title, t.start_date, t.end_date, m.role,
               (SELECT COUNT(*) FROM trip_member x WHERE x.trip_id = t.id) AS member_count,
-              (SELECT u.name FROM trip_member o JOIN user u ON u.id = o.user_id
-                 WHERE o.trip_id = t.id AND o.role = 'owner') AS owner_name,
+              m.user_id = ${MAIN_ADMIN} AS main_admin,
+              (SELECT u.name FROM user u WHERE u.id = ${MAIN_ADMIN}) AS owner_name,
               (SELECT GROUP_CONCAT(country_code) FROM
                  (SELECT DISTINCT country_code FROM trip_destination d
                   WHERE d.trip_id = t.id AND d.deleted = 0 ORDER BY position)) AS countries
@@ -166,6 +169,7 @@ async function listTrips(db: D1Database, userId: string): Promise<TripSummary[]>
       start_date: string | null;
       end_date: string | null;
       role: TripSummary["role"];
+      main_admin: number | null;
       member_count: number;
       owner_name: string | null;
       countries: string | null;
@@ -193,6 +197,7 @@ async function listTrips(db: D1Database, userId: string): Promise<TripSummary[]>
     startDate: row.start_date,
     endDate: row.end_date,
     role: row.role,
+    mainAdmin: row.main_admin === 1,
     memberCount: row.member_count,
     members: faces.get(row.id) ?? [],
     countries: row.countries ? row.countries.split(",") : [],
@@ -442,10 +447,6 @@ export async function handleApi(
       }
       if (action === "leave" && method === "POST") {
         await leaveTrip(db, await optionalPhotosDatabase(env), tripId, user.id);
-        return json(200, { ok: true });
-      }
-      if (action === "transfer" && method === "POST") {
-        await transferOwnership(db, tripId, user.id, (await readJson(request))["userId"]);
         return json(200, { ok: true });
       }
       if (action === "members" && extra && method === "PUT") {

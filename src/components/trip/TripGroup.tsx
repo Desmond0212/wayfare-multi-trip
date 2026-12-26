@@ -1,6 +1,6 @@
 /**
  * Who is on the trip, like the people in a group chat: their pictures and names on the trip's
- * home, and the full list behind a tap. The group's admin adds and removes people from it; for
+ * home, and the full list behind a tap. The group's admins add and remove people from it; for
  * everyone else it is only for looking.
  */
 import { Link } from "@tanstack/react-router";
@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/sheet";
 import { Faces } from "@/components/trip/Faces";
 import { UserAvatar } from "@/components/UserAvatar";
-import { groupLine, sortMembers } from "@/lib/members";
+import { adminsLine, groupLine, isMarkedMain, mayManage, sortMembers } from "@/lib/members";
 import type { Member } from "@/lib/model";
 import { activeEditors } from "@/lib/presence";
 import { cn } from "@/lib/utils";
@@ -69,7 +69,6 @@ function RemoveFromGroup({ member }: { member: Member }) {
 function GroupSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { trip, tripId, me } = useTrip();
   const editing = new Set(activeEditors(trip.members, me.user.id).map((m) => m.userId));
-  const owner = trip.members.find((m) => m.role === "owner");
   const isAdmin = trip.myRole === "owner";
   const count = trip.members.length;
   return (
@@ -132,8 +131,10 @@ function GroupSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
                 </p>
               </div>
               <div className="ml-auto flex shrink-0 items-center gap-1">
-                <RoleChip role={member.role} />
-                {isAdmin && member.role !== "owner" && <RemoveFromGroup member={member} />}
+                <RoleChip role={member.role} main={isMarkedMain(trip.members, member)} />
+                {mayManage(trip.members, me.user.id, member).remove && (
+                  <RemoveFromGroup member={member} />
+                )}
               </div>
             </li>
           ))}
@@ -165,7 +166,7 @@ function GroupSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
             </Link>
           ) : (
             <p className="text-sm text-muted-foreground">
-              Only the group&apos;s admin{owner ? `, ${owner.name},` : ""} can add or remove people.
+              {adminsLine(trip.members)} can add or remove people.
             </p>
           )}
         </div>

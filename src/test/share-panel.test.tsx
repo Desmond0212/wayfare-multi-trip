@@ -29,7 +29,6 @@ const api = vi.hoisted(() => ({
   revokeInviteLink: vi.fn(),
   setMemberRole: vi.fn(),
   removeMember: vi.fn(),
-  transferTrip: vi.fn(),
   leaveTrip: vi.fn(),
   previewInvite: vi.fn(),
   acceptInvite: vi.fn(),
@@ -251,6 +250,84 @@ describe("Share", () => {
       expect(toast).toHaveBeenCalledWith("Vera Viewer isn't in the group anymore."),
     );
     expect(refresh).toHaveBeenCalled();
+  });
+
+  describe("with several admins", () => {
+    const admins = [
+      { ...members[0]!, mainAdmin: true },
+      { ...members[1]!, role: "owner" as const },
+      members[2]!,
+    ];
+    const row = (name: string | RegExp) => within(screen.getByText(name).closest("li")!);
+    const panel = (people: Member[], myUserId: string) =>
+      wrap(
+        <SharePanel
+          tripId="t1"
+          title="Kyoto"
+          members={people}
+          myRole="owner"
+          myUserId={myUserId}
+        />,
+      );
+    const say = async (row: ReturnType<typeof within>, button: string, confirm = button) => {
+      fireEvent.click(row.getByRole("button", { name: button }));
+      const dialog = await screen.findByRole("alertdialog");
+      const text = dialog.textContent;
+      fireEvent.click(within(dialog).getByRole("button", { name: confirm }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      return text;
+    };
+
+    it("asks before making somebody an admin", async () => {
+      api.setMemberRole.mockResolvedValue({ linksOff: [] });
+      panel(members, "u-owner");
+      const asked = await say(row("Vera Viewer"), "Make admin");
+      expect(asked).toContain("Make Vera Viewer an admin?");
+      expect(asked).toContain("Only you choose the admins and can delete the trip.");
+      expect(api.setMemberRole).toHaveBeenCalledWith("t1", "u-view", "owner");
+      await waitFor(() =>
+        expect(toast.success).toHaveBeenCalledWith("Vera Viewer is an admin now", {}),
+      );
+    });
+
+    it("lets the main one dismiss or remove another, and step down", async () => {
+      api.setMemberRole.mockResolvedValue({ linksOff: [] });
+      panel(admins, "u-owner");
+      expect(row(/Olive Owner/).getByText("Main admin")).toBeVisible();
+      expect(row("Eddie Editor").getByText("Admin")).toBeVisible();
+      expect(row("Eddie Editor").getByRole("button", { name: "Remove" })).toBeVisible();
+      expect(row("Eddie Editor").queryByRole("button", { name: "Make admin" })).toBeNull();
+      await say(row("Eddie Editor"), "Dismiss as admin");
+      expect(api.setMemberRole).toHaveBeenLastCalledWith("t1", "u-ed", "editor");
+      const asked = await say(row(/Olive Owner/), "Stop being an admin");
+      expect(asked).toContain("Eddie Editor becomes the main admin.");
+      expect(api.setMemberRole).toHaveBeenLastCalledWith("t1", "u-owner", "editor");
+    });
+
+    it("lets another one manage people, but no admins", async () => {
+      panel(admins, "u-ed");
+      expect(await screen.findByText("Invite links")).toBeInTheDocument();
+      expect(row(/Olive Owner/).queryAllByRole("button")).toEqual([]);
+      expect(row("Vera Viewer").getByLabelText("Access for Vera Viewer")).toBeVisible();
+      expect(row("Vera Viewer").getByRole("button", { name: "Remove" })).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Make admin" })).toBeNull();
+      const mine = row(/Eddie Editor/);
+      expect(mine.getAllByRole("button").map((b) => b.textContent)).toEqual([
+        "Stop being an admin",
+      ]);
+    });
+
+    it("says so when they were dismissed in the meantime", async () => {
+      api.removeMember.mockRejectedValue(new HttpError(403, "not-allowed"));
+      panel(admins, "u-ed");
+      await say(row("Vera Viewer"), "Remove");
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          "You can't do that anymore. The group's admins have changed.",
+        ),
+      );
+      expect(refresh).toHaveBeenCalled();
+    });
   });
 
   it("shows a viewer the people and a leave button, but no controls", async () => {

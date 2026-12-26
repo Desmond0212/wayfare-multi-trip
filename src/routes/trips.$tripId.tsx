@@ -62,7 +62,7 @@ function TripLayout({
       <div className="px-6 pt-[calc(5rem+var(--safe-top))] text-center">
         <h1 className="font-display text-2xl font-semibold">This link doesn&apos;t work anymore</h1>
         <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
-          The group&apos;s admin turned it off, made a new one or deleted the trip. Ask them for a
+          An admin of the group turned it off, made a new one or deleted the trip. Ask them for a
           fresh link.
         </p>
         <Link
@@ -82,7 +82,7 @@ function TripLayout({
       <div className="px-6 pt-20 text-center">
         <h1 className="font-display text-2xl font-semibold">This trip isn&apos;t available</h1>
         <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
-          It may have been deleted, or the group&apos;s admin removed you. Ask them for a new invite
+          It may have been deleted, or an admin of the group removed you. Ask them for a new invite
           link if you should still have access.
         </p>
         <Link

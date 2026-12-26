@@ -27,6 +27,9 @@ export interface TripSummary {
   /** The first few people on it. Missing in a list saved by an older version. */
   members?: { userId: string; name: string; avatarUrl: string | null }[];
   countries: string[];
+  /** They run it: they made it, or took over. Missing in a list saved by an older version. */
+  mainAdmin?: boolean;
+  /** The main admin's name. */
   ownerName: string | null;
 }
 
@@ -191,15 +194,7 @@ export async function leaveTrip(tripId: string) {
   forgetTripCards(tripId);
 }
 
-export function transferTrip(tripId: string, userId: string) {
-  return apiFetch<object>(`/api/trips/${tripId}/transfer`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ userId }),
-  });
-}
-
-export function setMemberRole(tripId: string, userId: string, role: LinkRole) {
+export function setMemberRole(tripId: string, userId: string, role: TripRole) {
   return apiFetch<MemberChange>(`/api/trips/${tripId}/members/${userId}`, {
     method: "PUT",
     headers: { "content-type": "application/json" },

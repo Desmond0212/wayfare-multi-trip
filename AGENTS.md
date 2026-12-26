@@ -42,6 +42,10 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   by opening a link: `JoinDialog` asks first. Why: the owner wants a removed person out for good, and a
   confirm step like a group chat's.
 - On screen the `owner` role is the group's "Admin"; in code, the API and the database it stays `owner`.
+  A trip can have several. One of them is the main admin (`MAIN_ADMIN` on the server, `mainAdmin()` in
+  `src/lib/members.ts`): only that person chooses the admins, removes one, or deletes the trip. It is
+  whoever `trip.created_by` names, so a change that takes an admin away ends with `settleAdmins`. Ask
+  `mayManage()` before showing a control. Why: the owner wants the first admin to choose the others.
 - When the server says a trip is closed (404 `trip-not-found`), its copy on the device goes too.
   Only a guest's own stars and walking limit stay, for a new link or for when they join.
 - On the device a trip seen through a view-only link is `trip.guest` (also for somebody signed in who

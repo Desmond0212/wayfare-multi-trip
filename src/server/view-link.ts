@@ -4,7 +4,7 @@
  * An edit link is refused here: whoever can change a trip has to be somebody the group can see.
  */
 import type { D1Database } from "@/server/db";
-import { TripError, findInvite, readPhotoBytes, rowToEntity } from "@/server/trips";
+import { MAIN_ADMIN, TripError, findInvite, readPhotoBytes, rowToEntity } from "@/server/trips";
 import {
   TABLES,
   type EntityType,
@@ -57,7 +57,7 @@ export async function viewLinkState(
   token: string,
   since: number,
 ): Promise<TripStateResponse> {
-  const { trip_id: tripId } = await linkedTrip(db, token);
+  const { trip_id: tripId, created_by: sender } = await linkedTrip(db, token);
   const trip = await db
     .prepare(
       `SELECT id, title, start_date, end_date, travellers, currency, currencies, version, updated_at
@@ -78,10 +78,13 @@ export async function viewLinkState(
     }),
     db
       .prepare(
-        `SELECT u.name, m.joined_at FROM trip_member m JOIN user u ON u.id = m.user_id
-         WHERE m.trip_id = ? AND m.role = 'owner'`,
+        // Whoever sent the link; the main admin once that person has left.
+        `SELECT u.name, m.joined_at
+         FROM trip t JOIN trip_member m ON m.trip_id = t.id JOIN user u ON u.id = m.user_id
+         WHERE t.id = ? AND m.user_id IN (?, ${MAIN_ADMIN})
+         ORDER BY m.user_id = ? DESC LIMIT 1`,
       )
-      .bind(tripId),
+      .bind(tripId, sender, sender),
   ])) as { results?: Record<string, unknown>[] }[];
 
   const rows: Record<string, unknown[]> = {};
@@ -89,15 +92,15 @@ export async function viewLinkState(
     const list = (results[index]?.results ?? []).map((row) => withoutPeople(rowToEntity(row)));
     if (list.length) rows[type] = list;
   });
-  const owner = results[SHOWN.length]?.results?.[0];
-  const members: Member[] = owner
+  const from = results[SHOWN.length]?.results?.[0];
+  const members: Member[] = from
     ? [
         {
           userId: "owner",
-          name: owner["name"] as string,
+          name: from["name"] as string,
           avatarUrl: null,
           role: "owner",
-          joinedAt: owner["joined_at"] as number,
+          joinedAt: from["joined_at"] as number,
           lastActiveAt: null,
         },
       ]

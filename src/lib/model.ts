@@ -3,7 +3,7 @@
  * Used by the server (validation, SQL) and the client (types, optimistic updates).
  */
 
-/** `owner` is the group admin on screen. */
+/** `owner` is an admin of the group on screen; a trip can have several (see `Member.mainAdmin`). */
 export type TripRole = "owner" | "editor" | "viewer";
 /** What an invite link lets people do. */
 export type LinkRole = Exclude<TripRole, "owner">;
@@ -215,6 +215,8 @@ export interface Member {
   name: string;
   avatarUrl: string | null;
   role: TripRole;
+  /** The one admin who chooses the other admins and may delete the trip. */
+  mainAdmin?: boolean;
   joinedAt: number;
   lastActiveAt: number | null;
 }

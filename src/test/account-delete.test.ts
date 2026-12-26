@@ -4,7 +4,7 @@ import { handleApi } from "@/server/api";
 import type { D1Database } from "@/server/db";
 import { localD1 } from "@/test/local-d1";
 
-type Who = "alex" | "mei";
+type Who = "alex" | "mei" | "sam";
 const ORIGIN = "https://wayfare.test";
 let db: D1Database;
 let photosDb: D1Database;
@@ -24,6 +24,7 @@ beforeAll(async () => {
   ({ db, photosDb, dispose } = await localD1());
   await signIn("alex");
   await signIn("mei");
+  await signIn("sam");
 });
 afterAll(async () => dispose());
 
@@ -121,6 +122,20 @@ describe("deleting an account", () => {
     await addPhoto("alex", solo);
     const shared = await newTrip("alex");
     await invite("alex", "mei", shared, "viewer");
+    const together = await newTrip("alex");
+    await invite("alex", "sam", together, "editor");
+    await invite("alex", "mei", together, "viewer");
+    const { members } = (
+      await api<{ members: { userId: string; name: string }[] }>(
+        "alex",
+        `/api/trips/${together}/state?since=0`,
+      )
+    ).body;
+    const mei = members.find((m) => m.name.startsWith("Mei"))!.userId;
+    await api("alex", `/api/trips/${together}/members/${mei}`, {
+      method: "PUT",
+      body: { role: "owner" },
+    });
     const meis = await newTrip("mei");
     await invite("mei", "alex", meis, "editor");
 
@@ -137,6 +152,15 @@ describe("deleting an account", () => {
     const sharedState = await api<{ myRole: string }>("mei", `/api/trips/${shared}/state?since=0`);
     expect(sharedState.status).toBe(200);
     expect(sharedState.body.myRole).toBe("owner");
+    // With another admin on it, a trip simply goes on: nobody is made one.
+    const togetherState = await api<{ members: unknown[] }>(
+      "sam",
+      `/api/trips/${together}/state?since=0`,
+    );
+    expect(togetherState.body.members).toEqual([
+      expect.objectContaining({ name: "Sam Tester", role: "editor" }),
+      expect.objectContaining({ name: "Mei Tester", role: "owner", mainAdmin: true }),
+    ]);
 
     expect(await count(db, "SELECT COUNT(*) AS n FROM trip_member WHERE user_id = ?", alexId)).toBe(
       0,

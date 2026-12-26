@@ -20,6 +20,7 @@ import { LeaveButton } from "@/components/share/SharePanel";
 import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { useTrip } from "@/components/trip/TripContext";
 import { copyTrip, deleteTrip, storageUsage } from "@/lib/api-client";
+import { mainAdmin, nextMainAdmin } from "@/lib/members";
 import { clearMemberCopy, type TripSnapshot } from "@/lib/trip-store";
 import { cn } from "@/lib/utils";
 
@@ -57,10 +58,11 @@ function megabytes(bytes: number) {
 }
 
 export function MoreScreen() {
-  const { tripId, trip, actions } = useTrip();
+  const { tripId, trip, actions, me } = useTrip();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const isOwner = trip.myRole === "owner";
+  const isMain = mainAdmin(trip.members)?.userId === me.user.id;
+  const successor = isMain ? nextMainAdmin(trip.members)?.name : undefined;
   const title = trip.trip?.title ?? "Trip";
   const [copying, setCopying] = useState(false);
 
@@ -157,43 +159,44 @@ export function MoreScreen() {
 
         <div className="min-w-0 space-y-4">
           <About />
-          <Section title={isOwner ? "Delete trip" : "Leave trip"}>
-            {isOwner ? (
-              <>
-                <p className="text-sm text-muted-foreground">
-                  Deletes the trip for everyone on it, with its places, days, photos and lists. To
-                  keep it going without you, make someone else the admin under Share.
-                </p>
-                <ConfirmButton
-                  className={cn(dangerButton, "mt-4 w-full")}
-                  title={`Delete “${title}”?`}
-                  description="This removes it for everyone, and can't be undone."
-                  confirmLabel="Delete trip"
-                  onConfirm={async () => {
-                    try {
-                      await deleteTrip(tripId);
-                    } catch {
-                      toast.error("Couldn't delete the trip. Check your connection and try again.");
-                      return;
-                    }
-                    await queryClient.invalidateQueries({ queryKey: ["trips"] });
-                    toast.success("Trip deleted");
-                    await navigate({ to: "/" });
-                    clearMemberCopy(tripId);
-                  }}
-                >
-                  <Trash2 className="size-4" aria-hidden /> Delete trip
-                </ConfirmButton>
-              </>
-            ) : (
-              <>
-                <p className="text-sm text-muted-foreground">
-                  The trip stays for everyone else. Your personal list for it goes with you.
-                </p>
-                <LeaveButton tripId={tripId} />
-              </>
-            )}
-          </Section>
+          {(!isMain || successor) && (
+            <Section title="Leave trip">
+              <p className="text-sm text-muted-foreground">
+                The trip stays for everyone else. Your personal list for it goes with you.
+              </p>
+              <LeaveButton tripId={tripId} {...(successor ? { successor } : {})} />
+            </Section>
+          )}
+          {isMain && (
+            <Section title="Delete trip">
+              <p className="text-sm text-muted-foreground">
+                Deletes the trip for everyone on it, with its places, days, photos and lists.{" "}
+                {successor
+                  ? "To keep it going without you, leave it instead."
+                  : "To keep it going without you, make someone an admin under Share, then leave."}
+              </p>
+              <ConfirmButton
+                className={cn(dangerButton, "mt-4 w-full")}
+                title={`Delete “${title}”?`}
+                description="This removes it for everyone, and can't be undone."
+                confirmLabel="Delete trip"
+                onConfirm={async () => {
+                  try {
+                    await deleteTrip(tripId);
+                  } catch {
+                    toast.error("Couldn't delete the trip. Check your connection and try again.");
+                    return;
+                  }
+                  await queryClient.invalidateQueries({ queryKey: ["trips"] });
+                  toast.success("Trip deleted");
+                  await navigate({ to: "/" });
+                  clearMemberCopy(tripId);
+                }}
+              >
+                <Trash2 className="size-4" aria-hidden /> Delete trip
+              </ConfirmButton>
+            </Section>
+          )}
         </div>
       </div>
     </div>

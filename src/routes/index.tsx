@@ -15,6 +15,7 @@ import {
   flagEmoji,
   formatDateRange,
   groupTrips,
+  isMine,
   isTripTab,
   todayIso,
   type TripTab,
@@ -272,7 +273,7 @@ function TripCard({
             : trip.memberCount === 1
               ? "Just you"
               : `${trip.memberCount} travellers`}
-          {trip.role !== "owner" && trip.ownerName && <> · Shared by {trip.ownerName}</>}
+          {!isMine(trip) && trip.ownerName && <> · Shared by {trip.ownerName}</>}
         </span>
       </p>
     </Link>

@@ -33,12 +33,14 @@ export function JoinGroup({ className }: { className?: string }) {
 /** At the top of the trip's home: whose trip this is and what an account adds. */
 export function GuestBanner() {
   const { trip, me } = useTrip();
-  const owner = trip.members[0]?.name;
+  const sender = trip.members[0]?.name;
   return (
     <section className="rounded-2xl bg-clay-soft p-4 text-sm text-clay" aria-label="View only">
       <p className="flex items-center gap-2 font-semibold">
         <Eye className="size-4 shrink-0" aria-hidden />
-        <span className="min-w-0 break-words">View only{owner ? ` · shared by ${owner}` : ""}</span>
+        <span className="min-w-0 break-words">
+          View only{sender ? ` · shared by ${sender}` : ""}
+        </span>
       </p>
       <p className="mt-1">
         {isStandIn(me)

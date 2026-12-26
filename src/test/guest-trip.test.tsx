@@ -516,7 +516,7 @@ describe("signing in after looking without an account", () => {
     answers[`/api/trips/${TRIP}/state`] = () => reply(404, { error: "trip-not-found" });
     await getTripStore(TRIP).poll();
     expect(await screen.findByText("This trip isn't available")).toBeInTheDocument();
-    expect(screen.getByText(/the group's admin removed you/)).toBeInTheDocument();
+    expect(screen.getByText(/an admin of the group removed you/)).toBeInTheDocument();
     expect(screen.queryByText("Tokyo in spring")).toBeNull();
     expect(localStorage.getItem(`wayfare:trip:${TRIP}`)).toBeNull();
   });
@@ -559,6 +559,77 @@ describe("the group on the trip's home", () => {
     expect(within(group).queryAllByRole("combobox")).toEqual([]);
     expect(screen.queryByRole("link", { name: /Add people|Change what people/ })).toBeNull();
     expect(screen.getByText(/Only the group's admin, Alex Tester, can add/)).toBeInTheDocument();
+  });
+
+  describe("with several admins", () => {
+    const people = [
+      { ...member("u-alex", "Alex Tester", "owner"), mainAdmin: true },
+      member("u-mei", "Mei", "owner"),
+      member("u-sam", "Sam Lee", "editor"),
+    ];
+    const openAs = (id: string, path: string) => {
+      answers["/api/me"] = () =>
+        reply(200, {
+          ...me,
+          user: { ...me.user, id, name: id === "u-mei" ? "Mei" : "Alex Tester" },
+        });
+      answers[`/api/trips/${TRIP}/state`] = () =>
+        reply(200, shared({ myRole: "owner", members: people }));
+      return open(`/trips/${TRIP}${path}`);
+    };
+    const me = {
+      user: { id: "u-mei", name: "Mei", email: null, avatarUrl: null, provider: "google" },
+      prefs: { homeCurrency: "MYR" },
+    };
+
+    it("lets each of them add and remove people, but not the other admins", async () => {
+      openAs("u-mei", "");
+      fireEvent.click(
+        await screen.findByRole("button", { name: "People on this trip: Alex, Sam and you" }),
+      );
+      const group = await screen.findByRole("list", { name: "People on this trip" });
+      const lines = within(group)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent);
+      expect(lines[0]).toContain("Add people");
+      expect(lines[1]).toMatch(/Alex Tester.*Main admin/);
+      expect(lines[2]).toMatch(/Mei \(you\).*Admin/);
+      expect(within(group).getByRole("button", { name: "Remove Sam Lee" })).toBeInTheDocument();
+      expect(within(group).getAllByRole("button")).toHaveLength(1);
+    });
+
+    it("lets the main one remove the others too", async () => {
+      openAs("u-alex", "");
+      fireEvent.click(
+        await screen.findByRole("button", { name: "People on this trip: Mei, Sam and you" }),
+      );
+      expect(await screen.findByRole("button", { name: "Remove Mei" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Remove Sam Lee" })).toBeInTheDocument();
+    });
+
+    it("leaves deleting the trip to the main one, and lets both leave", async () => {
+      openAs("u-mei", "/more");
+      fireEvent.click(await screen.findByRole("button", { name: "Leave trip" }));
+      const dialog = await screen.findByRole("alertdialog", { name: "Leave this trip?" });
+      expect(dialog).not.toHaveTextContent("main admin");
+      expect(screen.queryByRole("button", { name: "Delete trip" })).toBeNull();
+      cleanup();
+      __resetStoresForTests();
+      openAs("u-alex", "/more");
+      expect(await screen.findByRole("button", { name: "Delete trip" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Leave trip" }));
+      expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+        "Mei becomes the main admin.",
+      );
+    });
+
+    it("keeps a lone admin from leaving, and says how", async () => {
+      people.splice(1, 1);
+      openAs("u-alex", "/more");
+      expect(await screen.findByRole("button", { name: "Delete trip" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Leave trip" })).toBeNull();
+      expect(screen.getByText(/make someone an admin under Share, then leave/)).toBeInTheDocument();
+    });
   });
 
   it("lets the admin add people and remove them", async () => {
