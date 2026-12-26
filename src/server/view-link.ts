@@ -16,6 +16,9 @@ import {
 /** What a view-only link shows, spelled out so that a new kind of row stays private by itself. */
 const SHOWN: readonly EntityType[] = ["destination", "day", "stop", "place", "photo"];
 
+/** Deleting a place leaves its photos' rows as they were, so those are checked by their place. */
+const OF_A_PLACE = "place_id IN (SELECT id FROM place WHERE trip_id = ? AND deleted = 0)";
+
 /** Columns that say who did something. */
 const WHO = ["updatedBy", "addedBy", "uploadedBy"] as const;
 
@@ -67,11 +70,12 @@ export async function viewLinkState(
   if (since > 0 && since === version) return { version, unchanged: true };
 
   const results = (await db.batch([
-    ...SHOWN.map((type) =>
-      db
-        .prepare(`SELECT * FROM ${TABLES[type].table} WHERE trip_id = ? AND deleted = 0`)
-        .bind(tripId),
-    ),
+    ...SHOWN.map((type) => {
+      const all = `SELECT * FROM ${TABLES[type].table} WHERE trip_id = ? AND deleted = 0`;
+      return type === "photo"
+        ? db.prepare(`${all} AND ${OF_A_PLACE}`).bind(tripId, tripId)
+        : db.prepare(all).bind(tripId);
+    }),
     db
       .prepare(
         `SELECT u.name, m.joined_at FROM trip_member m JOIN user u ON u.id = m.user_id
@@ -116,8 +120,8 @@ export async function viewLinkPhoto(
 ) {
   const { trip_id: tripId } = await linkedTrip(db, token);
   const photo = await db
-    .prepare("SELECT id FROM photo WHERE id = ? AND trip_id = ? AND deleted = 0")
-    .bind(photoId, tripId)
+    .prepare(`SELECT id FROM photo WHERE id = ? AND trip_id = ? AND deleted = 0 AND ${OF_A_PLACE}`)
+    .bind(photoId, tripId, tripId)
     .first();
   if (!photo) throw new TripError(404, "photo-not-found");
   return readPhotoBytes(photosDb, photoId);

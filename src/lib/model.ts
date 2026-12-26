@@ -3,7 +3,14 @@
  * Used by the server (validation, SQL) and the client (types, optimistic updates).
  */
 
+/** `owner` is the group admin on screen. */
 export type TripRole = "owner" | "editor" | "viewer";
+/** What an invite link lets people do. */
+export type LinkRole = Exclude<TripRole, "owner">;
+/** What changing or removing a person did to the invite links: these were on and are off now. */
+export interface MemberChange {
+  linksOff: LinkRole[];
+}
 
 export const CATEGORIES = [
   "food",

@@ -7,7 +7,9 @@ import {
   isIsoDate,
   isRowId,
   type EntityType,
+  type LinkRole,
   type Member,
+  type MemberChange,
   type MyTripPrefs,
   type Op,
   type TripRole,
@@ -776,24 +778,57 @@ export async function copyTrip(
 
 // ---------- members ----------
 
+/**
+ * Turns off a trip's invite links, one kind or all of them, as part of a batch. Whoever is
+ * removed, or may no longer edit, usually still has the link they came with in a chat.
+ */
+function linksOff(db: D1Database, tripId: string, role?: LinkRole) {
+  return db
+    .prepare(
+      `UPDATE invite_link SET revoked_at = ? WHERE trip_id = ? AND revoked_at IS NULL${role ? " AND role = ?" : ""}`,
+    )
+    .bind(Date.now(), tripId, ...(role ? [role] : []));
+}
+
+/** The kinds of invite link that work now. */
+async function linksOn(db: D1Database, tripId: string): Promise<LinkRole[]> {
+  const { results } = await db
+    .prepare(
+      "SELECT DISTINCT role FROM invite_link WHERE trip_id = ? AND revoked_at IS NULL ORDER BY role",
+    )
+    .bind(tripId)
+    .all<{ role: LinkRole }>();
+  return results.map((row) => row.role);
+}
+
+/**
+ * Changes what a person may do. Taking editing away also turns off the edit link: opening it
+ * again would give it straight back.
+ */
 export async function setMemberRole(
   db: D1Database,
   tripId: string,
   ownerId: string,
   memberId: string,
   role: unknown,
-) {
+): Promise<MemberChange> {
   await requireRole(db, tripId, ownerId, "owner");
   if (memberId === ownerId) throw new TripError(400, "cannot-change-own-role");
   if (role !== "editor" && role !== "viewer") throw new TripError(400, "bad-role");
-  const result = (await db
-    .prepare(
-      "UPDATE trip_member SET role = ? WHERE trip_id = ? AND user_id = ? AND role != 'owner'",
-    )
-    .bind(role, tripId, memberId)
-    .run()) as { meta?: { changes?: number } };
-  if (result.meta?.changes === 0) throw new TripError(404, "member-not-found");
-  await bump(db, tripId);
+  const current = await roleIn(db, tripId, memberId);
+  if (!current) throw new TripError(404, "member-not-found");
+  const lowered = current === "editor" && role === "viewer";
+  const off = lowered ? (await linksOn(db, tripId)).filter((link) => link === "editor") : [];
+  await db.batch([
+    db
+      .prepare(
+        "UPDATE trip_member SET role = ? WHERE trip_id = ? AND user_id = ? AND role != 'owner'",
+      )
+      .bind(role, tripId, memberId),
+    ...(lowered ? [linksOff(db, tripId, "editor")] : []),
+    newVersion(db, tripId),
+  ]);
+  return { linksOff: off };
 }
 
 /**
@@ -827,26 +862,35 @@ async function endMembership(
   photosDb: D1Database | undefined,
   tripId: string,
   userId: string,
+  also: D1Statement[] = [],
 ) {
   await deleteCardFiles(db, photosDb, userId, tripId);
   await db.batch([
+    ...also,
     db.prepare("DELETE FROM arrival_card WHERE trip_id = ? AND user_id = ?").bind(tripId, userId),
     db.prepare("DELETE FROM trip_member WHERE trip_id = ? AND user_id = ?").bind(tripId, userId),
-    db.prepare("UPDATE trip SET version = version + 1 WHERE id = ?").bind(tripId),
+    newVersion(db, tripId),
   ]);
 }
 
+/**
+ * Takes a person off the trip for good: they can't open it anymore, and all its invite links are
+ * turned off with it, so an old one can't let them back in, with another account or without one.
+ */
 export async function removeMember(
   db: D1Database,
   photosDb: D1Database | undefined,
   tripId: string,
   ownerId: string,
   memberId: string,
-) {
+): Promise<MemberChange> {
   await requireRole(db, tripId, ownerId, "owner");
-  if ((await roleIn(db, tripId, memberId)) === "owner")
-    throw new TripError(400, "owner-cannot-leave");
-  await endMembership(db, photosDb, tripId, memberId);
+  const role = await roleIn(db, tripId, memberId);
+  if (!role) throw new TripError(404, "member-not-found");
+  if (role === "owner") throw new TripError(400, "owner-cannot-leave");
+  const off = await linksOn(db, tripId);
+  await endMembership(db, photosDb, tripId, memberId, [linksOff(db, tripId)]);
+  return { linksOff: off };
 }
 
 export async function leaveTrip(
@@ -878,7 +922,7 @@ export async function transferOwnership(
     db
       .prepare("UPDATE trip_member SET role = 'editor' WHERE trip_id = ? AND user_id = ?")
       .bind(tripId, ownerId),
-    db.prepare("UPDATE trip SET version = version + 1 WHERE id = ?").bind(tripId),
+    newVersion(db, tripId),
   ]);
 }
 
@@ -972,14 +1016,13 @@ export async function deleteAccount(
          avatar_url = NULL, updated_at = ? WHERE id = ?`,
       )
       .bind(Date.now(), userId),
-    ...memberOf.map(({ trip_id }) =>
-      db.prepare("UPDATE trip SET version = version + 1 WHERE id = ?").bind(trip_id),
-    ),
+    ...memberOf.map(({ trip_id }) => newVersion(db, trip_id)),
   ]);
 }
 
-async function bump(db: D1Database, tripId: string) {
-  await db.prepare("UPDATE trip SET version = version + 1 WHERE id = ?").bind(tripId).run();
+/** Makes every device on the trip read what changed; for the same batch as the change itself. */
+function newVersion(db: D1Database, tripId: string) {
+  return db.prepare("UPDATE trip SET version = version + 1 WHERE id = ?").bind(tripId);
 }
 
 // ---------- invite links ----------
@@ -991,7 +1034,7 @@ export async function listLinks(db: D1Database, tripId: string, ownerId: string)
       "SELECT role, created_at FROM invite_link WHERE trip_id = ? AND revoked_at IS NULL ORDER BY role",
     )
     .bind(tripId)
-    .all<{ role: "editor" | "viewer"; created_at: number }>();
+    .all<{ role: LinkRole; created_at: number }>();
   return results.map((r) => ({ role: r.role, createdAt: r.created_at }));
 }
 
@@ -1001,38 +1044,30 @@ export async function createLink(
   tripId: string,
   ownerId: string,
   role: unknown,
-): Promise<{ token: string; role: "editor" | "viewer" }> {
+): Promise<{ token: string; role: LinkRole }> {
   await requireRole(db, tripId, ownerId, "owner");
   if (role !== "editor" && role !== "viewer") throw new TripError(400, "bad-role");
   const token = randomToken(32);
-  const now = Date.now();
   await db.batch([
-    db
-      .prepare(
-        "UPDATE invite_link SET revoked_at = ? WHERE trip_id = ? AND role = ? AND revoked_at IS NULL",
-      )
-      .bind(now, tripId, role),
+    linksOff(db, tripId, role),
     db
       .prepare(
         "INSERT INTO invite_link (id, trip_id, role, token_hash, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
       )
-      .bind(newId(), tripId, role, await hashToken(token), ownerId, now),
+      .bind(newId(), tripId, role, await hashToken(token), ownerId, Date.now()),
+    // Everyone on the trip is told whether people outside the group can look.
+    ...(role === "viewer" ? [newVersion(db, tripId)] : []),
   ]);
-  // Everyone on the trip is told whether people outside the group can look.
-  if (role === "viewer") await bump(db, tripId);
   return { token, role };
 }
 
 export async function revokeLink(db: D1Database, tripId: string, ownerId: string, role: unknown) {
   await requireRole(db, tripId, ownerId, "owner");
   if (role !== "editor" && role !== "viewer") throw new TripError(400, "bad-role");
-  await db
-    .prepare(
-      "UPDATE invite_link SET revoked_at = ? WHERE trip_id = ? AND role = ? AND revoked_at IS NULL",
-    )
-    .bind(Date.now(), tripId, role)
-    .run();
-  if (role === "viewer") await bump(db, tripId);
+  await db.batch([
+    linksOff(db, tripId, role),
+    ...(role === "viewer" ? [newVersion(db, tripId)] : []),
+  ]);
 }
 
 /** The working link behind a token, or null when it's unknown, turned off or its trip is gone. */
@@ -1047,7 +1082,7 @@ export async function findInvite(db: D1Database, token: string) {
     .bind(await hashToken(token))
     .first<{
       trip_id: string;
-      role: "editor" | "viewer";
+      role: LinkRole;
       created_by: string;
       title: string;
       start_date: string | null;
@@ -1101,17 +1136,18 @@ export async function acceptInvite(db: D1Database, token: string, userId: string
   if (!current) {
     await db
       .prepare(
-        "INSERT INTO trip_member (trip_id, user_id, role, joined_at, last_active_at) VALUES (?, ?, ?, ?, ?)",
+        // Not active yet: joining isn't editing.
+        "INSERT INTO trip_member (trip_id, user_id, role, joined_at) VALUES (?, ?, ?, ?)",
       )
-      .bind(invite.trip_id, userId, invite.role, now, now)
+      .bind(invite.trip_id, userId, invite.role, Date.now())
       .run();
-    await bump(db, invite.trip_id);
+    await newVersion(db, invite.trip_id).run();
   } else if (ROLE_RANK[invite.role] > ROLE_RANK[current]) {
     await db
       .prepare("UPDATE trip_member SET role = ? WHERE trip_id = ? AND user_id = ?")
       .bind(invite.role, invite.trip_id, userId)
       .run();
-    await bump(db, invite.trip_id);
+    await newVersion(db, invite.trip_id).run();
   }
   return { tripId: invite.trip_id, role: (await roleIn(db, invite.trip_id, userId))! };
 }

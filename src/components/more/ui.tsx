@@ -78,7 +78,8 @@ export function Section({
       className={cn("rounded-2xl border border-border bg-card p-4 shadow-card", className)}
     >
       {title && (
-        <h2 id={id} className="text-base font-semibold">
+        // The margin keeps a heading that is linked to clear of the phone's clock.
+        <h2 id={id} className="scroll-mt-[calc(var(--safe-top)+2rem)] text-base font-semibold">
           {title}
         </h2>
       )}
@@ -116,6 +117,7 @@ export function Field({
  */
 export function ConfirmButton({
   children,
+  label,
   title,
   description,
   confirmLabel,
@@ -125,6 +127,8 @@ export function ConfirmButton({
   disabled,
 }: {
   children: ReactNode;
+  /** Names a button that is only a picture. */
+  label?: string;
   title: string;
   description: ReactNode;
   confirmLabel: string;
@@ -137,7 +141,13 @@ export function ConfirmButton({
   const [busy, setBusy] = useState(false);
   return (
     <>
-      <button type="button" className={className} disabled={disabled} onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        className={className}
+        disabled={disabled}
+        aria-label={label}
+        onClick={() => setOpen(true)}
+      >
         {children}
       </button>
       <AlertDialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
@@ -177,14 +187,14 @@ export function ConfirmButton({
 
 /** Plain-words description of each role, used on Share and Join. */
 export const ROLE_EXPLAINED = {
-  owner: "Owns the trip: can change everything, invite people and delete the trip.",
+  owner: "Runs the group: can change everything, add and remove people, and delete the trip.",
   editor: "Can change the plan, places and lists, and add comments.",
   viewer:
     "Sees everything, changes nothing. Can still comment, keep a personal list and copy the trip.",
 } as const;
 
 function roleLabel(role: "owner" | "editor" | "viewer"): string {
-  return role === "owner" ? "Owner" : role === "editor" ? "Can edit" : "Can view";
+  return role === "owner" ? "Admin" : role === "editor" ? "Can edit" : "Can view";
 }
 
 export function RoleChip({ role }: { role: "owner" | "editor" | "viewer" }) {

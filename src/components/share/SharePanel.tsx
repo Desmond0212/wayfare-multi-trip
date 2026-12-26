@@ -1,9 +1,11 @@
-/** Who's on the trip, what they can do, and the invite links (owner only). */
+/** Who's on the trip, what they can do, and the invite links (for the group's admin only). */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Copy, Link2, LogOut, Share2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { RemoveButton } from "@/components/share/RemoveButton";
+import { linksQuery, useGroupAdmin } from "@/components/share/use-group-admin";
 import {
   ConfirmButton,
   dangerButton,
@@ -15,20 +17,11 @@ import {
   Section,
 } from "@/components/more/ui";
 import { UserAvatar } from "@/components/UserAvatar";
-import {
-  createInviteLink,
-  leaveTrip,
-  listInviteLinks,
-  removeMember,
-  revokeInviteLink,
-  setMemberRole,
-  transferTrip,
-  type LinkRole,
-} from "@/lib/api-client";
+import { createInviteLink, leaveTrip, revokeInviteLink, type LinkRole } from "@/lib/api-client";
 import { sortMembers } from "@/lib/members";
 import { forgetLinkToken, inviteUrl, rememberLinkToken, savedLinkToken } from "@/lib/invite-links";
 import type { Member, TripRole } from "@/lib/model";
-import { getTripStore } from "@/lib/trip-store";
+import { clearMemberCopy } from "@/lib/trip-store";
 import { cn } from "@/lib/utils";
 
 const failed = () => toast.error("That didn't go through. Check your connection and try again.");
@@ -49,7 +42,7 @@ export function SharePanel({
   const isOwner = myRole === "owner";
   return (
     <div className="space-y-4">
-      <div className="fold-split grid gap-4 sm:grid-cols-2">
+      <div className="fold-split grid gap-4 *:min-w-0 sm:grid-cols-2">
         <Members tripId={tripId} members={members} isOwner={isOwner} myUserId={myUserId} />
         {isOwner ? (
           <InviteLinks tripId={tripId} title={title} />
@@ -62,7 +55,7 @@ export function SharePanel({
               </p>
             </div>
             <p className="mt-3 text-sm text-muted-foreground">
-              Only the owner can invite people or change who can edit.
+              Only the group&apos;s admin can add or remove people, or change who can edit.
             </p>
             <LeaveButton tripId={tripId} />
           </Section>
@@ -94,7 +87,7 @@ export function LeaveButton({ tripId }: { tripId: string }) {
     <ConfirmButton
       className={cn(dangerButton, "mt-4 w-full")}
       title="Leave this trip?"
-      description="It disappears from your trips. You'd need a new invite link to come back."
+      description="It disappears from your trips. You'd need an invite link to come back."
       confirmLabel="Leave trip"
       onConfirm={async () => {
         try {
@@ -105,6 +98,7 @@ export function LeaveButton({ tripId }: { tripId: string }) {
         }
         await queryClient.invalidateQueries({ queryKey: ["trips"] });
         await navigate({ to: "/" });
+        clearMemberCopy(tripId);
       }}
     >
       <LogOut className="size-4" aria-hidden /> Leave trip
@@ -123,24 +117,8 @@ function Members({
   isOwner: boolean;
   myUserId: string;
 }) {
-  const queryClient = useQueryClient();
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const admin = useGroupAdmin(tripId);
   const sorted = sortMembers(members);
-  const links = useQuery({ ...linksQuery(tripId), enabled: isOwner });
-  const linkOn = (links.data?.links.length ?? 0) > 0;
-
-  async function run(userId: string, work: () => Promise<unknown>) {
-    setBusyId(userId);
-    try {
-      await work();
-      await getTripStore(tripId).refresh();
-      await queryClient.invalidateQueries({ queryKey: ["trips"] });
-    } catch {
-      failed();
-    } finally {
-      setBusyId(null);
-    }
-  }
 
   return (
     <Section title={`People (${members.length})`} id="share-members">
@@ -148,6 +126,7 @@ function Members({
         {sorted.map((member) => {
           const isMe = member.userId === myUserId;
           const manage = isOwner && !isMe && member.role !== "owner";
+          const busy = admin.busyId === member.userId;
           return (
             <li key={member.userId} className="py-3 first:pt-0 last:pb-0">
               <div className="flex items-center gap-3">
@@ -166,12 +145,8 @@ function Members({
                   <select
                     id={`role-${member.userId}`}
                     value={member.role}
-                    disabled={busyId === member.userId}
-                    onChange={(e) =>
-                      void run(member.userId, () =>
-                        setMemberRole(tripId, member.userId, e.target.value as LinkRole),
-                      )
-                    }
+                    disabled={busy}
+                    onChange={(e) => void admin.setRole(member, e.target.value as LinkRole)}
                     className={cn(inputClass, "w-auto")}
                   >
                     <option value="editor">Can edit</option>
@@ -180,28 +155,22 @@ function Members({
                   <ConfirmButton
                     className="min-h-11 rounded-full px-3 text-sm font-semibold text-primary"
                     destructive={false}
-                    disabled={busyId === member.userId}
-                    title={`Make ${member.name} the owner?`}
-                    description="They get full control, including deleting the trip. You stay on the trip and can still edit."
-                    confirmLabel="Make owner"
-                    onConfirm={() => run(member.userId, () => transferTrip(tripId, member.userId))}
+                    disabled={busy}
+                    title={`Make ${member.name} the admin?`}
+                    description="They run the group from then on: only they can add or remove people, or delete the trip. You stay in the group and can still edit."
+                    confirmLabel="Make admin"
+                    onConfirm={() => admin.makeAdmin(member)}
                   >
-                    Make owner
+                    Make admin
                   </ConfirmButton>
-                  <ConfirmButton
+                  <RemoveButton
+                    member={member}
                     className="min-h-11 rounded-full px-3 text-sm font-semibold text-destructive"
-                    disabled={busyId === member.userId}
-                    title={`Remove ${member.name}?`}
-                    description={
-                      linkOn
-                        ? "They lose access to this trip straight away. An invite link that's still on would let them back in, so make a new one if they have it."
-                        : "They lose access to this trip straight away. You can invite them again later."
-                    }
-                    confirmLabel="Remove"
-                    onConfirm={() => run(member.userId, () => removeMember(tripId, member.userId))}
+                    disabled={busy}
+                    onRemove={() => admin.remove(member)}
                   >
                     Remove
-                  </ConfirmButton>
+                  </RemoveButton>
                 </div>
               )}
             </li>
@@ -225,18 +194,13 @@ const LINK_TEXT: Record<LinkRole, { title: string; body: string; share: string }
   },
 };
 
-const linksQuery = (tripId: string) => ({
-  queryKey: ["invite-links", tripId],
-  queryFn: () => listInviteLinks(tripId),
-});
-
 function InviteLinks({ tripId, title }: { tripId: string; title: string }) {
   const links = useQuery(linksQuery(tripId));
   return (
     <Section
       title="Invite links"
       id="share-links"
-      description="Send a link to friends. Only send the edit link to people you trust with the plan."
+      description="Send a link to friends to add them to the group. Only send the edit link to people you trust with the plan."
     >
       {links.isError && (
         <p className="mb-3 text-sm text-muted-foreground">

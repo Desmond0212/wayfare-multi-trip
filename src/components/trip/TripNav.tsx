@@ -11,7 +11,7 @@ const TABS = [
 ] as const;
 
 /** Bottom tabs on phones and unfolded foldables; a side rail from 1024 px. */
-export function TripNav({ tripId, guest = false }: { tripId: string; guest?: boolean }) {
+export function TripNav({ tripId, signedIn = true }: { tripId: string; signedIn?: boolean }) {
   return (
     <nav
       aria-label="Trip"
@@ -21,8 +21,8 @@ export function TripNav({ tripId, guest = false }: { tripId: string; guest?: boo
       )}
     >
       <ul className="mx-auto grid max-w-3xl grid-cols-5 lg:flex lg:h-full lg:flex-col lg:items-stretch lg:gap-1 lg:pt-4">
-        {/* A guest has no list of trips to go back to. */}
-        {!guest && (
+        {/* Without an account there is no list of trips to go back to. */}
+        {signedIn && (
           <li className="hidden lg:block">
             <Link
               to="/"

@@ -8,7 +8,7 @@ export interface TripContextValue {
   /** Everything on this device for the trip; updates live as changes arrive. */
   trip: TripSnapshot;
   actions: TripActions;
-  /** The signed-in person; a stand-in (`guestMe`) while `trip.guest`. */
+  /** The signed-in person; a stand-in (`guestMe`) for a guest without an account. */
   me: Me;
 }
 

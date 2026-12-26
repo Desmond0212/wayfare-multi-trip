@@ -33,7 +33,7 @@ export function groupTrips(trips: TripSummary[], today: string): Record<TripTab,
 }
 
 export const ROLE_LABELS: Record<TripRole, string> = {
-  owner: "Owner",
+  owner: "Admin",
   editor: "Can edit",
   viewer: "Can view",
 };

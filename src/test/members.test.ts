@@ -13,6 +13,14 @@ describe("groupLine", () => {
     expect(groupLine([me, people[0]!], "me")).toBe("Mei and you");
     expect(groupLine([people[0]!, me, people[1]!], "me")).toBe("Mei, Sam and you");
   });
+  it("uses whole names for people with the same first one", () => {
+    const [a, b] = ["Muhammad Firdaus", "Muhammad Hafiz"].map((n, i) =>
+      member(`m${i}`, n, "editor"),
+    );
+    expect(groupLine([a!, b!, people[0]!, me], "me")).toBe(
+      "Muhammad Firdaus, Muhammad Hafiz, Mei and you",
+    );
+  });
   it("counts the rest of a big group", () => {
     expect(groupLine([me, ...people.slice(0, 4)], "me")).toBe("Mei, Sam, Ana, 1 other and you");
     expect(groupLine([me, ...people], "me")).toBe("Mei, Sam, Ana, 2 others and you");

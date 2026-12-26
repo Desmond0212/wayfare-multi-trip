@@ -177,11 +177,14 @@ export function EssentialsCard({
   countryCode,
   homeCurrency,
   currency,
+  canEdit,
 }: {
   countryCode: string;
   homeCurrency: string;
   /** The money used in this country on the trip (chosen, else the country's own). */
   currency: string | null;
+  /** Whether this person can choose the money in the trip's settings. */
+  canEdit: boolean;
 }) {
   const essentials = essentialsFor(countryCode);
   const name = countryName(countryCode);
@@ -212,7 +215,7 @@ export function EssentialsCard({
         <p className="mt-2 text-sm text-muted-foreground">
           {currency
             ? `Wayfare doesn't have plugs, emergency numbers or time zones for ${name} yet.`
-            : `Wayfare doesn't have essentials for ${name} yet. Choose its currency in trip settings to get a converter.`}
+            : `Wayfare doesn't have essentials for ${name} yet.${canEdit ? " Choose its currency in trip settings to get a converter." : ""}`}
         </p>
       </section>
     );

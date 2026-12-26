@@ -36,6 +36,11 @@ function write(links: Record<string, string>) {
   }
 }
 
+/** Every trip opened with a link on this device, with the link. */
+export function guestLinks(): Record<string, string> {
+  return read();
+}
+
 export function hasGuestLinks(): boolean {
   return Object.keys(read()).length > 0;
 }

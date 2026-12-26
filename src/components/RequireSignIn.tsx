@@ -1,5 +1,6 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
+import { GuestTrips } from "@/components/share/GuestTrips";
 import { Skeleton } from "@/components/ui/skeleton";
 import { HttpError, useMe, type Me } from "@/lib/api-client";
 
@@ -55,6 +56,7 @@ export function RequireSignIn({
         >
           Try again
         </button>
+        <GuestTrips className="mx-auto mt-8 max-w-sm" />
       </div>
     );
   }

@@ -14,8 +14,8 @@ export interface Me {
   prefs: { homeCurrency: string };
 }
 
-import type { Photo, TripRole } from "@/lib/model";
-export type { TripRole };
+import type { LinkRole, MemberChange, Photo, TripRole } from "@/lib/model";
+export type { LinkRole, TripRole };
 
 export interface TripSummary {
   id: string;
@@ -190,15 +190,15 @@ export async function leaveTrip(tripId: string) {
 }
 
 export function transferTrip(tripId: string, userId: string) {
-  return apiFetch(`/api/trips/${tripId}/transfer`, {
+  return apiFetch<object>(`/api/trips/${tripId}/transfer`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ userId }),
   });
 }
 
-export function setMemberRole(tripId: string, userId: string, role: "editor" | "viewer") {
-  return apiFetch(`/api/trips/${tripId}/members/${userId}`, {
+export function setMemberRole(tripId: string, userId: string, role: LinkRole) {
+  return apiFetch<MemberChange>(`/api/trips/${tripId}/members/${userId}`, {
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ role }),
@@ -206,10 +206,8 @@ export function setMemberRole(tripId: string, userId: string, role: "editor" | "
 }
 
 export function removeMember(tripId: string, userId: string) {
-  return apiFetch(`/api/trips/${tripId}/members/${userId}`, { method: "DELETE" });
+  return apiFetch<MemberChange>(`/api/trips/${tripId}/members/${userId}`, { method: "DELETE" });
 }
-
-export type LinkRole = "editor" | "viewer";
 
 export function listInviteLinks(tripId: string) {
   return apiFetch<{ links: { role: LinkRole; createdAt: number }[] }>(`/api/trips/${tripId}/links`);

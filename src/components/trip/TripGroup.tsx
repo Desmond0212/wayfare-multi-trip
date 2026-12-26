@@ -1,11 +1,14 @@
 /**
  * Who is on the trip, like the people in a group chat: their pictures and names on the trip's
- * home, and the full list behind a tap. Only for looking; changing access is on the Share screen.
+ * home, and the full list behind a tap. The group's admin adds and removes people from it; for
+ * everyone else it is only for looking.
  */
 import { Link } from "@tanstack/react-router";
-import { ChevronRight, Link2, Users } from "lucide-react";
+import { ChevronRight, Link2, UserMinus, UserPlus, Users } from "lucide-react";
 import { useState } from "react";
 import { RoleChip, secondaryButton } from "@/components/more/ui";
+import { RemoveButton } from "@/components/share/RemoveButton";
+import { useGroupAdmin } from "@/components/share/use-group-admin";
 import { useTrip } from "@/components/trip/TripContext";
 import {
   Sheet,
@@ -17,6 +20,7 @@ import {
 import { Faces } from "@/components/trip/Faces";
 import { UserAvatar } from "@/components/UserAvatar";
 import { groupLine, sortMembers } from "@/lib/members";
+import type { Member } from "@/lib/model";
 import { activeEditors } from "@/lib/presence";
 import { cn } from "@/lib/utils";
 
@@ -37,7 +41,7 @@ export function TripGroup() {
         aria-label={`People on this trip: ${line}`}
         className="-ml-1 flex min-h-11 min-w-0 max-w-full items-center gap-2 rounded-full pl-1 pr-2 text-left hover:bg-white/10"
       >
-        <Faces people={trip.members} />
+        <Faces people={trip.members} total={trip.members.length} />
         <span className="min-w-0 truncate text-sm font-semibold">{line}</span>
         <ChevronRight className="size-4 shrink-0 opacity-80" aria-hidden />
       </button>
@@ -46,16 +50,33 @@ export function TripGroup() {
   );
 }
 
+function RemoveFromGroup({ member }: { member: Member }) {
+  const { tripId } = useTrip();
+  const admin = useGroupAdmin(tripId);
+  return (
+    <RemoveButton
+      member={member}
+      label={`Remove ${member.name}`}
+      className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-secondary disabled:opacity-50"
+      disabled={admin.busyId === member.userId}
+      onRemove={() => admin.remove(member)}
+    >
+      <UserMinus className="size-5" aria-hidden />
+    </RemoveButton>
+  );
+}
+
 function GroupSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { trip, tripId, me } = useTrip();
   const editing = new Set(activeEditors(trip.members, me.user.id).map((m) => m.userId));
   const owner = trip.members.find((m) => m.role === "owner");
+  const isAdmin = trip.myRole === "owner";
   const count = trip.members.length;
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
       <SheetContent
         side="bottom"
-        className="mx-auto flex max-h-[90svh] max-w-xl flex-col rounded-t-3xl pb-safe"
+        className="mx-auto flex max-h-[90svh] max-w-xl flex-col overflow-y-auto rounded-t-3xl pb-safe"
       >
         <SheetHeader className="px-8 sm:pl-0">
           <SheetTitle>Trip group</SheetTitle>
@@ -64,13 +85,35 @@ function GroupSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
           </SheetDescription>
         </SheetHeader>
         <ul
-          className="mt-1 min-h-0 flex-1 divide-y divide-border overflow-y-auto"
+          className="mt-1 min-h-24 flex-1 divide-y divide-border overflow-y-auto"
           aria-label="People on this trip"
         >
+          {isAdmin && (
+            <li>
+              <Link
+                to="/trips/$tripId/share"
+                params={{ tripId }}
+                hash="share-links"
+                className="flex min-h-16 items-center gap-3 py-3"
+              >
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
+                  <UserPlus className="size-5" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">Add people</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Send them a link. They&apos;re asked before they join.
+                  </span>
+                </span>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              </Link>
+            </li>
+          )}
           {sortMembers(trip.members).map((member) => (
-            <li key={member.userId} className="flex items-center gap-3 py-3">
+            // With very large text the access goes on a line of its own.
+            <li key={member.userId} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3">
               <UserAvatar name={member.name} url={member.avatarUrl} className="size-10" />
-              <div className="min-w-0 flex-1">
+              <div className="min-w-16 flex-1">
                 <p className="truncate font-medium">
                   {member.name}
                   {member.userId === me.user.id && (
@@ -88,37 +131,41 @@ function GroupSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
                   {editing.has(member.userId) ? "Editing now" : `Joined ${joined(member.joinedAt)}`}
                 </p>
               </div>
-              <RoleChip role={member.role} />
+              <div className="ml-auto flex shrink-0 items-center gap-1">
+                <RoleChip role={member.role} />
+                {isAdmin && member.role !== "owner" && <RemoveFromGroup member={member} />}
+              </div>
             </li>
           ))}
           {trip.viewLinkOn && (
-            <li className="flex items-center gap-3 py-3">
+            <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3">
               <span className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-muted-foreground">
                 <Link2 className="size-4" aria-hidden />
               </span>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-32 flex-1">
                 <p className="font-medium">Anyone with the view-only link</p>
                 <p className="text-xs text-muted-foreground">
                   They can look without signing in, so their names aren&apos;t here.
                 </p>
               </div>
-              <RoleChip role="viewer" />
+              <span className="ml-auto flex">
+                <RoleChip role="viewer" />
+              </span>
             </li>
           )}
         </ul>
         <div className="mt-2 shrink-0 border-t border-border py-3">
-          {trip.myRole === "owner" ? (
+          {isAdmin ? (
             <Link
               to="/trips/$tripId/share"
               params={{ tripId }}
               className={cn(secondaryButton, "w-full")}
             >
-              <Users className="size-4" aria-hidden /> Invite people or change access
+              <Users className="size-4" aria-hidden /> Change what people can do
             </Link>
           ) : (
             <p className="text-sm text-muted-foreground">
-              Only the owner{owner ? `, ${owner.name},` : ""} can invite people or change what they
-              can do.
+              Only the group&apos;s admin{owner ? `, ${owner.name},` : ""} can add or remove people.
             </p>
           )}
         </div>

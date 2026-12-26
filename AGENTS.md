@@ -37,7 +37,14 @@ Wayfare is served from Cloudflare Pages, which rebuilds whenever `main` on GitHu
   the trip's name, until the person signs in. Why: the owner's rule that whoever can change a trip is
   somebody the group can see. Something new and private (another person's name, a comment) must not be
   added to `SHOWN`.
-- On the device such a trip is `trip.guest`: it has a store and a copy of its own
+- Taking access away also turns off the links that would give it back, in the same batch: removing
+  somebody turns off all of the trip's links, lowering them to "can view" the edit link. Nobody joins
+  by opening a link: `JoinDialog` asks first. Why: the owner wants a removed person out for good, and a
+  confirm step like a group chat's.
+- On screen the `owner` role is the group's "Admin"; in code, the API and the database it stays `owner`.
+- When the server says a trip is closed (404 `trip-not-found`), its copy on the device goes too.
+- On the device a trip seen through a view-only link is `trip.guest` (also for somebody signed in who
+  hasn't joined; `isStandIn(me)` tells the two apart): it has a store and a copy of its own
   (`getTripStore(tripId, guestToken)`, `wayfare:guest-trip:`), never a member's, and sends nothing.
   A screen or part for the group only is wrapped in `MembersOnly` or left out when `trip.guest`.
 - Place facts are shown only with a source (OpenStreetMap, Wikipedia, Google, or a traveller)

@@ -1,6 +1,6 @@
 // @vitest-environment node
 /** What links give someone without an account: view-only ones the plan, edit ones nothing. */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleApi } from "@/server/api";
 import type { D1Database } from "@/server/db";
 import type { TripStateResponse } from "@/lib/model";
@@ -202,6 +202,34 @@ describe("a view-only link without an account", () => {
     for (const secret of secrets) expect(state.text).not.toContain(secret);
   });
 
+  it("stops showing a photo that was deleted, or whose place was", async () => {
+    const token = await link(tripId, "viewer");
+    const upload = async () => {
+      const placeId = id();
+      const fields = { name: "Bar", category: "food" };
+      await ops("mei", tripId, [{ op: "put", type: "place", id: placeId, fields }]);
+      const path = `/api/trips/${tripId}/photos?placeId=${placeId}&width=2&height=2`;
+      const raw = new Uint8Array([5, 6]);
+      const { body } = await api<{ id: string }>("mei", path, {
+        method: "POST",
+        raw,
+        type: "image/webp",
+      });
+      return { placeId, photo: body.id };
+    };
+    const [one, two] = [await upload(), await upload()];
+    const status = async (photo: string) =>
+      (await api(null, `/api/view/${token}/photos/${photo}`)).status;
+    expect([await status(one.photo), await status(two.photo)]).toEqual([200, 200]);
+    await ops("mei", tripId, [
+      { op: "del", type: "photo", id: one.photo },
+      { op: "del", type: "place", id: two.placeId },
+    ]);
+    expect([await status(one.photo), await status(two.photo)]).toEqual([404, 404]);
+    const { body } = await api<TripStateResponse>(null, `/api/view/${token}/state`);
+    expect(body.rows?.photo?.map((p) => p.id)).toEqual([photoId]);
+  });
+
   it("answers briefly while nothing changed", async () => {
     const token = await link(tripId, "viewer");
     const first = await api<TripStateResponse>(null, `/api/view/${token}/state`);
@@ -258,6 +286,40 @@ describe("what the group is told", () => {
     expect(on.viewLinkOn).toBe(true);
     await api("alex", `/api/trips/${tripId}/links/viewer`, { method: "DELETE" });
     expect((await seen(on.version)).viewLinkOn).toBe(false);
+  });
+
+  it("keeps the old link when a new one can't be made in full", async () => {
+    const old = await link(tripId, "viewer");
+    const failing = {
+      ...db,
+      batch: (statements: never) => db.batch(statements),
+      prepare: (sql: string) =>
+        db.prepare(sql.startsWith("UPDATE trip SET version") ? "UPDATE nowhere SET x = ?" : sql),
+    } as D1Database;
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const answer = await handleApi(
+      new Request(`${ORIGIN}/api/trips/${tripId}/links`, {
+        method: "POST",
+        headers: { cookie: cookies["alex"]!, "content-type": "application/json" },
+        body: JSON.stringify({ role: "viewer" }),
+      }),
+      { DB: failing, PHOTOS_DB: photosDb },
+      { dev: true },
+    );
+    logged.mockRestore();
+    expect(answer.status).toBe(500);
+    expect((await api(null, `/api/view/${old}/state`)).status).toBe(200);
+  });
+
+  it("doesn't take joining for editing", async () => {
+    const { body } = await api<TripStateResponse>("alex", `/api/trips/${tripId}/state`);
+    const mei = () => body.members!.find((m) => m.name === "Mei Tester")!;
+    expect(mei().lastActiveAt).not.toBeNull();
+    await api("alex", `/api/trips/${tripId}/members/${mei().userId}`, { method: "DELETE" });
+    const token = await link(tripId, "editor");
+    await api("mei", `/api/invites/${token}/accept`, { method: "POST" });
+    const after = await api<TripStateResponse>("alex", `/api/trips/${tripId}/state`);
+    expect(after.body.members!.find((m) => m.name === "Mei Tester")!.lastActiveAt).toBeNull();
   });
 
   it("lists the first people of each trip on its card", async () => {

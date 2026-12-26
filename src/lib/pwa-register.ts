@@ -2,6 +2,9 @@
 // inside an iframe, or when the URL has ?sw=off.
 const SW_PATH = "/sw.js";
 
+/** The address this visit started at. An invite link moves on to its trip straight away. */
+const OPENED_AT = typeof window === "undefined" ? "/" : window.location.pathname;
+
 function inIframe(): boolean {
   try {
     return window.self !== window.top;
@@ -52,10 +55,11 @@ export async function registerOfflineSupport() {
     }
     const registration = await navigator.serviceWorker.register(SW_PATH);
     await navigator.serviceWorker.ready;
-    // Keep a copy of the trip list and this screen so the app shell opens without a connection.
+    // Keep a copy of the trip list, this screen and the address that was opened, so the app shell
+    // opens without a connection, also from the message a link came in.
     // Trip data itself lives in localStorage (see trip-store.ts).
     const cache = await caches.open(`workbox-runtime-${registration.scope}`);
-    const pages = Array.from(new Set(["/", window.location.pathname]));
+    const pages = Array.from(new Set(["/", OPENED_AT, window.location.pathname]));
     await Promise.all(
       pages.map(async (path) => {
         try {

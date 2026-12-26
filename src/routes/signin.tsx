@@ -4,6 +4,7 @@ import { Compass, FlaskConical } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmButton } from "@/components/more/ui";
+import { GuestTrips } from "@/components/share/GuestTrips";
 import { apiFetch, useAuthOptions, useMe } from "@/lib/api-client";
 import { clearTripCopies, hasDeviceCopies } from "@/lib/trip-store";
 
@@ -127,6 +128,7 @@ function SignIn() {
           </div>
         )}
 
+        <GuestTrips className="mt-2" />
         <DeviceCopies />
 
         <p className="mt-auto pt-6 text-center text-xs text-muted-foreground">

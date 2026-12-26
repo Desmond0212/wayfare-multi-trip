@@ -20,7 +20,7 @@ import { LeaveButton } from "@/components/share/SharePanel";
 import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { useTrip } from "@/components/trip/TripContext";
 import { copyTrip, deleteTrip, storageUsage } from "@/lib/api-client";
-import type { TripSnapshot } from "@/lib/trip-store";
+import { clearMemberCopy, type TripSnapshot } from "@/lib/trip-store";
 import { cn } from "@/lib/utils";
 
 const DEFAULT_LIMIT_BYTES = 500 * 1024 * 1024;
@@ -162,7 +162,7 @@ export function MoreScreen() {
               <>
                 <p className="text-sm text-muted-foreground">
                   Deletes the trip for everyone on it, with its places, days, photos and lists. To
-                  keep it going without you, make someone else the owner under Share.
+                  keep it going without you, make someone else the admin under Share.
                 </p>
                 <ConfirmButton
                   className={cn(dangerButton, "mt-4 w-full")}
@@ -179,6 +179,7 @@ export function MoreScreen() {
                     await queryClient.invalidateQueries({ queryKey: ["trips"] });
                     toast.success("Trip deleted");
                     await navigate({ to: "/" });
+                    clearMemberCopy(tripId);
                   }}
                 >
                   <Trash2 className="size-4" aria-hidden /> Delete trip

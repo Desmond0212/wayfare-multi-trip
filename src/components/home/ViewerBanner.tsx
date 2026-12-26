@@ -10,7 +10,7 @@ export function ViewerBanner() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (trip.canEdit) return null;
-  const owner = trip.members.find((m) => m.role === "owner")?.name ?? "the owner";
+  const owner = trip.members.find((m) => m.role === "owner")?.name ?? "the group admin";
 
   async function copy() {
     setBusy(true);

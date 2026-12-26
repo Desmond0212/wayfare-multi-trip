@@ -1,6 +1,7 @@
 /**
  * The screen an invite link opens for someone signed in: what the trip is, who invited you, and
- * the access you'd get. `SignedOutInvite` is for everyone else.
+ * the access you'd get, with the question whether to join on top. `SignedOutInvite` is for
+ * everyone else.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -8,11 +9,13 @@ import { CalendarDays, Link2Off, MapPin, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { primaryButton, RoleChip, ROLE_EXPLAINED, secondaryButton } from "@/components/more/ui";
+import { loadErrorText } from "@/components/RequireSignIn";
+import { JoinDialog } from "@/components/share/JoinDialog";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { acceptInvite, HttpError, previewInvite } from "@/lib/api-client";
-import { forgetGuestLink } from "@/lib/guest-links";
-import { clearGuestCopy } from "@/lib/trip-store";
+import { acceptInvite, HttpError, previewInvite, type InvitePreview } from "@/lib/api-client";
+import { forgetGuestLink, rememberGuestLink } from "@/lib/guest-links";
+import { clearGuestCopy, getTripStore, guestPrefs } from "@/lib/trip-store";
 import { flagEmoji, formatDateRange } from "@/lib/trips";
 
 const RANK = { viewer: 0, editor: 1, owner: 2 } as const;
@@ -41,16 +44,17 @@ export function InviteProblem({
   onRetry: () => void;
 }) {
   const dead = error instanceof HttpError && error.status < 500;
+  const trouble = loadErrorText(error);
   return (
     <div className="rounded-2xl border border-border bg-card p-6 text-center shadow-card">
       <Link2Off className="mx-auto size-8 text-muted-foreground" aria-hidden />
       <h2 className="mt-3 font-display text-xl font-semibold">
-        {dead ? "This link doesn't work" : "Couldn't open the invite"}
+        {dead ? "This link doesn't work" : trouble.title}
       </h2>
       <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
         {dead
           ? "It may have been turned off or replaced with a new one. Ask the person who sent it for a fresh link."
-          : "Check your connection and try again."}
+          : trouble.detail}
       </p>
       <div className="mt-5 flex flex-wrap justify-center gap-2">
         {!dead && (
@@ -66,16 +70,19 @@ export function InviteProblem({
   );
 }
 
-/** On the trip now, so what this device kept while looking without an account can go. */
+/** On the trip, so what this device kept while they were only looking can go. */
 function stopBeingGuest(tripId: string) {
   forgetGuestLink(tripId);
   clearGuestCopy(tripId);
+  // It may also have been told before that the trip is closed to them.
+  getTripStore(tripId).refresh();
 }
 
 export function JoinInvite({ token }: { token: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [busy, setBusy] = useState(false);
+  // Asked as soon as the link opens; the button under the invite asks again.
+  const [asking, setAsking] = useState(true);
   const preview = useQuery({
     queryKey: ["invite", token],
     queryFn: () => previewInvite(token),
@@ -100,17 +107,29 @@ export function JoinInvite({ token }: { token: string }) {
   const already = invite.myRole !== null;
   const upgrade = already && RANK[invite.role] > RANK[invite.myRole!];
 
+  const toTrip = (tripId: string) =>
+    navigate({ to: "/trips/$tripId", params: { tripId }, replace: true });
+
   async function join() {
-    setBusy(true);
     try {
-      const { tripId } = await acceptInvite(token);
+      const prefs = already ? null : guestPrefs(invite.tripId);
+      const { tripId, role } = await acceptInvite(token);
+      if (prefs) await getTripStore(tripId).setPrefs(prefs);
       stopBeingGuest(tripId);
       await queryClient.invalidateQueries({ queryKey: ["trips"] });
-      await navigate({ to: "/trips/$tripId", params: { tripId } });
-    } catch {
-      toast.error("Couldn't join right now. Check your connection and try again.");
-      setBusy(false);
+      await toTrip(tripId);
+      queryClient.setQueryData<InvitePreview>(["invite", token], { ...invite, myRole: role });
+      toast.success(upgrade ? "You can edit this trip now" : `You joined “${invite.title}”`);
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 404) await preview.refetch();
+      else toast.error("Couldn't join right now. Check your connection and try again.");
     }
+  }
+
+  /** The link shows the trip to anyone, so having an account mustn't mean having to join. */
+  function look() {
+    rememberGuestLink(invite.tripId, token);
+    void toTrip(invite.tripId);
   }
 
   return (
@@ -188,16 +207,22 @@ export function JoinInvite({ token }: { token: string }) {
           <button
             type="button"
             className={`${primaryButton} xs:flex-1`}
-            disabled={busy}
-            onClick={() => void join()}
+            onClick={() => setAsking(true)}
           >
-            {busy ? "Joining…" : upgrade ? "Get edit access" : "Join trip"}
+            {upgrade ? "Get edit access" : "Join this trip"}
           </button>
         )}
         <Link to="/" className={`${secondaryButton} xs:flex-1`}>
-          Not now
+          Your trips
         </Link>
       </div>
+      <JoinDialog
+        invite={invite}
+        open={asking && (!already || upgrade)}
+        onClose={() => setAsking(false)}
+        onJoin={join}
+        onLook={!already && invite.role === "viewer" ? look : undefined}
+      />
     </div>
   );
 }

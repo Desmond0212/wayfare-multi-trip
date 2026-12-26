@@ -442,6 +442,115 @@ describe("sharing", () => {
     expect((await state("alex", tripId)).status).toBe(404);
   });
 
+  describe("the admin takes somebody off the trip", () => {
+    const makeLink = async (tripId: string, role: "editor" | "viewer") =>
+      (
+        await api<{ token: string }>("alex", `/api/trips/${tripId}/links`, {
+          method: "POST",
+          body: { role },
+        })
+      ).body.token;
+    const linksOn = async (tripId: string) =>
+      (
+        await api<{ links: { role: string }[] }>("alex", `/api/trips/${tripId}/links`)
+      ).body.links.map((l) => l.role);
+    const meiIn = async (tripId: string) =>
+      (await state("alex", tripId)).body.members!.find((m) => m.name.startsWith("Mei"))!.userId;
+
+    it("closes the trip to them, and no old link lets them back in", async () => {
+      const { tripId } = await newTrip();
+      const editLink = await invite(tripId, "editor");
+      const viewLink = await makeLink(tripId, "viewer");
+      const meiId = await meiIn(tripId);
+
+      const removed = await api("alex", `/api/trips/${tripId}/members/${meiId}`, {
+        method: "DELETE",
+      });
+      expect(removed.body).toEqual({ linksOff: ["editor", "viewer"] });
+      expect((await state("alex", tripId)).body.members).toHaveLength(1);
+      expect((await state("alex", tripId)).body.viewLinkOn).toBe(false);
+
+      expect((await state("mei", tripId)).status).toBe(404);
+      const change = {
+        op: "put",
+        type: "place",
+        id: id(),
+        fields: { name: "X", category: "food" },
+      };
+      expect((await ops("mei", tripId, [change])).status).toBe(404);
+      for (const link of [editLink, viewLink]) {
+        expect((await api("mei", `/api/invites/${link}`)).status).toBe(404);
+        expect((await api("mei", `/api/invites/${link}/accept`, { method: "POST" })).status).toBe(
+          404,
+        );
+      }
+      // Nor without signing in.
+      expect((await api(null, `/api/view/${viewLink}/state`)).status).toBe(404);
+
+      // Invited again with a new link, they're back.
+      await invite(tripId, "viewer");
+      expect((await state("mei", tripId)).body.myRole).toBe("viewer");
+    });
+
+    it("leaves other trips' links alone, and says so when nobody was removed", async () => {
+      const { tripId } = await newTrip();
+      const other = await newTrip();
+      await makeLink(other.tripId, "editor");
+      await invite(tripId, "editor");
+      const meiId = await meiIn(tripId);
+      const remove = () =>
+        api("alex", `/api/trips/${tripId}/members/${meiId}`, { method: "DELETE" });
+      expect((await remove()).status).toBe(200);
+      expect(await linksOn(other.tripId)).toEqual(["editor"]);
+
+      await makeLink(tripId, "editor");
+      expect(await remove()).toMatchObject({ status: 404, body: { error: "member-not-found" } });
+      expect(await linksOn(tripId)).toEqual(["editor"]);
+    });
+
+    it("is for the admin only, and never the admin themselves", async () => {
+      const { tripId } = await newTrip();
+      await invite(tripId, "editor");
+      const { members } = (await state("mei", tripId)).body;
+      const alexId = members!.find((m) => m.role === "owner")!.userId;
+      const meiId = await meiIn(tripId);
+      const remove = (who: "alex" | "mei", userId: string) =>
+        api(who, `/api/trips/${tripId}/members/${userId}`, { method: "DELETE" });
+      expect((await remove("mei", alexId)).status).toBe(403);
+      expect((await remove("mei", meiId)).status).toBe(403);
+      expect((await remove("alex", alexId)).status).toBe(400);
+      expect(await linksOn(tripId)).toEqual(["editor"]);
+    });
+
+    it("turns only the edit link off when somebody may no longer edit", async () => {
+      const { tripId } = await newTrip();
+      const editLink = await invite(tripId, "editor");
+      await makeLink(tripId, "viewer");
+      const meiId = await meiIn(tripId);
+      const setRole = (role: string) =>
+        api("alex", `/api/trips/${tripId}/members/${meiId}`, { method: "PUT", body: { role } });
+      expect((await setRole("viewer")).body).toEqual({ linksOff: ["editor"] });
+      expect(await linksOn(tripId)).toEqual(["viewer"]);
+      expect((await api("mei", `/api/invites/${editLink}/accept`, { method: "POST" })).status).toBe(
+        404,
+      );
+      expect((await state("mei", tripId)).body.myRole).toBe("viewer");
+
+      // Giving it back, or saying the same again, leaves the links as they are.
+      await makeLink(tripId, "editor");
+      expect((await setRole("viewer")).body).toEqual({ linksOff: [] });
+      expect((await setRole("editor")).body).toEqual({ linksOff: [] });
+      expect(await linksOn(tripId)).toEqual(["editor", "viewer"]);
+    });
+
+    it("leaves the links on when somebody leaves by themselves", async () => {
+      const { tripId } = await newTrip();
+      await invite(tripId, "editor");
+      await api("mei", `/api/trips/${tripId}/leave`, { method: "POST" });
+      expect(await linksOn(tripId)).toEqual(["editor"]);
+    });
+  });
+
   it("lets any member copy the trip into their own account", async () => {
     const { tripId } = await newTrip();
     const day = (await state("alex", tripId)).body.rows!.day![0]!.id;

@@ -45,10 +45,12 @@ Cloudflare Pages + D1, built to cost $0.
   Filters by city and category, "Mine" stars, visited ticks, your own photos, comments.
 - **Map.** All places with clusters, filters and your location; the list sits beside the map on
   wide and unfolded screens.
-- **Sharing.** Invite links for "can edit" or "can view", roles (owner, editor, viewer) checked
-  on the server, change roles, remove people, hand over ownership. Changes sync between phones
-  every few seconds. A trip shows its people like a group chat: faces and names on its home, and a
-  tap for the full list with roles and who is editing now.
+- **Sharing.** Invite links for "can edit" or "can view", roles (admin, can edit, can view) checked
+  on the server. Changes sync between phones every few seconds. A trip shows its people like a group
+  chat: faces and names on its home, and a tap for the full list with roles and who is editing now.
+  Whoever made the trip is the group's admin: they add and remove people, change what each can do,
+  and can hand the group over. Opening an invite link asks before joining. Removing somebody closes
+  the trip to them and turns off its invite links, so an old one can't let them back in.
 - **Looking without an account.** A view-only link opens the trip straight away: plan, places and
   map, but not the group, comments, checklists or arrival cards. An edit link asks people to sign
   in or register first and shows nothing of the trip until they do.

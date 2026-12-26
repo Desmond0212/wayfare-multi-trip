@@ -1,4 +1,4 @@
-import { createFileRoute, Link, Navigate, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { RequireSignIn } from "@/components/RequireSignIn";
 import { SyncStatus } from "@/components/trip/SyncStatus";
@@ -7,7 +7,7 @@ import { TripNav } from "@/components/trip/TripNav";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Me } from "@/lib/api-client";
 import { guestLink } from "@/lib/guest-links";
-import { guestMe } from "@/lib/guest-me";
+import { guestMe, isStandIn } from "@/lib/guest-me";
 import { getTripStore, setCurrentUser, useTripSnapshot } from "@/lib/trip-store";
 
 export const Route = createFileRoute("/trips/$tripId")({
@@ -28,10 +28,10 @@ function TripLayoutRoute() {
   );
 }
 
-/** The trip as its view-only link shows it, for someone without an account. */
-function GuestTrip({ tripId, token }: { tripId: string; token: string }) {
-  const [me] = useState(guestMe);
-  return <TripLayout tripId={tripId} me={me} guestToken={token} />;
+/** The trip as its view-only link shows it, for someone who isn't in the group. */
+function GuestTrip({ tripId, token, me }: { tripId: string; token: string; me?: Me }) {
+  const [standIn] = useState(guestMe);
+  return <TripLayout tripId={tripId} me={me ?? standIn} guestToken={token} />;
 }
 
 function TripLayout({
@@ -53,31 +53,30 @@ function TripLayout({
       <div className="px-6 pt-[calc(5rem+var(--safe-top))] text-center">
         <h1 className="font-display text-2xl font-semibold">This link doesn&apos;t work anymore</h1>
         <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
-          The trip&apos;s owner turned it off, made a new one or deleted the trip. Ask them for a
+          The group&apos;s admin turned it off, made a new one or deleted the trip. Ask them for a
           fresh link.
         </p>
         <Link
-          to="/signin"
-          search={{}}
+          to="/"
           className="mt-6 inline-flex rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground"
         >
-          Go to Wayfare
+          {isStandIn(me) ? "Go to Wayfare" : "Back to your trips"}
         </Link>
       </div>
     );
   }
 
-  // Looked at it without an account before, and signed in since: the link still lets them join.
-  const link = trip.status === "gone" ? guestLink(tripId) : null;
-  if (link) return <Navigate to="/join/$token" params={{ token: link }} replace />;
+  // Signed in but only looking: their link shows the trip, and lets them join from there.
+  const link = !guestToken && !trip.loaded ? guestLink(tripId) : null;
+  if (link) return <GuestTrip key={link} tripId={tripId} token={link} me={me} />;
 
   if (trip.status === "gone") {
     return (
       <div className="px-6 pt-20 text-center">
         <h1 className="font-display text-2xl font-semibold">This trip isn&apos;t available</h1>
         <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
-          It may have been deleted, or the owner removed you. Ask them for a new invite link if you
-          should still have access.
+          It may have been deleted, or the group&apos;s admin removed you. Ask them for a new invite
+          link if you should still have access.
         </p>
         <Link
           to="/"
@@ -114,7 +113,7 @@ function TripLayout({
         <SyncStatus />
         <Outlet />
       </div>
-      <TripNav tripId={tripId} guest={trip.guest} />
+      <TripNav tripId={tripId} signedIn={!isStandIn(me)} />
     </TripProvider>
   );
 }

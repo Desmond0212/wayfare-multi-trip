@@ -12,6 +12,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { forgetAllCardFiles, forgetTripCards } from "@/lib/card-files";
+import { forgetGuestLink, guestLink, guestLinks } from "@/lib/guest-links";
 import { forgetSaved } from "@/lib/saved";
 import { THEME_KEY } from "@/lib/theme";
 import type {
@@ -175,6 +176,10 @@ export class TripStore {
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private retryMs = 5_000;
   private polling = false;
+  /** Asked to refresh while an answer was on its way: that one may be from before the change. */
+  private pollAgain = false;
+  /** The server has said that this person is on the trip. */
+  private confirmed = false;
   /** This trip has been saved on the device. */
   private kept = false;
   private flushing = false;
@@ -248,7 +253,9 @@ export class TripStore {
       if (!raw) return;
       const saved = JSON.parse(raw) as Persisted;
       this.kept = true;
-      this.version = saved.version ?? 0;
+      // Saved before members were told about the view-only link: read the whole trip once.
+      const older = !this.guestToken && saved.viewLinkOn === undefined;
+      this.version = older ? 0 : (saved.version ?? 0);
       this.trip = saved.trip ?? null;
       this.myRole = saved.myRole ?? null;
       this.members = saved.members ?? [];
@@ -374,25 +381,31 @@ export class TripStore {
     }
   }
 
-  /** The link was turned off or replaced: what it showed goes from this device too. */
-  private closeForGuest() {
+  /**
+   * The trip is closed to this person: they were removed, it was deleted, or the link they looked
+   * with was turned off. The copy on this device goes too, so it doesn't open offline either.
+   */
+  private close() {
     this.status = "gone";
     this.trip = null;
+    this.myRole = null;
     this.members = [];
     this.rows = emptyRows();
+    this.pending = [];
+    this.inFlight = [];
     this.version = 0;
-    try {
-      window.localStorage.removeItem(this.storageKey);
-    } catch {
-      // Storage blocked: nothing was kept.
-    }
+    // The trip may have been opened with a newer link since, in another tab: that copy stays.
+    const newer = this.guestToken !== null && guestLink(this.tripId);
+    if (!newer || newer === this.guestToken) removeCopy(this.storageKey);
+    // Invited again later, it may be kept again.
+    this.kept = false;
     this.changed(false);
   }
 
   private handleFailure(error: unknown, during: "send" | "poll") {
     if (error instanceof HttpFailure) {
       if (this.guestToken && (error.status === 404 || error.status === 401)) {
-        this.closeForGuest();
+        this.close();
         return;
       }
       if (error.code === "daily-limit") {
@@ -404,11 +417,15 @@ export class TripStore {
         this.scheduleFlush(this.pausedUntil - Date.now() + 1000);
         return;
       }
+      if (error.code === "trip-not-found") {
+        forgetTripCards(this.tripId);
+        this.close();
+        return;
+      }
       if (error.status === 404) {
         this.inFlight = [];
         this.pending = [];
         this.status = "gone";
-        if (error.code === "trip-not-found") forgetTripCards(this.tripId);
         this.changed();
         return;
       }
@@ -463,6 +480,12 @@ export class TripStore {
       // A guest is always sent the whole trip, never a list of changes.
       this.merge(data, since === 0 || this.guestToken !== null);
       this.lastSyncedAt = Date.now();
+      if (!this.guestToken && !this.confirmed) {
+        // Whoever is on the trip needs no link to look at it, also once their session ends.
+        this.confirmed = true;
+        forgetGuestLink(this.tripId);
+        clearGuestCopy(this.tripId);
+      }
       // A refused change stays on screen until the next change or "Reload".
       if (this.status !== "error") {
         this.status = this.pending.length || this.inFlight.length ? "saving" : "synced";
@@ -473,6 +496,11 @@ export class TripStore {
       this.handleFailure(error, "poll");
     } finally {
       this.polling = false;
+    }
+    if (this.pollAgain) {
+      this.pollAgain = false;
+      this.version = 0;
+      await this.poll();
     }
   }
 
@@ -564,11 +592,12 @@ export class TripStore {
     }
   };
 
-  /** Re-read from the server now (after joining, a role change or "Try again"). */
+  /** Re-read from the server now (after joining, a change to the group or "Try again"). */
   refresh() {
     if (this.status === "gone" || this.status === "error") this.status = "loading";
     this.version = 0;
     this.errorMessage = null;
+    this.pollAgain = this.polling;
     void this.poll();
   }
 
@@ -735,11 +764,38 @@ export function hasDeviceCopies(): boolean {
   }
 }
 
+/** The trips a guest can open again on this device, by the title in the copy it kept. */
+export function guestTrips(): { tripId: string; title: string }[] {
+  return Object.entries(guestLinks()).flatMap(([tripId, token]) => {
+    const title = getTripStore(tripId, token).getSnapshot().trip?.title;
+    return title ? [{ tripId, title }] : [];
+  });
+}
+
+/** What a guest starred and set on this device, to take along when they join the group. */
+export function guestPrefs(tripId: string): MyTripPrefs | null {
+  const token = guestLink(tripId);
+  if (!token) return null;
+  const { loaded, prefs } = getTripStore(tripId, token).getSnapshot();
+  const changed = prefs.starred.length > 0 || prefs.walkLimitKm !== EMPTY_PREFS.walkLimitKm;
+  return loaded && changed ? prefs : null;
+}
+
 /** Forget a trip a guest looked at: its copy, stars and walking limit on this device. */
 export function clearGuestCopy(tripId: string) {
   for (const key of stores.keys()) if (key.startsWith(`${tripId}?`)) stores.delete(key);
+  removeCopy(GUEST_STORAGE_PREFIX + tripId);
+}
+
+/** Forget a trip this person left or deleted, so it doesn't open offline afterwards. */
+export function clearMemberCopy(tripId: string) {
+  stores.delete(tripId);
+  removeCopy(STORAGE_PREFIX + tripId);
+}
+
+function removeCopy(key: string) {
   try {
-    window.localStorage.removeItem(`${GUEST_STORAGE_PREFIX}${tripId}`);
+    window.localStorage.removeItem(key);
   } catch {
     // Storage blocked: nothing was kept.
   }

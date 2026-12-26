@@ -2,6 +2,7 @@ import { createFileRoute, Link, useHydrated } from "@tanstack/react-router";
 import { ChevronRight, CloudOff, FileUp, Plus, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { RequireSignIn } from "@/components/RequireSignIn";
+import { GuestTrips } from "@/components/share/GuestTrips";
 import { ThemeButton } from "@/components/ThemeSwitch";
 import { Faces } from "@/components/trip/Faces";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -174,6 +175,7 @@ function Trips({ me }: { me: Me }) {
         {shown.map((trip) => (
           <TripCard key={trip.id} trip={trip} today={today} myUserId={me.user.id} />
         ))}
+        {tab === "shared" && <GuestTrips />}
         {list && (
           <Link
             to="/import"

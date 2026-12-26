@@ -44,6 +44,7 @@ function TripHome() {
               countryCode={code}
               homeCurrency={me.prefs.homeCurrency}
               currency={tripCurrencyFor(trip.trip?.currencies, code)}
+              canEdit={trip.canEdit}
             />
           ))}
         </div>

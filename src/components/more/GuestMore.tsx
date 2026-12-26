@@ -1,16 +1,17 @@
-/** The "More" tab for someone looking with a view-only link: only what works without an account. */
+/** The "More" tab for someone looking with a view-only link: only what works outside the group. */
 import { useNavigate } from "@tanstack/react-router";
 import { ConfirmButton, dangerButton, Section } from "@/components/more/ui";
 import { About, WalkLimit } from "@/components/more/MoreScreen";
 import { ThemeSwitch } from "@/components/ThemeSwitch";
-import { SignInToJoin } from "@/components/trip/GuestParts";
+import { JoinGroup } from "@/components/trip/GuestParts";
 import { useTrip } from "@/components/trip/TripContext";
 import { forgetGuestLink } from "@/lib/guest-links";
+import { isStandIn } from "@/lib/guest-me";
 import { clearGuestCopy } from "@/lib/trip-store";
 import { cn } from "@/lib/utils";
 
 export function GuestMore() {
-  const { tripId, trip, actions } = useTrip();
+  const { tripId, trip, actions, me } = useTrip();
   const navigate = useNavigate();
   return (
     <div className="mx-auto max-w-5xl px-5 pt-[calc(1.25rem+var(--safe-top))]">
@@ -19,10 +20,10 @@ export function GuestMore() {
       <div className="fold-split mt-5 grid gap-4 sm:grid-cols-2">
         <div className="min-w-0 space-y-4">
           <Section
-            title="Join the trip"
-            description="With an account you're in the group: you can comment, keep your own checklist and copy the trip."
+            title="Join the group"
+            description="You can then comment, keep your own checklist and copy the trip."
           >
-            <SignInToJoin />
+            <JoinGroup />
           </Section>
           <WalkLimit value={trip.prefs.walkLimitKm} onChange={(km) => actions.setWalkLimit(km)} />
           <ThemeSwitch />
@@ -39,7 +40,8 @@ export function GuestMore() {
               description="Nothing changes for the group. Open the link again to come back."
               confirmLabel="Remove"
               onConfirm={async () => {
-                await navigate({ to: "/signin", search: {} });
+                if (isStandIn(me)) await navigate({ to: "/signin", search: {} });
+                else await navigate({ to: "/" });
                 forgetGuestLink(tripId);
                 clearGuestCopy(tripId);
               }}

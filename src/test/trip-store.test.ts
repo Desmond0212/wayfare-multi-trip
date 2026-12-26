@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TripStateResponse } from "@/lib/model";
 import { tripActions } from "@/lib/trip-actions";
-import { __resetStoresForTests, getTripStore, nextUtcMidnight } from "@/lib/trip-store";
+import {
+  __resetStoresForTests,
+  clearMemberCopy,
+  getTripStore,
+  nextUtcMidnight,
+} from "@/lib/trip-store";
 
 const TRIP_ID = "trip-1";
 
@@ -171,11 +176,68 @@ describe("trip store", () => {
     expect(snap.errorMessage).toMatch(/can't edit/);
   });
 
-  it("marks the trip gone when access is lost", async () => {
-    fetchMock.mockImplementationOnce(() => fail(404, "trip-not-found"));
+  it("closes the trip when access is lost, and keeps no copy to open offline", async () => {
+    fetchMock.mockImplementation(() => ok(state()));
     const store = getTripStore(TRIP_ID);
     await store.poll();
-    expect(store.getSnapshot().status).toBe("gone");
+    tripActions(TRIP_ID).updateDay("d1", { label: "Not sent yet" });
+    expect(localStorage.getItem(`wayfare:trip:${TRIP_ID}`)).not.toBeNull();
+
+    fetchMock.mockImplementation(() => fail(404, "trip-not-found"));
+    await store.poll();
+    expect(store.getSnapshot()).toMatchObject({ status: "gone", loaded: false, pendingCount: 0 });
+    expect(store.getSnapshot().days).toEqual([]);
+    expect(localStorage.getItem(`wayfare:trip:${TRIP_ID}`)).toBeNull();
+    __resetStoresForTests();
+    expect(getTripStore(TRIP_ID).getSnapshot().loaded).toBe(false);
+  });
+
+  it("opens and keeps the trip again for someone who is invited back", async () => {
+    fetchMock.mockImplementation(() => ok(state()));
+    const store = getTripStore(TRIP_ID);
+    await store.poll();
+    fetchMock.mockImplementation(() => fail(404, "trip-not-found"));
+    await store.poll();
+    fetchMock.mockImplementation(() => ok(state({ version: 3 })));
+    store.refresh();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(store.getSnapshot()).toMatchObject({ status: "synced", loaded: true });
+    expect(localStorage.getItem(`wayfare:trip:${TRIP_ID}`)).toContain("Tokyo");
+
+    clearMemberCopy(TRIP_ID);
+    expect(localStorage.getItem(`wayfare:trip:${TRIP_ID}`)).toBeNull();
+    expect(getTripStore(TRIP_ID)).not.toBe(store);
+  });
+
+  it("reads a copy from before the view-only link was told once in full", async () => {
+    fetchMock.mockImplementation(() => ok(state({ version: 7, viewLinkOn: true })));
+    await getTripStore(TRIP_ID).poll();
+    const key = `wayfare:trip:${TRIP_ID}`;
+    const { viewLinkOn: _told, ...older } = JSON.parse(localStorage.getItem(key)!);
+    const pending = [{ op: "put", type: "day", id: "d1", fields: { label: "Not sent yet" } }];
+    localStorage.setItem(key, JSON.stringify({ ...older, pending }));
+    __resetStoresForTests();
+    const store = getTripStore(TRIP_ID);
+    await store.poll();
+    expect(String(fetchMock.mock.calls.at(-1)![0])).toMatch(/since=0$/);
+    expect(store.getSnapshot().viewLinkOn).toBe(true);
+    expect(store.getSnapshot().days[0]!.label).toBe("Not sent yet");
+    await store.poll();
+    expect(String(fetchMock.mock.calls.at(-1)![0])).toMatch(/since=7$/);
+  });
+
+  it("asks once more when a refresh comes while an older answer is on its way", async () => {
+    let answer!: (response: unknown) => void;
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const store = getTripStore(TRIP_ID);
+    const first = store.poll();
+    store.refresh();
+    fetchMock.mockImplementation(() => ok(state({ version: 2, myRole: "viewer" })));
+    answer(await ok(state()));
+    await first;
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[1]![0])).toMatch(/since=0$/);
+    expect(store.getSnapshot().myRole).toBe("viewer");
   });
 
   it("moves stops up and down", async () => {

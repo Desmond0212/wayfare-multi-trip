@@ -449,12 +449,12 @@ export async function handleApi(
         return json(200, { ok: true });
       }
       if (action === "members" && extra && method === "PUT") {
-        await setMemberRole(db, tripId, user.id, extra, (await readJson(request))["role"]);
-        return json(200, { ok: true });
+        const { role } = await readJson(request);
+        return json(200, await setMemberRole(db, tripId, user.id, extra, role));
       }
       if (action === "members" && extra && method === "DELETE") {
-        await removeMember(db, await optionalPhotosDatabase(env), tripId, user.id, extra);
-        return json(200, { ok: true });
+        const photosDb = await optionalPhotosDatabase(env);
+        return json(200, await removeMember(db, photosDb, tripId, user.id, extra));
       }
       if (action === "links" && !extra && method === "GET") {
         return json(200, { links: await listLinks(db, tripId, user.id) });

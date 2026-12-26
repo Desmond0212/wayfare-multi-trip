@@ -52,11 +52,11 @@ own. Invites are links the traveller shares themselves (WhatsApp, Telegram…).
    - **When:** dates; one day is created per date, each assigned to a city (editable).
    - **Who:** title and number of travellers.
    - You can also start by copying an existing trip.
-4. **Trip home:** hero with countdown and the trip's group, like the people of a group chat: faces and first names, and a tap lists everyone with their role, when they joined and who is editing now. The list is only for looking; it also says when the view-only link is on, because those people have no name to show. Then "Next up", and destination essentials: money in your home currency, plug and voltage, emergency numbers, time difference, which side of the road traffic drives on.
+4. **Trip home:** hero with countdown and the trip's group, like the people of a group chat: faces and first names, and a tap lists everyone with their role, when they joined and who is editing now. It also says when the view-only link is on, because those people have no name to show. The group's admin adds and removes people from the list; for everyone else it is only for looking. Then "Next up", and destination essentials: money in your home currency, plug and voltage, emergency numbers, time difference, which side of the road traffic drives on.
 5. **Plan:** day chips labelled with their city. Stops can be a place, a note, the lodging or a transport point, each with an optional slot (meal, coffee, night). Between stops, how to get there: see "Getting around". Also: "X is editing" and comments on stops.
 6. **Map & Places:** pins, "my location", clustering, filters and search kept in the URL. Each place records who added it and its source.
 7. **Share:** members with roles, and an invite link per role (view or edit) that can be copied or made new (which turns off the old one).
-8. **Accept invite:** signed in, you see the trip and the role, then Join or Not now. Signed out, it depends on the link:
+8. **Accept invite:** signed in, a dialog asks whether to join the group: who invited you, how many people, the dates, what you'll be able to do, and that the group sees your name and picture. Opening a link never adds anyone by itself. "Not now" leaves the invite on screen; a view-only link also offers "Just look". Signed out, it depends on the link:
    - **Can edit:** sign in or register first. Until then the page says who sent the link and nothing about the trip, and neither does the server. Whoever can change a trip is somebody the group can see.
    - **View only:** the trip opens straight away (see "Looking without an account").
 9. **View-only:** editing controls are hidden. A viewer keeps personal tools (directions, ★ list, location) and can "Copy this trip to my own".
@@ -98,14 +98,24 @@ Bottom tabs inside a trip: Home · Map · Places · Plan · More. Outside a trip
 
 ## Roles
 
-| Action                                     | Owner              | Can edit | Can view      |
-| ------------------------------------------ | ------------------ | -------- | ------------- |
-| See everything                             | ✓                  | ✓        | ✓             |
-| Edit plan, places, checklist, comments     | ✓                  | ✓        | comments only |
-| Invite links, change roles, remove members | ✓                  | —        | —             |
-| Rename, delete trip, transfer ownership    | ✓                  | —        | —             |
-| Leave trip                                 | — (transfer first) | ✓        | ✓             |
-| Copy trip to own account                   | ✓                  | ✓        | ✓             |
+| Action                                     | Admin               | Can edit | Can view      |
+| ------------------------------------------ | ------------------- | -------- | ------------- |
+| See everything                             | ✓                   | ✓        | ✓             |
+| Edit plan, places, checklist, comments     | ✓                   | ✓        | comments only |
+| Invite links, change roles, remove members | ✓                   | —        | —             |
+| Rename, delete trip, hand over the group   | ✓                   | —        | —             |
+| Leave trip                                 | — (hand over first) | ✓        | ✓             |
+| Copy trip to own account                   | ✓                   | ✓        | ✓             |
+
+The admin is whoever made the trip, until they make somebody else the admin (one per trip; the
+role is called `owner` in the code and database).
+
+**Removing somebody** closes the trip to them: their membership goes, their devices drop the copy
+at the next check, and all of the trip's invite links are turned off in the same step. They usually
+still have the link they came with, so leaving it on would let them walk back in. People already in
+the group stay; adding somebody new takes a new link. For the same reason, changing somebody from
+"can edit" to "can view" turns off the edit link. Leaving by yourself changes no links. What a
+person added to the plan stays.
 
 **Shared with the whole trip:**
 
@@ -131,15 +141,19 @@ Bottom tabs inside a trip: Home · Map · Places · Plan · More. Outside a trip
 
 A view-only link opens the trip for someone who isn't signed in, on the same screens: home, map,
 places and plan. They see the dates, plan, places with their notes, the group's photos and the
-owner's name. They don't see who else is on the trip, comments, checklists, arrival cards or
+admin's name. They don't see who else is on the trip, comments, checklists, arrival cards or
 anything deleted, and the server doesn't send it. ★ and the walking limit work, kept on their
 device. Money is shown in the currency of the country their device is set to. "Sign in to join" makes
-them a member who can view, so they're in the group from then on.
+them a member who can view, so they're in the group from then on, and their ★ and walking limit
+come along. Wayfare's front page lists the trips opened this way on the device.
+
+Someone who is signed in can look the same way ("Just look" when asked to join): having an account
+doesn't mean having to join.
 
 They have no name, so they aren't in the group's list; the list says instead that the link is on.
 Turning the link off, or making a new one, closes the trip to them at the next check (every 30
-seconds) and takes the copy off their device. There is no "manage" link: only the owner invites
-people and changes access, and makes somebody else the owner from the Share screen.
+seconds) and takes the copy off their device. There is no "manage" link: only the admin adds and
+removes people and changes access, and makes somebody else the admin from the Share screen.
 
 ## Data model (D1)
 
@@ -299,8 +313,9 @@ can be changed.
 - Every `/api/trips/:id/*` handler loads the caller's membership and checks their role.
 - Invite tokens are 32 random bytes, stored as SHA-256 hashes; making a new link revokes the old
   one.
-- `/api/view/<token>/…` is all that answers without a session: read-only, for view-only links, and
-  listing what it shows rather than what it hides. An edit link gets 401 there.
+- Without a session, only links answer. `/api/invites/<token>` says who sent an edit link, or which
+  trip a view-only link opens. `/api/view/<token>/…` is read-only, for view-only links, and lists
+  what it shows rather than what it hides. An edit link gets 401 there.
 - Photo uploads are capped at 400 KB after resizing, and only image types are accepted.
 - Arrival cards are capped at 1.4 MB, and the file type is read from its first bytes. A card
   that isn't yours or shared with a trip you're on answers 404. Files are sent `no-store` and are

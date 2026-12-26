@@ -6,7 +6,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { guestLink, guestTripOf, rememberGuestLink } from "@/lib/guest-links";
 import { guestMe } from "@/lib/guest-me";
@@ -155,9 +155,45 @@ describe("opening a link without an account", () => {
       expect(await screen.findByText("This part is for the group")).toBeInTheDocument();
     }
     await router.navigate({ to: `/trips/${TRIP}/more` as string });
-    expect(await screen.findByText("Join the trip")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Join the group" })).toBeInTheDocument();
     expect(screen.queryByText("Photo storage")).toBeNull();
     expect(asked).not.toContain("/api/usage");
+  });
+
+  it("shows a place with its photo from the link, and no comments", async () => {
+    const photo = { placeId: "p1", width: 1, height: 1, size: 1, mime: "image/webp" };
+    const base = { version: 1, deleted: false, updatedAt: 0, updatedBy: null, uploadedBy: null };
+    const { rows } = shared();
+    answers[`/api/view/${TOKEN}/state`] = () =>
+      reply(200, shared({ rows: { ...rows, photo: [{ id: "ph1", ...base, ...photo }] } }));
+    rememberGuestLink(TRIP, TOKEN);
+    open(`/trips/${TRIP}/places?place=p1`);
+    expect((await screen.findAllByText("Ramen Street")).length).toBeGreaterThan(0);
+    await waitFor(() => {
+      const sources = [...document.querySelectorAll("img")].map((img) => img.getAttribute("src"));
+      expect(sources).toContain(`/api/view/${TOKEN}/photos/ph1`);
+      expect(sources.filter((src) => src?.startsWith("/api/photos"))).toEqual([]);
+    });
+    expect(document.body.textContent).not.toMatch(/comment/i);
+  });
+
+  it("offers the trip again on the sign-in page, and when Wayfare can't be reached", async () => {
+    rememberGuestLink(TRIP, TOKEN);
+    await getTripStore(TRIP, TOKEN).poll();
+    const router = open("/");
+    const back = await screen.findByRole("link", { name: "Tokyo in spring" });
+    expect(router.state.location.pathname).toBe("/signin");
+    fireEvent.click(back);
+    expect(await screen.findByText("View only · shared by Alex Tester")).toBeInTheDocument();
+    cleanup();
+    __resetStoresForTests();
+    answers = {};
+    open("/");
+    // It asks a few times first.
+    expect(
+      await screen.findByText("Can't reach Wayfare", {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Tokyo in spring" })).toBeInTheDocument();
   });
 
   it("opens offline once it has been opened before", async () => {
@@ -198,6 +234,33 @@ describe("a guest's copy of the trip", () => {
     await store.poll();
     expect(store.getSnapshot().prefs).toEqual({ starred: ["p1"], walkLimitKm: 2 });
     expect(new Set(asked)).toEqual(new Set([`/api/view/${TOKEN}/state`]));
+  });
+
+  it("keeps the copy of a newer link when an older one stops working", async () => {
+    const NEWER = "n".repeat(43);
+    rememberGuestLink(TRIP, TOKEN);
+    const older = getTripStore(TRIP, TOKEN);
+    await older.poll();
+    // Another tab opens the link that replaced it.
+    rememberGuestLink(TRIP, NEWER);
+    answers[`/api/view/${TOKEN}/state`] = () => reply(404, { error: "invite-not-found" });
+    await older.poll();
+    expect(older.getSnapshot().status).toBe("gone");
+    expect(localStorage.getItem(`wayfare:guest-trip:${TRIP}`)).not.toBeNull();
+    expect(guestLink(TRIP)).toBe(NEWER);
+  });
+
+  it("goes once the server says this person is on the trip", async () => {
+    rememberGuestLink(TRIP, TOKEN);
+    await getTripStore(TRIP, TOKEN).poll();
+    answers[`/api/trips/${TRIP}/state`] = () => reply(500, { error: "server-error" });
+    await getTripStore(TRIP).poll();
+    expect(guestLink(TRIP)).toBe(TOKEN);
+    answers[`/api/trips/${TRIP}/state`] = () => reply(200, shared());
+    await getTripStore(TRIP).poll();
+    expect(guestLink(TRIP)).toBeNull();
+    expect(localStorage.getItem(`wayfare:guest-trip:${TRIP}`)).toBeNull();
+    expect(localStorage.getItem(`wayfare:trip:${TRIP}`)).not.toBeNull();
   });
 
   it("forgets what the group has taken out", async () => {
@@ -265,8 +328,16 @@ describe("signing in after looking without an account", () => {
     prefs: { homeCurrency: "MYR" },
   };
 
-  it("goes from the trip to the invite, where they can join", async () => {
+  it("goes on showing the trip, and joins from there after asking, stars and all", async () => {
     rememberGuestLink(TRIP, TOKEN);
+    await getTripStore(TRIP, TOKEN).poll();
+    tripActions(TRIP, getTripStore(TRIP, TOKEN)).toggleStar("p1");
+    const sent: unknown[] = [];
+    const prefs = { starred: ["p1"], walkLimitKm: 1.2 };
+    answers[`/api/trips/${TRIP}/prefs`] = () => {
+      sent.push(JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)![1]!.body)));
+      return reply(200, { prefs });
+    };
     answers["/api/me"] = () => reply(200, me);
     answers[`/api/trips/${TRIP}/state`] = () => reply(404, { error: "trip-not-found" });
     answers[`/api/invites/${TOKEN}`] = () =>
@@ -286,17 +357,40 @@ describe("signing in after looking without an account", () => {
       });
     answers[`/api/invites/${TOKEN}/accept`] = () => reply(200, { tripId: TRIP, role: "viewer" });
     const router = open(`/trips/${TRIP}`);
-    const join = await screen.findByRole("button", { name: "Join trip" });
+    // Signed in but not in the group: the link goes on working as it did.
+    expect(await screen.findByRole("heading", { name: "Tokyo in spring" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /People on this trip/ })).toBeNull();
+    fireEvent.click(screen.getByRole("link", { name: "Join the group" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Join “Tokyo in spring”?" });
+    const join = within(dialog).getByRole("button", { name: "Join group" });
     expect(router.state.location.pathname).toBe(`/join/${TOKEN}`);
     answers[`/api/trips/${TRIP}/state`] = () =>
       reply(
         200,
         shared({
           members: [member("a", "Alex Tester", "owner"), member("u-mei", "Mei", "viewer")],
+          prefs,
         }),
       );
     fireEvent.click(join);
     await waitFor(() => expect(guestLink(TRIP)).toBeNull());
+    expect(await screen.findByRole("button", { name: /People on this trip/ })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(`/trips/${TRIP}`);
+    expect(sent).toEqual([prefs]);
+    expect(getTripStore(TRIP).getSnapshot().prefs.starred).toEqual(["p1"]);
+  });
+
+  it("tells somebody who was removed, and shows nothing of the trip", async () => {
+    answers["/api/me"] = () => reply(200, me);
+    answers[`/api/trips/${TRIP}/state`] = () => reply(200, shared());
+    open(`/trips/${TRIP}`);
+    expect(await screen.findByRole("heading", { name: "Tokyo in spring" })).toBeInTheDocument();
+    answers[`/api/trips/${TRIP}/state`] = () => reply(404, { error: "trip-not-found" });
+    await getTripStore(TRIP).poll();
+    expect(await screen.findByText("This trip isn't available")).toBeInTheDocument();
+    expect(screen.getByText(/the group's admin removed you/)).toBeInTheDocument();
+    expect(screen.queryByText("Tokyo in spring")).toBeNull();
+    expect(localStorage.getItem(`wayfare:trip:${TRIP}`)).toBeNull();
   });
 });
 
@@ -328,14 +422,47 @@ describe("the group on the trip's home", () => {
     const lines = within(group)
       .getAllByRole("listitem")
       .map((li) => li.textContent);
-    expect(lines[0]).toContain("Alex TesterEditing nowOwner");
+    expect(lines[0]).toContain("Alex TesterEditing nowAdmin");
     expect(lines[1]).toContain("Mei Tan (you)Joined 12 Dec 2026Can edit");
     expect(lines[2]).toMatch(/Sam Lee.*Can view/);
     expect(lines[3]).toContain("Anyone with the view-only link");
-    // Only for looking: no controls, and only the owner is sent to where access changes.
+    // Only for looking: no controls, and only the admin is sent to where access changes.
     expect(within(group).queryAllByRole("button")).toEqual([]);
     expect(within(group).queryAllByRole("combobox")).toEqual([]);
-    expect(screen.queryByRole("link", { name: /Invite people/ })).toBeNull();
-    expect(screen.getByText(/Only the owner, Alex Tester, can invite/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Add people|Change what people/ })).toBeNull();
+    expect(screen.getByText(/Only the group's admin, Alex Tester, can add/)).toBeInTheDocument();
+  });
+
+  it("lets the admin add people and remove them", async () => {
+    answers["/api/me"] = () =>
+      reply(200, {
+        user: { id: "u-alex", name: "Alex Tester", email: null, avatarUrl: null, provider: "dev" },
+        prefs: { homeCurrency: "MYR" },
+      });
+    const people = [member("u-alex", "Alex Tester", "owner"), member("u-sam", "Sam Lee", "editor")];
+    answers[`/api/trips/${TRIP}/state`] = () =>
+      reply(200, shared({ myRole: "owner", members: people }));
+    const router = open(`/trips/${TRIP}`);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "People on this trip: Sam and you" }),
+    );
+    // Nobody can remove the admin, not even themselves.
+    expect(await screen.findByRole("button", { name: "Remove Sam Lee" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove Alex Tester" })).toBeNull();
+
+    answers[`/api/trips/${TRIP}/members/u-sam`] = () => reply(200, { linksOff: ["editor"] });
+    fireEvent.click(screen.getByRole("button", { name: "Remove Sam Lee" }));
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Remove Sam Lee from the group?",
+    });
+    answers[`/api/trips/${TRIP}/state`] = () =>
+      reply(200, shared({ version: 5, myRole: "owner", members: people.slice(0, 1) }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(asked).toContain(`/api/trips/${TRIP}/members/u-sam`));
+    await waitFor(() => expect(screen.queryByText("Sam Lee")).toBeNull());
+
+    fireEvent.click(screen.getByRole("link", { name: /Add people/ }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/trips/${TRIP}/share`));
+    expect(router.state.location.hash).toBe("share-links");
   });
 });
