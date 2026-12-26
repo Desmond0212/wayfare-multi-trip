@@ -919,6 +919,10 @@ async function deleteCardFiles(
   }
 }
 
+/** In SQL, binds the trip and the person: somebody else on the trip is an admin too. */
+const OTHER_ADMIN =
+  "EXISTS (SELECT 1 FROM trip_member WHERE trip_id = ? AND user_id != ? AND role = 'owner')";
+
 /**
  * Makes an admin somebody who can edit, for as long as there is another admin: the last one has to
  * choose who that is first. Part of the change itself, so two who go at once can't both succeed.
@@ -928,8 +932,7 @@ async function stepDown(db: D1Database, tripId: string, adminId: string) {
     db
       .prepare(
         `UPDATE trip_member SET role = 'editor'
-         WHERE trip_id = ? AND user_id = ? AND EXISTS
-           (SELECT 1 FROM trip_member WHERE trip_id = ? AND user_id != ? AND role = 'owner')`,
+         WHERE trip_id = ? AND user_id = ? AND role = 'owner' AND ${OTHER_ADMIN}`,
       )
       .bind(tripId, adminId, tripId, adminId),
     keepMainAdmin(db, tripId),
@@ -938,7 +941,10 @@ async function stepDown(db: D1Database, tripId: string, adminId: string) {
   if ((await roleIn(db, tripId, adminId)) === "owner") throw new TripError(400, "last-admin");
 }
 
-/** Ends a membership together with the person's saved arrival cards. */
+/**
+ * Ends a membership together with the person's saved arrival cards, or changes nothing about it.
+ * Never the last admin's: of two who leave in the same moment, one is told to choose an admin first.
+ */
 async function endMembership(
   db: D1Database,
   photosDb: D1Database | undefined,
@@ -950,10 +956,16 @@ async function endMembership(
   await db.batch([
     ...also,
     db.prepare("DELETE FROM arrival_card WHERE trip_id = ? AND user_id = ?").bind(tripId, userId),
-    db.prepare("DELETE FROM trip_member WHERE trip_id = ? AND user_id = ?").bind(tripId, userId),
+    db
+      .prepare(
+        `DELETE FROM trip_member
+         WHERE trip_id = ? AND user_id = ? AND (role != 'owner' OR ${OTHER_ADMIN})`,
+      )
+      .bind(tripId, userId, tripId, userId),
     ...settleAdmins(db, tripId),
     newVersion(db, tripId),
   ]);
+  if (await roleIn(db, tripId, userId)) throw new TripError(400, "last-admin");
 }
 
 /**
@@ -986,7 +998,11 @@ export async function leaveTrip(
   userId: string,
 ) {
   const role = await requireRole(db, tripId, userId, "viewer");
-  if (role === "owner") await stepDown(db, tripId, userId);
+  if (role === "owner") {
+    // Known before any of their files go. That it still holds is checked with the change itself.
+    const other = await db.prepare(`SELECT 1 WHERE ${OTHER_ADMIN}`).bind(tripId, userId).first();
+    if (!other) throw new TripError(400, "last-admin");
+  }
   await endMembership(db, photosDb, tripId, userId);
 }
 
@@ -1077,6 +1093,17 @@ export async function deleteAccount(
       newVersion(db, trip_id),
     ]),
   ]);
+
+  // The others on a trip may have gone in the same moment. Nobody could open or delete it then,
+  // while its view-only link went on working.
+  const { results: empty } = await db
+    .prepare(
+      `SELECT value AS trip_id FROM json_each(?)
+       WHERE NOT EXISTS (SELECT 1 FROM trip_member WHERE trip_id = value)`,
+    )
+    .bind(JSON.stringify(memberOf.map((m) => m.trip_id)))
+    .all<{ trip_id: string }>();
+  for (const { trip_id } of empty) await purgeTrip(db, photosDb, trip_id);
 }
 
 /** Makes every device on the trip read what changed; for the same batch as the change itself. */
