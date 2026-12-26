@@ -118,6 +118,23 @@ describe("layouts for the room that's left", () => {
     expect(hook).toContain(`"${variant("sm")}"`);
   });
 
+  it("low is a phone held sideways, for the classes and the scripts", () => {
+    const hook = readFileSync("src/hooks/use-wide.ts", "utf8");
+    expect(hook).toContain(`"${variant("low")}"`);
+    const sideways: Size[] = [
+      [568, 320],
+      [667, 375],
+      [844, 390],
+      [844, 340],
+      [956, 440],
+      [678, 445],
+      [678, 466],
+    ];
+    for (const size of sideways) expect(matches(variant("low"), size), `${size}`).toBe(true);
+    for (const size of [...upright, ...larger, duoOpenWide, ...duoOpenTall, [466, 678]] as Size[])
+      expect(matches(variant("low"), size), `${size}`).toBe(false);
+  });
+
   it("tight is only for an open foldable with two narrow panes", () => {
     const tablets: Size[] = [
       [744, 1133],
@@ -170,6 +187,16 @@ describe("screens and panels stay clear of it", () => {
     expect(low.filter(({ value }) => !value.includes("--floor"))).toEqual([]);
   });
 
+  it("is left free by the error screen, which stands in for the whole app", () => {
+    const root = readFileSync("src/routes/__root.tsx", "utf8");
+    const screen = root
+      .slice(root.indexOf("function ErrorComponent"))
+      .match(/className="([^"]*)"/)!;
+    expect(screen[1]).toMatch(
+      /pl-\[calc\(1rem\+var\(--bar-left\)\)\] pr-\[calc\(1rem\+var\(--bar-right\)\)\]/,
+    );
+  });
+
   it("sheets do on whichever side they open", () => {
     const sides = [
       ...textOf("ui/sheet.tsx").matchAll(/^\s+(top|bottom|left|right):\s+"([^"]*)"/gm),
@@ -208,6 +235,18 @@ describe("screens and panels stay clear of it", () => {
     expect(textOf("ui/popover.tsx")).toContain("collisionPadding={useBarSpace()}");
     expect(textOf("ui/dropdown-menu.tsx")).toContain("collisionPadding={useBarSpace()}");
     expect(textOf("ui/dropdown-menu.tsx")).toContain("collisionPadding={space}");
+  });
+
+  it("menus and pop-ups are never higher than the room they have", () => {
+    const boxes = classes.filter(
+      ({ path, value }) =>
+        /ui\/(popover|dropdown-menu)\.tsx$/.test(path) && value.startsWith("z-50"),
+    );
+    expect(boxes).toHaveLength(3);
+    for (const { value } of boxes) {
+      expect(value).toMatch(/max-h-[[(](var\()?--radix-[\w-]+-content-available-height/);
+      expect(value).toContain("overflow-y-auto");
+    }
   });
 
   it("nothing measures the bare screen or its insets instead", () => {

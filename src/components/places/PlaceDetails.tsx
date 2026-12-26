@@ -16,8 +16,14 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ExternalLink } from "@/components/ExternalLink";
 import { AddToPlanButton } from "@/components/places/AddToPlanButton";
+import { KeepField, useForget, useKept } from "@/components/places/KeepTyping";
 import { PlaceComments } from "@/components/places/PlaceComments";
-import { PlaceForm, valuesFromPlace, type PlaceFormValues } from "@/components/places/PlaceForm";
+import {
+  FACT_FIELDS,
+  mergeBranches,
+  PlaceForm,
+  valuesFromPlace,
+} from "@/components/places/PlaceForm";
 import { PhotoUploadButton, PlacePhotos } from "@/components/places/PlacePhotos";
 import { StarButton } from "@/components/places/StarButton";
 import { useTrip } from "@/components/trip/TripContext";
@@ -31,7 +37,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import type { Coordinates, Place, TravelMode } from "@/lib/model";
+import type { Coordinates, Place, PlaceBranch, TravelMode } from "@/lib/model";
 import { mapLinks } from "@/lib/map-links";
 import { countryOfPlace, todayIsoDate } from "@/lib/place-filters";
 import {
@@ -77,22 +83,27 @@ function Fact({
   );
 }
 
-/** Which of a place's facts the traveller changed, so the source can say "Added by a traveller". */
-function changedFacts(place: Place, values: PlaceFormValues): boolean {
+/** Whether an address or a pin of a branch was typed; a new name or a branch less isn't a fact. */
+function branchFactsChanged(before: PlaceBranch[], now: PlaceBranch[] = before): boolean {
+  return now.some((branch) => {
+    const old = before.find((b) => b.id === branch.id);
+    return (["address", "lat", "lng"] as const).some((key) => branch[key] !== old?.[key]);
+  });
+}
+
+/** A place's facts, buttons and comments, or the form to change them. */
+export function PlaceDetails(props: { place: Place; onClose?: () => void }) {
   return (
-    place.address !== values.address ||
-    place.openingHours !== values.openingHours ||
-    place.website !== values.website ||
-    place.phone !== values.phone ||
-    place.priceRange !== values.priceRange ||
-    place.lat !== values.lat ||
-    place.lng !== values.lng
+    <KeepField>
+      <Details {...props} />
+    </KeepField>
   );
 }
 
-export function PlaceDetails({ place, onClose }: { place: Place; onClose?: () => void }) {
+function Details({ place, onClose }: { place: Place; onClose?: () => void }) {
   const { trip, actions, me } = useTrip();
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useKept("editing", false);
+  const forget = useForget();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const starred = trip.prefs.starred.includes(place.id);
   const meta = CATEGORY_META[place.category];
@@ -120,6 +131,11 @@ export function PlaceDetails({ place, onClose }: { place: Place; onClose?: () =>
       : (trip.members.find((m) => m.userId === place.addedBy)?.name ?? "a former member")
     : null;
 
+  function stopEditing() {
+    forget("edit:");
+    setEditing(false);
+  }
+
   if (editing) {
     return (
       <div className="p-4">
@@ -128,19 +144,26 @@ export function PlaceDetails({ place, onClose }: { place: Place; onClose?: () =>
           initial={valuesFromPlace(place)}
           destinations={trip.destinations}
           submitLabel="Save"
-          onCancel={() => setEditing(false)}
-          onSubmit={(values) => {
-            const factsChanged = changedFacts(place, values);
+          onCancel={stopEditing}
+          onSubmit={(_, typed, opened) => {
+            const branches =
+              typed.branches && mergeBranches(place.branches, opened.branches, typed.branches);
+            const changed = { ...typed, ...(branches ? { branches } : {}) };
+            // A typed fact is the traveller's, so the source says "Added by a traveller".
+            const factsChanged =
+              FACT_FIELDS.some((field) => field in changed) ||
+              branchFactsChanged(place.branches, branches);
             // "Pin is approximate" is about the pin: only a moved or removed pin clears it.
-            const pinChanged = values.lat !== place.lat || values.lng !== place.lng;
-            actions.updatePlace(place.id, {
-              ...values,
-              ...(factsChanged
-                ? { factsSource: "traveller" as const, fetchedOn: todayIsoDate() }
-                : {}),
-              ...(pinChanged ? { coordinatesApproximate: false } : {}),
-            });
-            setEditing(false);
+            const pinChanged = "lat" in changed;
+            if (Object.keys(changed).length > 0)
+              actions.updatePlace(place.id, {
+                ...changed,
+                ...(factsChanged
+                  ? { factsSource: "traveller" as const, fetchedOn: todayIsoDate() }
+                  : {}),
+                ...(pinChanged ? { coordinatesApproximate: false } : {}),
+              });
+            stopEditing();
             toast.success("Saved");
           }}
         />

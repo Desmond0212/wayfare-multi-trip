@@ -1,6 +1,7 @@
 import { Loader2, LocateFixed, MapPin, Search, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { LazyPinPickerMap } from "@/components/map/LazyTripMap";
+import { useKept } from "@/components/places/KeepTyping";
 import { SearchCredit } from "@/components/places/SearchCredit";
 import { HttpError, geoSearch, type GeoSource, type PlaceCandidate } from "@/lib/api-client";
 import { getDeviceLocation, requestDeviceLocation } from "@/lib/device-location";
@@ -49,8 +50,8 @@ export function PinField({
   /** Open the map where a pasted link pointed. Only the traveller's tap sets the pin. */
   lookAt?: LinkSpot | null;
 }) {
-  const [open, setOpen] = useState(startOpen);
-  const [query, setQuery] = useState("");
+  const [open, setOpen] = useKept("edit:map", startOpen);
+  const [query, setQuery] = useKept("edit:street", "");
   const [busy, setBusy] = useState<"searching" | "locating" | null>(null);
   const [results, setResults] = useState<PlaceCandidate[] | null>(null);
   /** Who answered the last street search; Geoapify stays credited while its result is shown. */

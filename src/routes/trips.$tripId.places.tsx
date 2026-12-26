@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { LocateFixed, Plus } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { AddPlaceDialog } from "@/components/places/AddPlaceDialog";
+import { KeepTyping } from "@/components/places/KeepTyping";
 import { PlaceCard } from "@/components/places/PlaceCard";
 import { PlaceDetailsPane, PlaceDetailsSheet } from "@/components/places/PlaceDetailsSheet";
 import { PlaceFilters } from "@/components/places/PlaceFilters";
@@ -137,24 +138,27 @@ function PlacesScreen() {
         )}
       </header>
 
-      {wide ? (
-        <div className="fold-split grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-6 pb-6">
-          {list}
-          <aside
-            aria-label="Place details"
-            // On open foldables (taller than a phone on its side) it ends above the tabs, or its
-            // last buttons would be behind them until the list is scrolled.
-            className="sticky top-4 max-h-[calc(var(--page-height)-2rem)] self-start overflow-y-auto max-lg:[@media(min-height:500px)]:max-h-[calc(var(--page-height)-10rem-env(safe-area-inset-bottom))]"
-          >
-            <PlaceDetailsPane place={selected} onClose={() => open(undefined)} />
-          </aside>
-        </div>
-      ) : (
-        <>
-          {list}
-          <PlaceDetailsSheet place={selected} onClose={() => open(undefined)} />
-        </>
-      )}
+      <KeepTyping of={selected?.id ?? null}>
+        {wide ? (
+          <div className="fold-split grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-6 pb-6">
+            {list}
+            <aside
+              aria-label="Place details"
+              // It ends above the tabs, or its last buttons would be behind them until the list is
+              // scrolled. A phone on its side has less height to spare for that.
+              className="sticky top-4 max-h-[calc(var(--page-height)-2rem)] self-start overflow-y-auto max-lg:max-h-[calc(var(--page-height)-10rem-env(safe-area-inset-bottom))] max-lg:low:max-h-[calc(var(--page-height)-8rem-env(safe-area-inset-bottom))]"
+            >
+              <PlaceDetailsPane place={selected} onClose={() => open(undefined)} />
+            </aside>
+          </div>
+        ) : (
+          <>
+            {list}
+            {/* Not over "Add a place", when the phone is closed while they fill that in. */}
+            <PlaceDetailsSheet place={adding ? null : selected} onClose={() => open(undefined)} />
+          </>
+        )}
+      </KeepTyping>
 
       {trip.canEdit && (
         <AddPlaceDialog

@@ -39,7 +39,7 @@ export function AddToPlanButton({ place, compact = false }: { place: Place; comp
           {compact ? "Plan" : "Add to plan"}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 rounded-2xl p-2">
+      <PopoverContent align="end" className="flex w-72 flex-col rounded-2xl p-2">
         <p className="px-2 pb-1 pt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           Add {place.name} to…
         </p>
@@ -48,7 +48,7 @@ export function AddToPlanButton({ place, compact = false }: { place: Place; comp
             This trip has no days yet. Add days in Plan.
           </p>
         ) : (
-          <ul className="max-h-72 overflow-y-auto">
+          <ul className="max-h-72 min-h-0 overflow-y-auto">
             {trip.days.map((day, index) => (
               <li key={day.id}>
                 <button
