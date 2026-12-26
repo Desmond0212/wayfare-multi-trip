@@ -216,6 +216,37 @@ function valuesOf(v: Draft): { values: PlaceFormValues; error: string | null } {
   return { values, error };
 }
 
+/**
+ * The branches as they are now, with only what was typed on top: `typed` compared with what the
+ * form `opened` with. So a branch somebody else added or changed meanwhile stays.
+ */
+export function mergeBranches(
+  now: PlaceBranch[],
+  opened: PlaceBranch[],
+  typed: PlaceBranch[],
+): PlaceBranch[] {
+  const find = (list: PlaceBranch[], id: string) => list.find((b) => b.id === id);
+  const kept = now.filter((b) => find(typed, b.id) || !find(opened, b.id));
+  const withTyped = kept.map((branch) => {
+    const before = find(opened, branch.id);
+    const after = find(typed, branch.id);
+    if (!before || !after) return branch;
+    const keys = [...Object.keys(before), ...Object.keys(after)] as (keyof PlaceBranch)[];
+    const changed = keys.filter((key) => before[key] !== after[key]);
+    return withoutEmpty({
+      ...branch,
+      ...Object.fromEntries(changed.map((key) => [key, after[key]])),
+      id: branch.id,
+    });
+  });
+  // New ones, and one they changed that somebody else removed meanwhile.
+  const missing = typed.filter((b) => {
+    const before = find(opened, b.id);
+    return !find(now, b.id) && (!before || JSON.stringify(before) !== JSON.stringify(b));
+  });
+  return [...withTyped, ...missing];
+}
+
 /** Only what they changed. The rest may be older than what somebody else has saved since. */
 function changedSince(before: PlaceFormValues, now: PlaceFormValues): Partial<PlaceFormValues> {
   const same = (key: keyof PlaceFormValues) =>
@@ -240,8 +271,12 @@ export function PlaceForm({
   initial: PlaceFormValues;
   destinations: Destination[];
   submitLabel: string;
-  /** `changed` is the part that's different from what the form opened with. */
-  onSubmit: (values: PlaceFormValues, changed: Partial<PlaceFormValues>) => void;
+  /** `changed` is the part that's different from what the form `opened` with. */
+  onSubmit: (
+    values: PlaceFormValues,
+    changed: Partial<PlaceFormValues>,
+    opened: PlaceFormValues,
+  ) => void;
   onCancel: () => void;
   /** Show the map for setting the pin straight away (the free map didn't know the place). */
   openMap?: boolean;
@@ -265,7 +300,8 @@ export function PlaceForm({
     event.preventDefault();
     const { values, error } = valuesOf(v);
     setError(error);
-    if (!error) onSubmit(values, changedSince(valuesOf(opened).values, values));
+    const before = valuesOf(opened).values;
+    if (!error) onSubmit(values, changedSince(before, values), before);
   }
 
   function setBranch(id: string, patch: Partial<BranchDraft>) {

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { KeepTyping } from "@/components/places/KeepTyping";
+import { mergeBranches } from "@/components/places/PlaceForm";
 import { PlaceDetailsPane, PlaceDetailsSheet } from "@/components/places/PlaceDetailsSheet";
 import { TripProvider } from "@/components/trip/TripContext";
 import type { Place } from "@/lib/model";
@@ -161,6 +162,33 @@ describe("typing about a place while the phone is opened, closed or turned", () 
     show({ ...market, address: "2 Le Loi", openingHours: "Mo-Su 06:00-18:00" }, true);
     press("Save");
     expect(value.actions.updatePlace).toHaveBeenCalledWith("p1", { note: "Gate 5, bring cash" });
+  });
+
+  it("keeps a branch somebody else added or changed meanwhile", () => {
+    const first = { id: "b1", name: "First", address: "1 Le Loi" };
+    const { value, show } = openPlace({ ...market, branches: [first] });
+    press("Edit");
+    type(screen.getByLabelText("Branch 1 address"), "2 Le Loi");
+    const second = { id: "b2", name: "Second", address: "5 Hai Ba Trung" };
+    const renamed = { ...first, name: "First shop", openingHours: "Mo-Su" };
+    show({ ...market, branches: [renamed, second] }, true);
+    press("Save");
+    expect(value.actions.updatePlace).toHaveBeenCalledWith(
+      "p1",
+      expect.objectContaining({ branches: [{ ...renamed, address: "2 Le Loi" }, second] }),
+    );
+  });
+
+  it("puts together what two travellers did to the branches", () => {
+    const [a, b, c] = ["a", "b", "c"].map((id) => ({ id, name: id }));
+    // Removed here, added there; cleared here; changed here but removed there.
+    expect(mergeBranches([a!, b!, c!], [a!, b!], [b!])).toEqual([b, c]);
+    expect(mergeBranches([a!], [a!], [{ id: "a" }])).toEqual([{ id: "a" }]);
+    expect(mergeBranches([b!], [a!, b!], [{ id: "a", name: "A" }, b!])).toEqual([
+      b,
+      { id: "a", name: "A" },
+    ]);
+    expect(mergeBranches([b!], [a!, b!], [a!, b!, c!])).toEqual([b, c]);
   });
 
   it("says a typed branch address is a traveller's, but not a new name", () => {

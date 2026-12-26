@@ -83,6 +83,8 @@ export function KeepField({ children }: { children: ReactNode }) {
       // Only text fields have a cursor to put back.
       if (cursor !== null && "setSelectionRange" in field) field.setSelectionRange(cursor, cursor);
       field.scrollIntoView?.({ block: "center" });
+      // Where it is from now on, in case they stop typing and then turn the phone.
+      spot = { index: spot.index, top: topOf(field) };
     } else {
       // A sheet puts the cursor in its first control. For a form that's the name, all selected:
       // one key would replace it. The box takes the focus instead.

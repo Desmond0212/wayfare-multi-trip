@@ -86,7 +86,7 @@ Cloudflare Pages + D1, built to cost $0.
 - Phones held sideways: the calendar shows its month beside the buttons, so both fit. Where a
   wide screen has too little room beside the field, it covers the field rather than lose a week.
 - Opening, closing or turning the phone keeps the place that's open and anything half-typed about it.
-  Saving sends only what was changed, so it never undoes somebody else's change meanwhile.
+  Saving sends only what was changed, so somebody else's change to the rest of the place stays.
 - 1024 px and up: the trip tabs move to a side rail.
 
 ## Run it on your computer

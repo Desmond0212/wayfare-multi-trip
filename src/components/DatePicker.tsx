@@ -355,16 +355,19 @@ function Measured({
     const measure = () => {
       const popover = inside.current?.parentElement;
       if (!popover || !field.current) return;
-      const months = [...popover.querySelectorAll("tbody")];
-      const week = months[0]?.rows[0]?.offsetHeight ?? 0;
-      const weeks = Math.max(...months.map((m) => m.rows.length));
+      const months = [...popover.querySelectorAll("table")];
+      const week = months[0]?.tBodies[0]?.rows[0]?.offsetHeight ?? 0;
+      const weeks = Math.max(...months.map((m) => m.tBodies[0]?.rows.length ?? 6));
+      const spare =
+        (months[0]?.parentElement?.offsetHeight ?? 0) -
+        Math.max(...months.map((m) => m.offsetHeight));
       const borders = popover.offsetHeight - popover.clientHeight;
       onPlace(
         besideField(
           field.current.getBoundingClientRect(),
           { top: bar.top, bottom: document.documentElement.clientHeight },
           // Room for a sixth week, so it stays where it is while they go through the months.
-          popover.scrollHeight + borders + (6 - weeks) * week,
+          popover.scrollHeight - spare + borders + (6 - weeks) * week,
         ),
       );
     };
@@ -567,7 +570,13 @@ function Months({
         </button>
       </div>
 
-      <div className={cn("grid items-start gap-6", count === 2 && "grid-cols-2")}>
+      {/* Over its field a pop-up grows upwards: always six weeks high, or its buttons would move. */}
+      <div
+        className={cn(
+          "grid items-start gap-6 in-data-[side=top]:min-h-72",
+          count === 2 && "grid-cols-2",
+        )}
+      >
         {months.map((m) => {
           const cells = monthGrid(m);
           // Drop a final week that belongs wholly to the next month.
