@@ -99,7 +99,7 @@ describe("typing about a place while the phone is opened, closed or turned", () 
     type(latitude(), "10.77");
     press("Save");
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Branch 1: enter both latitude and longitude as numbers, or leave both empty.",
+      "Branch 1: Enter both latitude and longitude as numbers, or leave both empty.",
     );
     expect(value.actions.updatePlace).not.toHaveBeenCalled();
     type(screen.getByLabelText("Branch 1 longitude"), "106.7");
@@ -161,6 +161,48 @@ describe("typing about a place while the phone is opened, closed or turned", () 
     show({ ...market, address: "2 Le Loi", openingHours: "Mo-Su 06:00-18:00" }, true);
     press("Save");
     expect(value.actions.updatePlace).toHaveBeenCalledWith("p1", { note: "Gate 5, bring cash" });
+  });
+
+  it("says a typed branch address is a traveller's, but not a new name", () => {
+    const branches = [{ id: "b1", name: "First", address: "1 Le Loi", openingHours: "Mo-Su" }];
+    const { value } = openPlace({ ...market, branches });
+    press("Edit");
+    type(screen.getByLabelText("Branch 1 name"), "Old shop");
+    press("Save");
+    expect(value.actions.updatePlace).toHaveBeenLastCalledWith("p1", {
+      branches: [{ ...branches[0], name: "Old shop" }],
+    });
+    press("Edit");
+    type(screen.getByLabelText("Branch 1 address"), "2 Le Loi");
+    press("Save");
+    expect(value.actions.updatePlace).toHaveBeenLastCalledWith("p1", {
+      branches: [{ ...branches[0], address: "2 Le Loi" }],
+      factsSource: "traveller",
+      fetchedOn: expect.any(String),
+    });
+  });
+
+  it("says what's wrong next to Save, and when a pin looks swapped", () => {
+    openPlace();
+    press("Edit");
+    type(screen.getByLabelText("Latitude"), "106.7");
+    type(screen.getByLabelText("Longitude"), "10.77");
+    press("Save");
+    const message = screen.getByRole("alert");
+    expect(message).toHaveTextContent("Are they swapped?");
+    expect(message.parentElement).toContainElement(screen.getByRole("button", { name: "Save" }));
+    expect(message.parentElement).toHaveClass("sticky");
+  });
+
+  it("doesn't show a place in a city it isn't in", () => {
+    const { value } = openPlace({ ...market, destinationId: "removed-from-the-trip" });
+    press("Edit");
+    const city = screen.getByLabelText<HTMLSelectElement>("City");
+    expect(city.selectedOptions[0]).toHaveTextContent("No city");
+    const other = [...city.options].find((o) => o.value)!.value;
+    type(city, other);
+    press("Save");
+    expect(value.actions.updatePlace).toHaveBeenCalledWith("p1", { destinationId: other });
   });
 
   it("saves nothing when nothing changed", () => {

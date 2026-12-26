@@ -6,17 +6,18 @@
  */
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import {
-  useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { barSpace } from "@/hooks/use-bar-space";
-import { useIsLow, useIsWide } from "@/hooks/use-wide";
+import { useBarSpace } from "@/hooks/use-bar-space";
+import { useIsLow, useIsWide, useTwoMonthsFit } from "@/hooks/use-wide";
 import {
   addDays,
   addMonths,
@@ -153,6 +154,7 @@ function RangePanel({
 }) {
   const isWide = useIsWide();
   const isLow = useIsLow();
+  const twoFit = useTwoMonthsFit();
   const [hover, setHover] = useState<string | null>(null);
   // While choosing the last day, hovering shows the range it would make.
   const previewEnd =
@@ -193,7 +195,7 @@ function RangePanel({
       </div>
 
       <Months
-        count={isWide && !isLow ? 2 : 1}
+        count={isWide && !isLow && twoFit ? 2 : 1}
         initial={(editing === "end" ? (draft.end ?? draft.start) : draft.start) ?? todayIso()}
         onPick={onPick}
         onHover={setHover}
@@ -291,7 +293,7 @@ export function DateField({
           dayState={(date) => (date === value ? "single" : null)}
         />
         {clearable && value && (
-          <div className="flex justify-end border-t border-border pt-3 low:justify-start low:border-0 low:pt-0">
+          <div className="flex justify-end border-t border-border pt-3 low:items-start low:justify-start low:border-0 low:pt-0">
             <button
               type="button"
               onClick={() => {
@@ -318,9 +320,60 @@ const besideClass =
 /** From the calendar to its field, and at least that to the edge of the screen. */
 const GAP = 8;
 
-/** Less than none where the calendar is higher than the room beside its field. */
-export function gapToField(room: number, calendar: number): number {
-  return Math.min(GAP, Math.floor(room - calendar - GAP));
+/**
+ * Where a calendar goes: under its field, or over it if only that has the room. With too little on
+ * both sides it covers the field, so its gap is less than none. One that's higher than the whole
+ * screen gets all of it and scrolls.
+ */
+export function besideField(
+  field: { top: number; bottom: number },
+  screen: { top: number; bottom: number },
+  calendar: number,
+): { side: "top" | "bottom"; gap: number } {
+  const height = Math.min(calendar, screen.bottom - screen.top - 2 * GAP);
+  const over = field.top - screen.top;
+  const under = screen.bottom - field.bottom;
+  if (under >= height + 2 * GAP) return { side: "bottom", gap: GAP };
+  if (over >= height + 2 * GAP) return { side: "top", gap: GAP };
+  const top = under >= over ? screen.bottom - GAP - height : screen.top + GAP;
+  return { side: "bottom", gap: Math.floor(top - field.bottom) };
+}
+
+/** Inside the popover, to measure it as it opens and when the phone is turned. */
+function Measured({
+  field,
+  onPlace,
+  children,
+}: {
+  field: RefObject<HTMLDivElement | null>;
+  onPlace: (place: ReturnType<typeof besideField>) => void;
+  children: ReactNode;
+}) {
+  const inside = useRef<HTMLDivElement>(null);
+  const bar = useBarSpace();
+  useLayoutEffect(() => {
+    const measure = () => {
+      const popover = inside.current?.parentElement;
+      if (!popover || !field.current) return;
+      const months = [...popover.querySelectorAll("tbody")];
+      const week = months[0]?.rows[0]?.offsetHeight ?? 0;
+      const weeks = Math.max(...months.map((m) => m.rows.length));
+      const borders = popover.offsetHeight - popover.clientHeight;
+      onPlace(
+        besideField(
+          field.current.getBoundingClientRect(),
+          { top: bar.top, bottom: document.documentElement.clientHeight },
+          // Room for a sixth week, so it stays where it is while they go through the months.
+          popover.scrollHeight + borders + (6 - weeks) * week,
+        ),
+      );
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+    // The sides as well: the field moves when the bar does.
+  }, [field, onPlace, bar.top, bar.left, bar.right]);
+  return <div ref={inside}>{children}</div>;
 }
 
 /**
@@ -345,16 +398,10 @@ function Picker({
 }) {
   const isWide = useIsWide();
   const isLow = useIsLow();
+  const twoFit = useTwoMonthsFit();
   const field = useRef<HTMLDivElement>(null);
-  const [gap, setGap] = useState(GAP);
-  /** Measured when the calendar opens, before it shows. */
-  const measure = useCallback((popover: HTMLDivElement | null) => {
-    if (!popover || !field.current) return;
-    const { top, bottom } = field.current.getBoundingClientRect();
-    const under = document.documentElement.clientHeight - bottom;
-    const borders = popover.offsetHeight - popover.clientHeight;
-    setGap(gapToField(Math.max(under, top - barSpace().top), popover.scrollHeight + borders));
-  }, []);
+  const opener = useRef<HTMLElement | null>(null);
+  const [place, setPlace] = useState<ReturnType<typeof besideField>>({ side: "bottom", gap: GAP });
 
   if (!isWide || isLow) {
     return (
@@ -384,16 +431,28 @@ function Picker({
         <div ref={field}>{anchor}</div>
       </PopoverAnchor>
       <PopoverContent
-        ref={measure}
         align="start"
-        sideOffset={gap}
+        side={place.side}
+        sideOffset={place.gap}
         aria-label={title}
+        // It opens without a trigger, so it doesn't know itself which field to go back to.
+        onOpenAutoFocus={() => {
+          const from = document.activeElement;
+          opener.current =
+            from instanceof HTMLElement && field.current?.contains(from) ? from : null;
+        }}
+        onCloseAutoFocus={() => {
+          if (document.activeElement === document.body)
+            opener.current?.focus({ preventScroll: true });
+        }}
         className={cn(
           "w-auto max-w-[calc(var(--page-width)-2rem)] rounded-2xl border-border bg-card p-4 shadow-xl",
-          wide ? "min-w-[38rem]" : "min-w-[19rem]",
+          wide && twoFit ? "min-w-[38rem]" : "min-w-[19rem]",
         )}
       >
-        {children}
+        <Measured field={field} onPlace={setPlace}>
+          {children}
+        </Measured>
       </PopoverContent>
     </Popover>
   );

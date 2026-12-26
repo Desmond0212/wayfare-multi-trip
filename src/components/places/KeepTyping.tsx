@@ -60,7 +60,7 @@ function scrollerOf(box: HTMLElement): HTMLElement | null {
 }
 
 /** Where they were in the fields: the one being typed in, or else the first one in sight. */
-type Spot = { index: number; typing: boolean; cursor: number | null; top: number };
+type Spot = { index: number; top: number; typing?: { cursor: number | null } };
 
 /** Goes around the fields. The one being typed in is found again, with the cursor where it was. */
 export function KeepField({ children }: { children: ReactNode }) {
@@ -70,17 +70,18 @@ export function KeepField({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     const around = box.current;
     if (!values || !around) return;
+    const scroller = scrollerOf(around);
     const fields = () => [...around.querySelectorAll<TextField>("input, textarea, select")];
-    const topIn = (field: Element, scroller: Element) =>
-      field.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    const topOf = (field: Element) =>
+      scroller ? field.getBoundingClientRect().top - scroller.getBoundingClientRect().top : 0;
 
-    const spot = values.get("field") as Spot | undefined;
+    let spot = values.get("field") as Spot | undefined;
     const field = spot && fields()[spot.index];
-    if (field && spot.typing) {
+    if (field && spot?.typing) {
+      const { cursor } = spot.typing;
       field.focus({ preventScroll: true });
       // Only text fields have a cursor to put back.
-      if (spot.cursor !== null && "setSelectionRange" in field)
-        field.setSelectionRange(spot.cursor, spot.cursor);
+      if (cursor !== null && "setSelectionRange" in field) field.setSelectionRange(cursor, cursor);
       field.scrollIntoView?.({ block: "center" });
     } else {
       // A sheet puts the cursor in its first control. For a form that's the name, all selected:
@@ -88,27 +89,36 @@ export function KeepField({ children }: { children: ReactNode }) {
       const first = around.querySelector("a, button, input, textarea, select");
       if (first?.matches("input, textarea, select") && around.closest("[role=dialog]"))
         around.focus({ preventScroll: true });
-      const scroller = field && scrollerOf(around);
-      if (scroller) scroller.scrollTop += topIn(field, scroller) - spot.top;
+      if (scroller && field) scroller.scrollTop += topOf(field) - spot!.top;
     }
 
-    return () => {
+    // Noted as they scroll: once the phone is opened, the old sheet has already been laid out for
+    // the new size and another field is at its top. Waiting for the frame leaves that one out.
+    let at = scroller?.scrollTop;
+    let frame = 0;
+    const note = () => {
+      if (!scroller || scroller.scrollTop === at) return;
+      at = scroller.scrollTop;
       const all = fields();
-      const typing = all.findIndex((f) => f === document.activeElement);
-      const scroller = scrollerOf(around);
-      const inSight = (f: Element) => {
-        const top = scroller ? topIn(f, scroller) : -1;
-        return top >= 0 && top < scroller!.clientHeight;
-      };
-      const index = typing >= 0 ? typing : all.findIndex(inSight);
-      const left = all[index];
-      if (!left) return void values.delete("field");
-      values.set("field", {
-        index,
-        typing: typing >= 0,
-        cursor: "selectionStart" in left ? left.selectionStart : null,
-        top: scroller ? topIn(left, scroller) : 0,
-      } satisfies Spot);
+      const index = all.findIndex((f) => topOf(f) >= 0 && topOf(f) < scroller.clientHeight);
+      spot = index < 0 ? undefined : { index, top: topOf(all[index]!) };
+    };
+    const onScroll = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(note);
+    };
+    scroller?.addEventListener("scroll", onScroll, { passive: true });
+
+    return () => {
+      cancelAnimationFrame(frame);
+      scroller?.removeEventListener("scroll", onScroll);
+      const index = fields().findIndex((f) => f === document.activeElement);
+      const left = fields()[index];
+      if (left) {
+        const cursor = "selectionStart" in left ? left.selectionStart : null;
+        values.set("field", { index, top: 0, typing: { cursor } } satisfies Spot);
+      } else if (spot) values.set("field", { index: spot.index, top: spot.top } satisfies Spot);
+      else values.delete("field");
     };
   }, [values]);
 

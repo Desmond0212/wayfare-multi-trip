@@ -32,7 +32,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import type { Coordinates, Place, TravelMode } from "@/lib/model";
+import type { Coordinates, Place, PlaceBranch, TravelMode } from "@/lib/model";
 import { mapLinks } from "@/lib/map-links";
 import { countryOfPlace, todayIsoDate } from "@/lib/place-filters";
 import {
@@ -76,6 +76,14 @@ function Fact({
       </div>
     </div>
   );
+}
+
+/** Whether an address or a pin of a branch was typed; a new name or a branch less isn't a fact. */
+function branchFactsChanged(before: PlaceBranch[], now: PlaceBranch[] = before): boolean {
+  return now.some((branch) => {
+    const old = before.find((b) => b.id === branch.id);
+    return (["address", "lat", "lng"] as const).some((key) => branch[key] !== old?.[key]);
+  });
 }
 
 /** A place's facts, buttons and comments, or the form to change them. */
@@ -134,7 +142,9 @@ function Details({ place, onClose }: { place: Place; onClose?: () => void }) {
           onCancel={stopEditing}
           onSubmit={(_, changed) => {
             // A typed fact is the traveller's, so the source says "Added by a traveller".
-            const factsChanged = FACT_FIELDS.some((field) => field in changed);
+            const factsChanged =
+              FACT_FIELDS.some((field) => field in changed) ||
+              branchFactsChanged(place.branches, changed.branches);
             // "Pin is approximate" is about the pin: only a moved or removed pin clears it.
             const pinChanged = "lat" in changed;
             if (Object.keys(changed).length > 0)

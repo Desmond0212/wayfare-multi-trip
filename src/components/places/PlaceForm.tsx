@@ -171,17 +171,25 @@ function valuesOf(v: Draft): { values: PlaceFormValues; error: string | null } {
   const pinOf = (typed: PinText, where: string) => {
     const pin = cleanPin(typed.latText, typed.lngText);
     if (pin !== "invalid") return pin;
-    wrong(`${where} both latitude and longitude as numbers, or leave both empty.`);
+    const numbers = [typed.latText, typed.lngText].every(
+      (t) => t.trim() && Number.isFinite(Number(t)),
+    );
+    wrong(
+      where +
+        (numbers
+          ? "Latitude goes from -90 to 90 and longitude from -180 to 180. Are they swapped?"
+          : "Enter both latitude and longitude as numbers, or leave both empty."),
+    );
     return { lat: null, lng: null };
   };
   if (!v.name.trim()) wrong("Give the place a name.");
-  const pin = pinOf(v, "Enter");
+  const pin = pinOf(v, "");
   const website = v.websiteText.trim() ? cleanUrl(v.websiteText) : null;
   if (v.websiteText.trim() && !website) wrong("The website isn't a web address.");
   const sourceUrl = v.sourceText.trim() ? cleanUrl(v.sourceText) : null;
   if (v.sourceText.trim() && !sourceUrl) wrong("The source link isn't a web address.");
   const branches = v.branches.map(({ latText, lngText, ...b }, index) => {
-    const { lat, lng } = pinOf({ latText, lngText }, `Branch ${index + 1}: enter`);
+    const { lat, lng } = pinOf({ latText, lngText }, `Branch ${index + 1}: `);
     return withoutEmpty({
       ...b,
       name: b.name?.trim(),
@@ -250,7 +258,8 @@ export function PlaceForm({
     typedPin !== "invalid" && typedPin.lat !== null && typedPin.lng !== null
       ? { lat: typedPin.lat, lng: typedPin.lng }
       : null;
-  const destination = destinations.find((d) => d.id === v.destinationId) ?? destinations[0];
+  const city = destinations.find((d) => d.id === v.destinationId);
+  const destination = city ?? destinations[0];
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -300,9 +309,11 @@ export function PlaceForm({
           <Field label="City">
             <select
               className={input}
-              value={v.destinationId ?? ""}
+              value={city?.id ?? ""}
               onChange={(e) => set({ destinationId: e.target.value || null })}
             >
+              {/* Its city was removed from the trip. Don't look as if it's in another one. */}
+              {!city && <option value="">No city</option>}
               {destinations.map((d) => (
                 <option key={d.id} value={d.id}>
                   {destinationLabel(d)}
@@ -487,25 +498,31 @@ export function PlaceForm({
         </button>
       </fieldset>
 
-      {error && (
-        <p role="alert" className="rounded-xl bg-clay-soft px-3 py-2 text-sm font-medium text-clay">
-          {error}
-        </p>
-      )}
-      <div className="sticky bottom-0 -mx-1 flex gap-2 bg-background/95 px-1 py-3 backdrop-blur">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="h-12 flex-1 rounded-2xl border border-border bg-card font-semibold"
-        >
-          Cancel
-        </button>
-        <button
-          type="submit"
-          className="h-12 flex-1 rounded-2xl bg-primary font-semibold text-primary-foreground"
-        >
-          {submitLabel}
-        </button>
+      {/* The message is with the buttons, which are always in sight; the field may be far up. */}
+      <div className="sticky bottom-0 -mx-1 space-y-2 bg-background/95 px-1 py-3 backdrop-blur">
+        {error && (
+          <p
+            role="alert"
+            className="rounded-xl bg-clay-soft px-3 py-2 text-sm font-medium text-clay"
+          >
+            {error}
+          </p>
+        )}
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="h-12 flex-1 rounded-2xl border border-border bg-card font-semibold"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="h-12 flex-1 rounded-2xl bg-primary font-semibold text-primary-foreground"
+          >
+            {submitLabel}
+          </button>
+        </div>
       </div>
     </form>
   );

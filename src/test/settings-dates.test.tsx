@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { gapToField } from "@/components/DatePicker";
+import { besideField } from "@/components/DatePicker";
 import { SettingsScreen } from "@/components/more/SettingsScreen";
 import { shiftedDayDates } from "@/lib/trip-dates";
 import { day, renderInTrip, snapshot } from "@/test/plan-fixtures";
@@ -66,10 +66,36 @@ describe("trip settings dates", () => {
     expect(popUp).toBe(months === 2);
   });
 
-  it("covers its field rather than lose a week when there's too little room beside it", () => {
-    expect(gapToField(600, 458)).toBe(8);
-    expect(gapToField(474, 458)).toBe(8);
-    expect(gapToField(300.5, 458)).toBe(-166);
+  describe("where a calendar of 458 px goes", () => {
+    const at = (top: number, screen = 800, calendar = 458) =>
+      besideField({ top, bottom: top + 70 }, { top: 0, bottom: screen }, calendar);
+
+    it("is under its field, or over it where only that has the room", () => {
+      expect(at(200, 1000)).toEqual({ side: "bottom", gap: 8 });
+      expect(at(600)).toEqual({ side: "top", gap: 8 });
+    });
+    it("covers the field rather than lose a week", () => {
+      // 380 px under the field: the calendar ends 8 px above the edge of the screen.
+      expect(at(200, 650)).toEqual({ side: "bottom", gap: 380 - 458 - 8 });
+      // More room over it: the calendar starts 8 px under the top.
+      expect(at(400, 669)).toEqual({ side: "bottom", gap: 8 - 470 });
+    });
+    it("never goes past the top when it's higher than the screen", () => {
+      const { side, gap } = at(200, 650, 900);
+      expect(side).toBe("bottom");
+      expect(200 + 70 + gap).toBe(8);
+    });
+  });
+
+  it("goes back to the field when the calendar closes", async () => {
+    screenOf(1280, 800);
+    const { element } = renderInTrip(() => <SettingsScreen />, snapshot({ days }));
+    render(element);
+    const first = await screen.findByLabelText("First day");
+    first.focus();
+    fireEvent.click(first);
+    fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(first).toHaveFocus());
   });
 
   it("picks new dates on the calendar and moves the days with the first day", async () => {
