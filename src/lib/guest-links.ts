@@ -5,6 +5,14 @@
  */
 const KEY = "wayfare:guest-links";
 
+const listeners = new Set<() => void>();
+
+/** Tells when a link was kept or forgotten here. Returns a stop function. */
+export function onGuestLinks(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
 /** Used while the browser blocks storage: the link then lasts until the page is closed. */
 let unsaved: Record<string, string> = {};
 
@@ -34,6 +42,11 @@ function write(links: Record<string, string>) {
   } catch {
     unsaved = links;
   }
+  tell();
+}
+
+function tell() {
+  for (const listener of listeners) listener();
 }
 
 /** Every trip opened with a link on this device, with the link. */
@@ -57,6 +70,17 @@ export function guestTripOf(token: string): string | null {
 
 export function rememberGuestLink(tripId: string, token: string) {
   write({ ...read(), [tripId]: token });
+}
+
+/** Told even when storage is empty already: clearing a device empties it before this runs. */
+export function forgetAllGuestLinks() {
+  unsaved = {};
+  try {
+    window.localStorage.removeItem(KEY);
+  } catch {
+    // Storage is blocked: nothing was written there.
+  }
+  tell();
 }
 
 export function forgetGuestLink(tripId: string) {

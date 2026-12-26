@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { guestLink, guestTripOf, rememberGuestLink } from "@/lib/guest-links";
+import { guestLink, guestTripOf, onGuestLinks, rememberGuestLink } from "@/lib/guest-links";
 import { guestMe } from "@/lib/guest-me";
 import type { TripStateResponse } from "@/lib/model";
 import { tripActions } from "@/lib/trip-actions";
@@ -17,6 +17,7 @@ import {
   clearGuestCopy,
   clearTripCopies,
   getTripStore,
+  guestTrips,
 } from "@/lib/trip-store";
 import { routeTree } from "@/routeTree.gen";
 import { day, destination, member, stop } from "@/test/plan-fixtures";
@@ -196,6 +197,26 @@ describe("opening a link without an account", () => {
     expect(screen.getByRole("link", { name: "Tokyo in spring" })).toBeInTheDocument();
   });
 
+  it("doesn't offer a trip that was removed from the device, or whose link is off", async () => {
+    rememberGuestLink(TRIP, TOKEN);
+    const router = open(`/trips/${TRIP}/more`);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove from this device" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/signin"));
+    await waitFor(() => expect(guestLink(TRIP)).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Tokyo in spring" })).toBeNull());
+    cleanup();
+
+    rememberGuestLink(TRIP, TOKEN);
+    await getTripStore(TRIP, TOKEN).poll();
+    __resetStoresForTests();
+    answers[`/api/view/${TOKEN}/state`] = () => reply(404, { error: "invite-not-found" });
+    open("/signin");
+    await waitFor(() => expect(asked.at(-1)).toBe(`/api/view/${TOKEN}/state`));
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Tokyo in spring" })).toBeNull());
+    expect(localStorage.getItem(`wayfare:guest-trip:${TRIP}`)).toBeNull();
+  });
+
   it("opens offline once it has been opened before", async () => {
     rememberGuestLink(TRIP, TOKEN);
     await getTripStore(TRIP, TOKEN).poll();
@@ -307,9 +328,14 @@ describe("a guest's copy of the trip", () => {
   it("goes with everything else when someone signs out", async () => {
     rememberGuestLink(TRIP, TOKEN);
     await getTripStore(TRIP, TOKEN).poll();
+    const told = vi.fn(() => guestTrips());
+    const stopTelling = onGuestLinks(told);
     clearTripCopies();
+    stopTelling();
     expect(guestLink(TRIP)).toBeNull();
     expect(localStorage.getItem(`wayfare:guest-trip:${TRIP}`)).toBeNull();
+    // The sign-in page lists these trips, and offers to clear the device right below them.
+    expect(told).toHaveLastReturnedWith([]);
   });
 
   it("shows money in the currency of the device's country", () => {
@@ -333,7 +359,7 @@ describe("signing in after looking without an account", () => {
     await getTripStore(TRIP, TOKEN).poll();
     tripActions(TRIP, getTripStore(TRIP, TOKEN)).toggleStar("p1");
     const sent: unknown[] = [];
-    const prefs = { starred: ["p1"], walkLimitKm: 1.2 };
+    const prefs = { starred: ["p0"], walkLimitKm: 2 };
     answers[`/api/trips/${TRIP}/prefs`] = () => {
       sent.push(JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)![1]!.body)));
       return reply(200, { prefs });
@@ -376,8 +402,47 @@ describe("signing in after looking without an account", () => {
     await waitFor(() => expect(guestLink(TRIP)).toBeNull());
     expect(await screen.findByRole("button", { name: /People on this trip/ })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(`/trips/${TRIP}`);
-    expect(sent).toEqual([prefs]);
-    expect(getTripStore(TRIP).getSnapshot().prefs.starred).toEqual(["p1"]);
+    // Added to what they had from being in the group before; the walking limit wasn't touched.
+    expect(sent).toEqual([{ starred: ["p0", "p1"] }]);
+  });
+
+  it("becomes the member's trip when they join in another tab", async () => {
+    rememberGuestLink(TRIP, TOKEN);
+    answers["/api/me"] = () => reply(200, me);
+    answers[`/api/trips/${TRIP}/state`] = () => reply(404, { error: "trip-not-found" });
+    open(`/trips/${TRIP}`);
+    expect(await screen.findByRole("link", { name: "Join the group" })).toBeInTheDocument();
+    // The other tab joined, and dropped the link both of them used.
+    answers[`/api/trips/${TRIP}/state`] = () => reply(200, shared());
+    localStorage.removeItem("wayfare:guest-links");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(await screen.findByRole("button", { name: /People on this trip/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Join the group" })).toBeNull();
+  });
+
+  it("lists a trip they only looked at under Shared, in place of the empty message", async () => {
+    answers["/api/me"] = () => reply(200, me);
+    answers["/api/trips"] = () => reply(200, { trips: [] });
+    open("/?tab=shared");
+    expect(await screen.findByText("Nothing shared with you yet")).toBeInTheDocument();
+    cleanup();
+    rememberGuestLink(TRIP, TOKEN);
+    await getTripStore(TRIP, TOKEN).poll();
+    open("/?tab=shared");
+    expect(await screen.findByRole("link", { name: "Tokyo in spring" })).toBeInTheDocument();
+    expect(screen.queryByText("Nothing shared with you yet")).toBeNull();
+  });
+
+  it("forgets a trip they were removed from when only the list of trips is opened", async () => {
+    answers["/api/me"] = () => reply(200, me);
+    answers[`/api/trips/${TRIP}/state`] = () => reply(200, shared());
+    await getTripStore(TRIP).poll();
+    __resetStoresForTests();
+    answers[`/api/trips/${TRIP}/state`] = () => reply(404, { error: "trip-not-found" });
+    answers["/api/trips"] = () => reply(200, { trips: [] });
+    open("/");
+    expect(await screen.findByText("No trips yet")).toBeInTheDocument();
+    await waitFor(() => expect(localStorage.getItem(`wayfare:trip:${TRIP}`)).toBeNull());
   });
 
   it("tells somebody who was removed, and shows nothing of the trip", async () => {

@@ -44,10 +44,12 @@ export function useGroupAdmin(tripId: string) {
       if (error instanceof HttpError && error.code === "member-not-found")
         toast(`${member.name} isn't in the group anymore.`);
       else toast.error("That didn't go through. Check your connection and try again.");
+      // Only the answer may have got lost: the links could be off all the same.
+      void queryClient.invalidateQueries({ queryKey: ["invite-links", tripId] });
     } finally {
       setBusyId(null);
     }
-    getTripStore(tripId).refresh();
+    void getTripStore(tripId).refresh();
     void queryClient.invalidateQueries({ queryKey: ["trips"] });
   }
 

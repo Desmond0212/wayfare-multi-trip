@@ -44,12 +44,21 @@ export function JoinDialog({
 
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
-      <AlertDialogContent className="max-h-[calc(var(--page-height)-2rem)] max-w-[calc(var(--page-width)-2rem)] overflow-y-auto rounded-2xl sm:max-w-md">
+      <AlertDialogContent
+        // On a phone held sideways the question and what it means stand side by side, so that all
+        // the answers fit on the screen.
+        className="max-h-[calc(var(--page-height)-2rem)] max-w-[calc(var(--page-width)-2rem)] overflow-y-auto rounded-2xl outline-none *:min-w-0 low:max-w-[min(42rem,calc(var(--page-width)-2rem))] low:grid-cols-2 low:p-4 sm:max-w-md"
+        // It opens by itself, without a button that was pressed: take the keyboard along.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus({ preventScroll: true });
+        }}
+      >
         <div className="flex flex-col items-center text-center">
           <UserAvatar
             name={invite.inviterName}
             url={invite.inviterAvatarUrl}
-            className="size-14 text-base"
+            className="size-14 text-base low:size-10 low:text-sm"
           />
           <AlertDialogTitle className="mt-3 max-w-full break-words font-display text-xl leading-tight">
             {upgrade ? `Get edit access to “${invite.title}”?` : `Join “${invite.title}”?`}
@@ -74,7 +83,7 @@ export function JoinDialog({
             </p>
           )}
         </div>
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2 low:col-span-2 low:flex-row low:*:flex-1">
           <button
             type="button"
             className={primaryButton}

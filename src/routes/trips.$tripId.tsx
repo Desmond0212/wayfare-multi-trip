@@ -1,5 +1,5 @@
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { RequireSignIn } from "@/components/RequireSignIn";
 import { SyncStatus } from "@/components/trip/SyncStatus";
 import { TripProvider, makeActions } from "@/components/trip/TripContext";
@@ -48,6 +48,15 @@ function TripLayout({
   const trip = useTripSnapshot(tripId, guestToken);
   const actions = useMemo(() => makeActions(tripId, guestToken), [tripId, guestToken]);
 
+  // Signed in but only looking: their link shows the trip, and lets them join from there.
+  const link = !guestToken && !trip.loaded ? guestLink(tripId) : null;
+  const looked = useRef(false);
+  useEffect(() => {
+    // The link went without this screen: they joined in another tab, so the trip is theirs now.
+    if (!link && looked.current) void getTripStore(tripId).poll(true);
+    looked.current = link !== null;
+  }, [link, tripId]);
+
   if (trip.status === "gone" && guestToken) {
     return (
       <div className="px-6 pt-[calc(5rem+var(--safe-top))] text-center">
@@ -66,8 +75,6 @@ function TripLayout({
     );
   }
 
-  // Signed in but only looking: their link shows the trip, and lets them join from there.
-  const link = !guestToken && !trip.loaded ? guestLink(tripId) : null;
   if (link) return <GuestTrip key={link} tripId={tripId} token={link} me={me} />;
 
   if (trip.status === "gone") {

@@ -12,7 +12,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { forgetAllCardFiles, forgetTripCards } from "@/lib/card-files";
-import { forgetGuestLink, guestLink, guestLinks } from "@/lib/guest-links";
+import { forgetAllGuestLinks, forgetGuestLink, guestLink, guestLinks } from "@/lib/guest-links";
 import { forgetSaved } from "@/lib/saved";
 import { THEME_KEY } from "@/lib/theme";
 import type {
@@ -175,7 +175,8 @@ export class TripStore {
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private retryMs = 5_000;
-  private polling = false;
+  /** The answer that is on its way, if any. */
+  private polling: Promise<void> | null = null;
   /** Asked to refresh while an answer was on its way: that one may be from before the change. */
   private pollAgain = false;
   /** The server has said that this person is on the trip. */
@@ -397,8 +398,9 @@ export class TripStore {
     // The trip may have been opened with a newer link since, in another tab: that copy stays.
     const newer = this.guestToken !== null && guestLink(this.tripId);
     if (!newer || newer === this.guestToken) removeCopy(this.storageKey);
-    // Invited again later, it may be kept again.
+    // Invited again later, all of this may be needed again.
     this.kept = false;
+    this.confirmed = false;
     this.changed(false);
   }
 
@@ -465,11 +467,30 @@ export class TripStore {
 
   // ---------- receiving changes ----------
 
-  async poll(): Promise<void> {
-    if (this.polling) return;
+  /**
+   * Asks the server what changed. A trip that was closed to this person stays closed, until they
+   * come back to it (`comingBack`): they may have been invited again, or have joined in another tab.
+   */
+  poll(comingBack = false): Promise<void> {
+    this.polling ??= this.ask(comingBack).finally(() => {
+      this.polling = null;
+    });
+    return this.polling;
+  }
+
+  private async ask(comingBack: boolean): Promise<void> {
+    await this.askOnce(comingBack);
+    while (this.pollAgain) {
+      this.pollAgain = false;
+      this.version = 0;
+      await this.askOnce(true);
+    }
+  }
+
+  private async askOnce(comingBack: boolean): Promise<void> {
     if (this.status === "paused" && this.pausedUntil && Date.now() < this.pausedUntil) return;
-    if (this.status === "gone") return;
-    this.polling = true;
+    // A view-only link that was turned off never works again.
+    if (this.status === "gone" && (this.guestToken || !comingBack)) return;
     try {
       const since = this.trip ? this.version : 0;
       const data = await request<TripStateResponse>(
@@ -494,13 +515,6 @@ export class TripStore {
       this.changed();
     } catch (error) {
       this.handleFailure(error, "poll");
-    } finally {
-      this.polling = false;
-    }
-    if (this.pollAgain) {
-      this.pollAgain = false;
-      this.version = 0;
-      await this.poll();
     }
   }
 
@@ -550,7 +564,7 @@ export class TripStore {
   start(): () => void {
     this.users += 1;
     if (this.users === 1) {
-      void this.poll();
+      void this.poll(true);
       if (this.pending.length) this.scheduleFlush(0);
       const pollMs = this.guestToken ? GUEST_POLL_MS : POLL_MS;
       const tick = () => {
@@ -587,18 +601,18 @@ export class TripStore {
 
   private onVisible = () => {
     if (document.visibilityState === "visible") {
-      void this.poll();
+      void this.poll(true);
       void this.flush();
     }
   };
 
   /** Re-read from the server now (after joining, a change to the group or "Try again"). */
-  refresh() {
+  refresh(): Promise<void> {
     if (this.status === "gone" || this.status === "error") this.status = "loading";
     this.version = 0;
     this.errorMessage = null;
-    this.pollAgain = this.polling;
-    void this.poll();
+    this.pollAgain = this.polling !== null;
+    return this.poll();
   }
 
   /** For tests. */
@@ -772,13 +786,46 @@ export function guestTrips(): { tripId: string; title: string }[] {
   });
 }
 
-/** What a guest starred and set on this device, to take along when they join the group. */
-export function guestPrefs(tripId: string): MyTripPrefs | null {
+/** What a guest starred and changed on this device, to take along when they join the group. */
+export function guestPrefs(tripId: string): Partial<MyTripPrefs> {
   const token = guestLink(tripId);
-  if (!token) return null;
-  const { loaded, prefs } = getTripStore(tripId, token).getSnapshot();
-  const changed = prefs.starred.length > 0 || prefs.walkLimitKm !== EMPTY_PREFS.walkLimitKm;
-  return loaded && changed ? prefs : null;
+  if (!token) return {};
+  const { starred, walkLimitKm } = getTripStore(tripId, token).getSnapshot().prefs;
+  return {
+    ...(starred.length > 0 ? { starred } : {}),
+    ...(walkLimitKm !== EMPTY_PREFS.walkLimitKm ? { walkLimitKm } : {}),
+  };
+}
+
+/** Adds that to what the person has as a member, perhaps from being in the group before. */
+export async function bringGuestPrefs(tripId: string, prefs: Partial<MyTripPrefs>) {
+  if (Object.keys(prefs).length === 0) return;
+  const store = getTripStore(tripId);
+  await store.refresh();
+  const mine = store.getSnapshot();
+  if (!mine.loaded) return;
+  const starred = [...new Set([...mine.prefs.starred, ...(prefs.starred ?? [])])];
+  await store.setPrefs({ ...prefs, starred });
+}
+
+/** Asks once whether the trips a guest can open are still shared; a closed one's copy goes. */
+export async function checkGuestTrips() {
+  await Promise.all(
+    guestTrips().map(({ tripId }) => getTripStore(tripId, guestLink(tripId)).poll()),
+  );
+}
+
+/**
+ * Asks about trips kept on this device that aren't among the person's trips (anymore), so that
+ * the copy of one they were removed from goes without them opening it again. The server is asked
+ * because a trip they have only just made or joined can be missing from the list too.
+ */
+export async function checkCopiesOutside(tripIds: string[]) {
+  const listed = new Set(tripIds);
+  const kept = Object.keys(window.localStorage)
+    .filter((key) => key.startsWith(STORAGE_PREFIX))
+    .map((key) => key.slice(STORAGE_PREFIX.length));
+  for (const id of kept) if (!listed.has(id)) await getTripStore(id).poll();
 }
 
 /** Forget a trip a guest looked at: its copy, stars and walking limit on this device. */
@@ -810,6 +857,7 @@ export function clearTripCopies() {
     if (key?.startsWith("wayfare:") && key !== LAST_USER_KEY && key !== THEME_KEY)
       window.localStorage.removeItem(key);
   }
+  forgetAllGuestLinks();
   forgetAllCardFiles();
   forgetSaved();
 }

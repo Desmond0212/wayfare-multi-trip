@@ -2,7 +2,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Copy, Link2, LogOut, Share2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { RemoveButton } from "@/components/share/RemoveButton";
 import { linksQuery, useGroupAdmin } from "@/components/share/use-group-admin";
@@ -17,7 +17,14 @@ import {
   Section,
 } from "@/components/more/ui";
 import { UserAvatar } from "@/components/UserAvatar";
-import { createInviteLink, leaveTrip, revokeInviteLink, type LinkRole } from "@/lib/api-client";
+import {
+  createInviteLink,
+  HttpError,
+  leaveTrip,
+  previewInvite,
+  revokeInviteLink,
+  type LinkRole,
+} from "@/lib/api-client";
 import { sortMembers } from "@/lib/members";
 import { forgetLinkToken, inviteUrl, rememberLinkToken, savedLinkToken } from "@/lib/invite-links";
 import type { Member, TripRole } from "@/lib/model";
@@ -240,6 +247,16 @@ function InviteLinkCard({
   const [token, setToken] = useState(() => savedLinkToken(tripId, role));
   const [busy, setBusy] = useState(false);
   const shown = active === false ? null : token;
+  // Another device may have replaced the link kept here since. The list of links can't tell: it
+  // only says that there is one, so the link itself is tried.
+  useEffect(() => {
+    if (!token) return;
+    previewInvite(token).catch((error: unknown) => {
+      if (!(error instanceof HttpError && error.status === 404)) return;
+      if (savedLinkToken(tripId, role) === token) forgetLinkToken(tripId, role);
+      setToken((now) => (now === token ? null : now));
+    });
+  }, [tripId, role, token]);
   const url = shown ? inviteUrl(shown) : null;
 
   async function makeLink() {

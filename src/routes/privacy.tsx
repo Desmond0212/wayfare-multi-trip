@@ -86,8 +86,9 @@ function Privacy() {
           </p>
           <p>
             Opening an invite link never adds you to a trip by itself: you&apos;re asked first. The
-            admin can also remove people. The trip then closes on their devices, with the copy kept
-            there, the next time they are online. What they added to the plan stays with the trip.
+            admin can also remove people. The trip then closes to them, and the copy on their device
+            is deleted the next time they open Wayfare with a connection. What they added to the
+            plan stays with the trip.
           </p>
           <p>
             A saved arrival card is visible only to you until you switch on &quot;Show to everyone

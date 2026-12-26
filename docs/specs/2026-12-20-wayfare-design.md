@@ -110,12 +110,12 @@ Bottom tabs inside a trip: Home · Map · Places · Plan · More. Outside a trip
 The admin is whoever made the trip, until they make somebody else the admin (one per trip; the
 role is called `owner` in the code and database).
 
-**Removing somebody** closes the trip to them: their membership goes, their devices drop the copy
-at the next check, and all of the trip's invite links are turned off in the same step. They usually
-still have the link they came with, so leaving it on would let them walk back in. People already in
-the group stay; adding somebody new takes a new link. For the same reason, changing somebody from
-"can edit" to "can view" turns off the edit link. Leaving by yourself changes no links. What a
-person added to the plan stays.
+**Removing somebody** closes the trip to them: their membership goes, their devices drop the copy at
+the next check or the next time the list of trips opens, and all of the trip's invite links are
+turned off in the same step. They usually still have the link they came with, so leaving it on would
+let them walk back in. People already in the group stay; adding somebody new takes a new link. For
+the same reason, changing somebody from "can edit" to "can view" turns off the edit link. Leaving by
+yourself changes no links. What a person added to the plan stays.
 
 **Shared with the whole trip:**
 

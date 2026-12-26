@@ -15,7 +15,7 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { acceptInvite, HttpError, previewInvite, type InvitePreview } from "@/lib/api-client";
 import { forgetGuestLink, rememberGuestLink } from "@/lib/guest-links";
-import { clearGuestCopy, getTripStore, guestPrefs } from "@/lib/trip-store";
+import { bringGuestPrefs, clearGuestCopy, getTripStore, guestPrefs } from "@/lib/trip-store";
 import { flagEmoji, formatDateRange } from "@/lib/trips";
 
 const RANK = { viewer: 0, editor: 1, owner: 2 } as const;
@@ -75,7 +75,7 @@ function stopBeingGuest(tripId: string) {
   forgetGuestLink(tripId);
   clearGuestCopy(tripId);
   // It may also have been told before that the trip is closed to them.
-  getTripStore(tripId).refresh();
+  void getTripStore(tripId).refresh();
 }
 
 export function JoinInvite({ token }: { token: string }) {
@@ -112,10 +112,10 @@ export function JoinInvite({ token }: { token: string }) {
 
   async function join() {
     try {
-      const prefs = already ? null : guestPrefs(invite.tripId);
+      const prefs = already ? {} : guestPrefs(invite.tripId);
       const { tripId, role } = await acceptInvite(token);
-      if (prefs) await getTripStore(tripId).setPrefs(prefs);
       stopBeingGuest(tripId);
+      await bringGuestPrefs(tripId, prefs);
       await queryClient.invalidateQueries({ queryKey: ["trips"] });
       await toTrip(tripId);
       queryClient.setQueryData<InvitePreview>(["invite", token], { ...invite, myRole: role });

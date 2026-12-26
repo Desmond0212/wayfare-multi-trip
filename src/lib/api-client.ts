@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { forgetCardsOutside, forgetTripCards } from "@/lib/card-files";
 import { hasGuestLinks } from "@/lib/guest-links";
-import { clearTripCopies, LAST_USER_KEY } from "@/lib/trip-store";
+import { checkCopiesOutside, clearTripCopies, LAST_USER_KEY } from "@/lib/trip-store";
 
 export interface Me {
   user: {
@@ -123,7 +123,9 @@ export function useTrips(enabled: boolean) {
     queryKey: ["trips"],
     queryFn: async () => {
       const { trips } = await apiFetch<{ trips: TripSummary[] }>("/api/trips");
-      void forgetCardsOutside(trips.map((t) => t.id)).catch(() => {});
+      const ids = trips.map((t) => t.id);
+      void forgetCardsOutside(ids).catch(() => {});
+      void checkCopiesOutside(ids).catch(() => {});
       return trips;
     },
     enabled,

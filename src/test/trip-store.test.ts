@@ -3,6 +3,7 @@ import type { TripStateResponse } from "@/lib/model";
 import { tripActions } from "@/lib/trip-actions";
 import {
   __resetStoresForTests,
+  checkCopiesOutside,
   clearMemberCopy,
   getTripStore,
   nextUtcMidnight,
@@ -207,6 +208,46 @@ describe("trip store", () => {
     clearMemberCopy(TRIP_ID);
     expect(localStorage.getItem(`wayfare:trip:${TRIP_ID}`)).toBeNull();
     expect(getTripStore(TRIP_ID)).not.toBe(store);
+  });
+
+  it("asks again about a closed trip only when somebody comes back to it", async () => {
+    fetchMock.mockImplementation(() => fail(404, "trip-not-found"));
+    const store = getTripStore(TRIP_ID);
+    await store.poll();
+    await store.poll();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // They joined in another tab, and open the trip here again.
+    fetchMock.mockImplementation(() => ok(state()));
+    const stop = store.start();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(store.getSnapshot()).toMatchObject({ status: "synced", loaded: true });
+    stop();
+  });
+
+  it("drops the copy of a trip that is off the person's list, once the server confirms it", async () => {
+    const copy = (id: string) => localStorage.getItem(`wayfare:trip:${id}`);
+    fetchMock.mockImplementation(() => ok(state()));
+    for (const id of ["listed", "removed", "just-made"]) await getTripStore(id).poll();
+    __resetStoresForTests();
+    fetchMock.mockClear();
+
+    // No signal: nothing is known, so nothing goes.
+    fetchMock.mockImplementation(() => Promise.reject(new TypeError("Failed to fetch")));
+    await checkCopiesOutside(["listed"]);
+    expect(copy("removed")).not.toBeNull();
+
+    fetchMock.mockClear();
+    fetchMock.mockImplementation((url: string) =>
+      url.includes("removed") ? fail(404, "trip-not-found") : ok({ version: 1, unchanged: true }),
+    );
+    await checkCopiesOutside(["listed"]);
+    expect([copy("listed"), copy("removed"), copy("just-made")].map((c) => c !== null)).toEqual([
+      true,
+      false,
+      true,
+    ]);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/listed/"))).toBe(false);
   });
 
   it("reads a copy from before the view-only link was told once in full", async () => {

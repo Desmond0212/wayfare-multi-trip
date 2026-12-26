@@ -1,7 +1,7 @@
 /** Small shared building blocks for the wizard, More, Share, Settings and Checklist screens. */
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -139,19 +139,32 @@ export function ConfirmButton({
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Where the keyboard goes back to: the button, or the sheet it was in when it went with its row.
+  const button = useRef<HTMLButtonElement>(null);
+  const around = useRef<HTMLElement | null>(null);
   return (
     <>
       <button
+        ref={button}
         type="button"
         className={className}
         disabled={disabled}
         aria-label={label}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          around.current = button.current?.closest<HTMLElement>("[role=dialog]") ?? null;
+          setOpen(true);
+        }}
       >
         {children}
       </button>
       <AlertDialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
-        <AlertDialogContent className="max-w-[calc(var(--page-width)-2rem)] rounded-2xl sm:max-w-md">
+        <AlertDialogContent
+          className="max-w-[calc(var(--page-width)-2rem)] rounded-2xl sm:max-w-md"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            (button.current ?? around.current)?.focus({ preventScroll: true });
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>{title}</AlertDialogTitle>
             <AlertDialogDescription>{description}</AlertDialogDescription>

@@ -159,7 +159,7 @@ function DeviceCopies() {
       <ConfirmButton
         className="mt-1 min-h-11 font-semibold text-destructive underline underline-offset-4"
         title="Remove everything saved on this device?"
-        description="Trips stay safe in the account. Passport details typed here, and changes that weren't sent yet, are gone for good."
+        description="Trips stay safe in the account. Passport details typed here, and changes that weren't sent yet, are gone for good. Trips opened with a view-only link need their link again."
         confirmLabel="Remove"
         onConfirm={() => {
           clearTripCopies();

@@ -41,7 +41,7 @@ const EMPTY: Record<TripTab, { title: string; body: string }> = {
   },
   shared: {
     title: "Nothing shared with you yet",
-    body: "When a friend sends you a Wayfare trip link, open it and the trip shows up here.",
+    body: "When a friend sends you a Wayfare trip link, open it and join, and the trip shows up here.",
   },
   past: { title: "No past trips", body: "Trips move here after their last day." },
 };
@@ -90,6 +90,12 @@ function Trips({ me }: { me: Me }) {
   const today = todayIso();
   const groups = groupTrips(list ?? [], today);
   const shown = groups[tab];
+  const empty = list && shown.length === 0 && (
+    <div className="rounded-2xl border border-dashed border-border px-6 py-10 text-center">
+      <p className="font-display text-xl font-semibold">{EMPTY[tab].title}</p>
+      <p className="mx-auto mt-2 max-w-xs text-sm text-muted-foreground">{EMPTY[tab].body}</p>
+    </div>
+  );
 
   return (
     <div className="px-5 pt-[calc(1.25rem+var(--safe-top))]">
@@ -166,16 +172,11 @@ function Trips({ me }: { me: Me }) {
             </button>
           </div>
         )}
-        {list && shown.length === 0 && (
-          <div className="rounded-2xl border border-dashed border-border px-6 py-10 text-center">
-            <p className="font-display text-xl font-semibold">{EMPTY[tab].title}</p>
-            <p className="mx-auto mt-2 max-w-xs text-sm text-muted-foreground">{EMPTY[tab].body}</p>
-          </div>
-        )}
+        {tab !== "shared" && empty}
         {shown.map((trip) => (
           <TripCard key={trip.id} trip={trip} today={today} myUserId={me.user.id} />
         ))}
-        {tab === "shared" && <GuestTrips />}
+        {tab === "shared" && <GuestTrips otherwise={empty} />}
         {list && (
           <Link
             to="/import"

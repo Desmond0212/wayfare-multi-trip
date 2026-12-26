@@ -43,7 +43,8 @@ const refresh = vi.fn();
 const clearMemberCopy = vi.fn();
 vi.mock("@/lib/trip-store", () => ({
   getTripStore: () => ({ refresh }),
-  guestPrefs: () => null,
+  guestPrefs: () => ({}),
+  bringGuestPrefs: vi.fn(),
   clearGuestCopy: vi.fn(),
   clearMemberCopy,
 }));
@@ -91,6 +92,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   api.listInviteLinks.mockResolvedValue({ links: [{ role: "viewer", createdAt: 1 }] });
+  api.previewInvite.mockResolvedValue({});
 });
 
 describe("Share", () => {
@@ -174,6 +176,54 @@ describe("Share", () => {
     );
   });
 
+  it("checks the links again when the answer to a removal got lost", async () => {
+    const token = "a".repeat(43);
+    localStorage.setItem("wayfare:links:t1", JSON.stringify({ viewer: token }));
+    wrap(
+      <SharePanel tripId="t1" title="Kyoto" members={members} myRole="owner" myUserId="u-owner" />,
+    );
+    expect(await screen.findByDisplayValue(/join/)).toBeVisible();
+    api.removeMember.mockRejectedValue(new TypeError("Failed to fetch"));
+    api.listInviteLinks.mockResolvedValue({ links: [] });
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]!);
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove" }),
+    );
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByDisplayValue(/join/)).toBeNull());
+  });
+
+  it("doesn't offer a link that another device has replaced", async () => {
+    localStorage.setItem("wayfare:links:t1", JSON.stringify({ viewer: "a".repeat(43) }));
+    api.previewInvite.mockRejectedValue(new HttpError(404, "invite-not-found"));
+    wrap(
+      <SharePanel tripId="t1" title="Kyoto" members={members} myRole="owner" myUserId="u-owner" />,
+    );
+    expect(await screen.findByText(/Active — make a new link/)).toBeInTheDocument();
+    expect(screen.queryByDisplayValue(/join/)).toBeNull();
+    expect(JSON.parse(localStorage.getItem("wayfare:links:t1")!)).toEqual({});
+  });
+
+  it("keeps showing its link when it can't be checked", async () => {
+    localStorage.setItem("wayfare:links:t1", JSON.stringify({ viewer: "a".repeat(43) }));
+    api.previewInvite.mockRejectedValue(new TypeError("Failed to fetch"));
+    wrap(
+      <SharePanel tripId="t1" title="Kyoto" members={members} myRole="owner" myUserId="u-owner" />,
+    );
+    await waitFor(() => expect(api.previewInvite).toHaveBeenCalled());
+    expect(screen.getByDisplayValue(/join/)).toBeVisible();
+  });
+
+  it("gives the keyboard back to the button after a question", async () => {
+    wrap(
+      <SharePanel tripId="t1" title="Kyoto" members={members} myRole="owner" myUserId="u-owner" />,
+    );
+    const button = screen.getAllByRole("button", { name: "Remove" })[0]!;
+    fireEvent.click(button);
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(button).toHaveFocus());
+  });
+
   it("says so when the person had already gone", async () => {
     wrap(
       <SharePanel tripId="t1" title="Kyoto" members={members} myRole="owner" myUserId="u-owner" />,
@@ -235,6 +285,8 @@ describe("Join", () => {
     expect(dialog).toHaveTextContent("2 people · 10–12 Jan 2027");
     expect(dialog).toHaveTextContent("Can edit");
     expect(dialog).toHaveTextContent("Everyone in the group can see your name and picture.");
+    // The question has the keyboard, not the page behind it.
+    await waitFor(() => expect(dialog).toHaveFocus());
     // An edit link has no "just look".
     expect(within(dialog).queryByRole("button", { name: /Just look/ })).toBeNull();
     expect(api.acceptInvite).not.toHaveBeenCalled();
